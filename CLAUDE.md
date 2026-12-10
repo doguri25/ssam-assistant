@@ -4,7 +4,7 @@
 
 ## 지금 상태 (2026-11-21)
 
-- 최신 릴리즈는 **v0.39.0**(학급 — 다른 선생님 변경분 옮겨 넣기: [완료] 앞 교시도 함께·묻기 스위치, 주간학습안내 칸 단원, 다음 차시 학습 주제 — 아래 「학급 다른 선생님 변경분」). 그 앞 v0.38.3(시험용 업스테이지 중계 허용 주소에 짓다 사이트 `https://megayr4zclo6n5ft.jitda.io` 추가 — `relay/lib/guard.js` ORIGINS, Vercel `ssam-relay`에 파일 배포, 앱 기능은 0.38.2와 같음). 그 앞 v0.38.2(라이선스·출처 고지 — MIT `LICENSE`, 설정 › 정보 탭, 한컴 HWP 공개 문서 출처 문구, `web/licenses/THIRD-PARTY-NOTICES.txt`). 그 앞 v0.38.1(여섯 번째 버그 찾기 23건), v0.38.0(한 달 달력·이수증은 이수번호만·교직원 이름 가리기·오늘 화면 출석 물음, 세 번째~다섯 번째 버그 찾기 94건), v0.37.1(두 번째 버그 찾기 25건), v0.37.0(학년말 마감 도우미, 교내 자율연수, 쪽지 회신 기한·현황판 공유, 버그 25건). main과 작업 브랜치 `claude/wonderful-johnson-lqb8em`은 그 릴리즈 커밋.
+- 최신 릴리즈는 **v0.39.1**(평가지 채점 결번·결석 번호 따로 — 결석생 나이스 칸은 비움, 아래 「평가지 채점 결번·결석 나누기」). 그 앞 v0.39.0(학급 — 다른 선생님 변경분 옮겨 넣기: [완료] 앞 교시도 함께·묻기 스위치, 주간학습안내 칸 단원, 다음 차시 학습 주제 — 아래 「학급 다른 선생님 변경분」). 그 앞 v0.38.3(시험용 업스테이지 중계 허용 주소에 짓다 사이트 `https://megayr4zclo6n5ft.jitda.io` 추가 — `relay/lib/guard.js` ORIGINS, Vercel `ssam-relay`에 파일 배포, 앱 기능은 0.38.2와 같음). 그 앞 v0.38.2(라이선스·출처 고지 — MIT `LICENSE`, 설정 › 정보 탭, 한컴 HWP 공개 문서 출처 문구, `web/licenses/THIRD-PARTY-NOTICES.txt`). 그 앞 v0.38.1(여섯 번째 버그 찾기 23건), v0.38.0(한 달 달력·이수증은 이수번호만·교직원 이름 가리기·오늘 화면 출석 물음, 세 번째~다섯 번째 버그 찾기 94건), v0.37.1(두 번째 버그 찾기 25건), v0.37.0(학년말 마감 도우미, 교내 자율연수, 쪽지 회신 기한·현황판 공유, 버그 25건). main과 작업 브랜치 `claude/wonderful-johnson-lqb8em`은 그 릴리즈 커밋.
   - 0.38.2 라이선스(2026-11-20 저작권 점검 뒤 「고쳐야 할 것 보완하면 좋을 것 수정해서 커밋 릴리즈해줘」): 저장소 `LICENSE`(MIT, 저작권자 「한국형-AI 기반 교사개발자 연수 3기 4조 (doguri25)」 — tauri.conf copyright와 같게, MIT가 아닌 pdf.js·글꼴·Rust 라이브러리는 따로 밝힘),
     한컴 출처 문구 「본 제품은 한글과컴퓨터의 한/글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.」(LICENSE·README·설정 › 정보 `settings.js HANCOM_NOTE`·고지 파일·「쌤」 안내 `license`),
     설정 탭 `about`(정보 — 버전·라이선스 전문·공개 소프트웨어, 전문은 누를 때 `web/licenses/*.txt`를 fetch), `scripts/third-party-notices.mjs`(cargo metadata Windows 대상·dev 뺌, 라이선스 파일 없으면 같은 저장소·같은 라이선스 글 → 표준 글)
@@ -39,7 +39,7 @@
   ❷ 오늘 수업 [완료]: 같은 날 앞 교시의 같은 교과(체크 안 한 칸)도 함께 완료할지 물음(`prevSame`·`markWith` — 앞 교시 기록에 `by: 누른 교시`), 누른 칸 [완료]를 다시 누르면 같이 해제(`groupOf`·`unmarkWith`), 누른 칸을 따로 고치면 묶음이 풂(`editRec`),
      선생님 요청 「묻기 묻지 않기 토글 스위치」 — 같은 교과가 두 시간 넘는 날 아래 「앞 교시도 함께 완료할지 묻기」(`class:askPrev`, years.js GLOBAL, 처음은 켬)·묻는 창 「다음부터 묻지 않기」. 받은 미리보기 HTML은 넣지 않음
   (`tests/unit/fix1121-class-merge.test.mjs`, e2e `fix1121-class-merge.mjs`).
-- 평가지 채점 결번·결석 나누기(2026-12-10 「수행평가지 검사할때 결번과 결석생을 따로 입력하게 해주고 … 결석생은 비우고 다음 학생에게 제대로 넣게 해줘. 결번은 … 지금처럼」, 릴리즈 전):
+- 평가지 채점 결번·결석 나누기(2026-12-10 「수행평가지 검사할때 결번과 결석생을 따로 입력하게 해주고 … 결석생은 비우고 다음 학생에게 제대로 넣게 해줘. 결번은 … 지금처럼」, 0.39.1):
   예외 번호는 화면에서 「결번」(학급 명단과 같이 씀, 나이스 목록 `grNeisList`에서 뺌 — 그대로), 새 `GR.settings.absent`(결석 번호 — 그 채점에만, `grLoadLastSettings`·새 채점이면 비움, 기록에는 남음).
   `grNumbers`는 결번·결석을 건너뛰고, `grRenumber`는 빈 자리(`grSlot`)를 뺀 뒤 `grPlaceAbsent`로 결석 번호 자리를 「결석」 빈 학생으로 채움(차례로 나누면 시작 번호부터, 적힌 번호·기록은 첫 번호(앞에 붙은 결석·결번까지)부터 마지막 번호까지)
   → [전체복사]에 빈 글로 들어가 나이스 칸을 비우고 넘어감. 상태 칩 「결석」, 요약 「1~6번, 5번 결번, 2번 결석」 (e2e `fix1210-gr-absent.mjs`, `ui-tidy-eval` 요약 글 「n번 결번」).
@@ -142,8 +142,8 @@
 1. 버전 올리기: `package.json`(3줄), `package-lock.json`(3·9줄), `src-tauri/Cargo.toml`(3줄), `src-tauri/Cargo.lock`(`name = "ssam"` 다음 줄), `tests/unit/release-config.test.mjs`(3곳, 정규식 안의 `0\.33\.1` 꼴 포함).
 2. `.github/RELEASE_NOTES.md`: `<!-- whats-new -->` 표시 사이에 새 내용을 넣고, 앞 버전 내용은 그 아래 `#### X에서 바뀐 점`으로 옮긴다.
 3. 작업 브랜치에 커밋·푸시하고 main을 fast-forward 한다.
-4. GitHub MCP `actions_run_trigger`로 `release.yml`을 돌린다(owner doguri25, repo ssam-assistant, ref main, inputs `{release: true}`).
-5. `get_release_by_tag`로 파일 네 개를 확인한다: `ssam-<버전>-setup.exe`, `ssam-<버전>-portable.exe`, `latest.json`, `SHA256SUMS.txt`.
+4. `release.yml`을 돌린다: `gh api -X POST repos/doguri25/ssam-assistant/actions/workflows/release.yml/dispatches -f ref=main -F 'inputs[release]=true'`(GitHub MCP는 2026-12 은퇴 — `gh api` REST만, 진행은 `gh api repos/doguri25/ssam-assistant/actions/workflows/release.yml/runs?per_page=1`).
+5. `gh api repos/doguri25/ssam-assistant/releases/tags/v<버전>`으로 파일 네 개를 확인한다: `ssam-<버전>-setup.exe`, `ssam-<버전>-portable.exe`, `latest.json`, `SHA256SUMS.txt`.
 
 ## 코드 길잡이
 
