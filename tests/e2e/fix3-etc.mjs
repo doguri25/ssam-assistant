@@ -9,10 +9,13 @@ const hold = () => { let r; AI.gate = new Promise(x => (r = x)); AI.release = ()
 const safe = cases => cases.map(([n, fn]) => [n, async () => { try { await fn(); } finally { if (AI.gate) AI.release(); } }]);
 const G = 'section[data-menu="etc"] .gm-box';
 const KEY = JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true });
-const iso = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// 시계를 2026-11-05로 고정: 기한 칸에서 ↑로 월을 올리는데 12월이면 1월(같은 해, 지난 날)로 돌아가 시험이 틀어짐(2026-12-10)
+const NOW = new Date('2026-11-05T10:00:00');
+const iso = n => { const d = new Date(NOW); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 const t = await open();
 const { page, url, errors } = t;
+await page.clock.setFixedTime(NOW);
 await page.addInitScript(k => { if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', k); }, KEY);
 await mockClaude(page, async ({ prompt }) => {
   if (!prompt.startsWith('[공문 처리]')) return '{}';
