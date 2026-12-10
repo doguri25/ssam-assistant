@@ -110,9 +110,9 @@ await run('ui-tidy-eval', [
     await fresh({ 'ssam:class': { count: 3, except: [2] } });
     await enter(page, 'evaluate', 'gr');
     await page.waitForSelector('#grSetup [data-fold="gr-pages"]');
-    await until(async () => (await fold('#grSetup', 'gr-pages')).sum.includes('2번 제외'));
+    await until(async () => (await fold('#grSetup', 'gr-pages')).sum.includes('2번 결번')) // 2026-12-10: 예외 번호는 「결번」;
     let f = await fold('#grSetup', 'gr-pages');
-    assert(!f.open && f.sum === '학생당 1쪽 · 1번부터 · 2번 제외', JSON.stringify(f));
+    assert(!f.open && f.sum === '학생당 1쪽 · 1번부터 · 2번 결번', JSON.stringify(f));
     assert(!(await page.isVisible('#grPer')), '접혀 있는데 칸이 보임');
     assert(await page.isVisible('#grDrop') && await page.isVisible('#grMaskOn') && await page.isVisible('#grCrit'), '꼭 정할 칸(평가지·정답·이름 가리기)은 늘 보여야 함');
     await openFold('#grSetup', 'gr-pages');
@@ -259,7 +259,7 @@ await run('ui-tidy-eval', [
     const v = await page.evaluate(() => { const el = document.getElementById('grExcept'); return [el && el.value, document.activeElement && document.activeElement.id]; });
     assert(v[0] === '3' && v[1] === 'grExcept', '치던 글·커서가 사라짐 ' + JSON.stringify(v));
     await page.dispatchEvent('#grExcept', 'change');
-    await until(async () => (await fold('#grSetup', 'gr-pages')).sum.includes('3번 제외'));
+    await until(async () => (await fold('#grSetup', 'gr-pages')).sum.includes('3번 결번'));
   }],
   ['페이지 오류 없음', async () => { assert(!errors.length, errors.join('\n')); }]
 ]);

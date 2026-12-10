@@ -3898,7 +3898,7 @@ const GR = {
   pages: [],          // [{ name, blob, url, w, h }] — 이 화면에만 있고 저장하지 않음
   students: [],       // [{ id, no, pages:[i], skip, status, score, score0, level, manual, summary, evidence, strengths, improve, unreadable, text, d, stale, err, rb, rbBase }]
   // rb: 기준표 요소별 수준 [{ name, level }] · rbBase: 기준 점수(고른 수준 점수 합을 100점으로) — 기준표로 채점했을 때만
-  settings: { pagesPer: 1, startNo: 1, except: [], ratio: { top: 10, high: 30, mid: 40, low: 20 }, maskOn: true, maskAll: false, mask: [], mix: 'mix', byNo: false, noBox: null },
+  settings: { pagesPer: 1, startNo: 1, except: [], absent: [], ratio: { top: 10, high: 30, mid: 40, low: 20 }, maskOn: true, maskAll: false, mask: [], mix: 'mix', byNo: false, noBox: null },
   // byNo·noBox: 적힌 번호로 학생 맞추기(걷은 순서와 상관없이, core/student-no.js) · 번호 칸 { x, y, w, h }
   // mix: 평어 내용 — 'plan' 평가계획 위주 · 'mix' 섞어서(기본) · 'sheet' 평가지 위주
   phase: 'setup',     // setup | grading | ranking | writing | done
@@ -3986,6 +3986,7 @@ function grLoadLastSettings() {
   GR.settings.except = Array.isArray(GR.settings.except) ? GR.settings.except.map(Number).filter(n => n > 0) : [];
   if (CLASS.loaded) GR.settings.except = CLASS.except.slice(); // 학급 명단의 예외 번호
   GR.settings.startNo = 1; // 채점은 늘 1번부터 (이번 채점 안에서만 바꿀 수 있음)
+  GR.settings.absent = []; // 결석 번호는 그 채점에만(기록에는 남음)
 }
 function grSaveSettings() { Store.lsSet('ssam:grset', GR.settings); GRStore.save(); }
 
@@ -4183,16 +4184,39 @@ async function readFiles(fileList, say = m => { GR.loading = m; renderGRBusy(); 
 
 /* ---------- 학생 나누기 ---------- */
 const grId = () => Math.random().toString(36).slice(2, 9);
-/* 시작 번호부터 예외 번호(전학 등)를 건너뛰며 번호를 매김 */
+/* 결번(예외 번호 — 전출 등 나이스 명단에 없는 번호, 학급 명단과 같이 씀)과 결석 번호(평가지가 없는 학생 — 이 채점에만, 2026-12-10)를 따로 둠.
+   둘 다 평가지를 나눌 때 건너뜀. 결번은 나이스 목록에서 빼고, 결석은 「결석」 빈 자리로 남겨 나이스에 붙여넣을 때 그 칸을 비움 */
+const grAbsentNos = () => { const ex = new Set(GR.settings.except || []); return (GR.settings.absent || []).filter(n => !ex.has(n)); };
+// 쪽 없는 빈 자리(결석·번호 사이를 채운 「채점 안 함」): 채점하지 않았고 글도 없음
+const grSlot = s => s.skip && !s.pages.length && !s.text && s.score == null;
+const grSlotStu = no => ({ id: grId(), no, pages: [], skip: true, status: 'idle', score: null, level: null, text: '', d: 0, stale: false, manual: false });
+const grSortNos = () => GR.students.sort((x, y) => (!(x.no > 0) - !(y.no > 0)) || x.no - y.no);
+/* 시작 번호부터 결번·결석 번호를 건너뛰며 번호를 매김 */
 function grNumbers(n) {
-  const ex = new Set(GR.settings.except || []);
+  const ex = new Set([...(GR.settings.except || []), ...grAbsentNos()]);
   const out = [];
   for (let no = Math.max(1, GR.settings.startNo | 0); out.length < n; no++) if (!ex.has(no)) out.push(no);
   return out;
 }
+/* 쪽 차례로 번호를 다시 매김: 빈 자리는 빼고 평가지가 있는 학생만, 그 뒤 결석 자리를 다시 채움 */
 function grRenumber() {
+  GR.students = GR.students.filter(s => !grSlot(s));
   const nos = grNumbers(GR.students.length);
   GR.students.forEach((s, i) => { s.no = nos[i]; });
+  grPlaceAbsent();
+}
+/* 결석 번호 자리를 「결석」 빈 학생으로 채움(이미 그 번호 학생이 있으면 그대로). 이 채점의 번호 안만:
+   차례로 나누면 시작 번호부터, 적힌 번호·지난 기록은 첫 번호(바로 앞에 붙은 결석·결번 번호까지)부터 마지막 번호까지 — 나이스 칸이 밀리지 않게 */
+function grPlaceAbsent() {
+  const ab = grAbsentNos(), ex = new Set(GR.settings.except || []);
+  const nos = GR.students.map(s => s.no).filter(n => n > 0);
+  if (!ab.length || !nos.length) return;
+  const seq = !GR.settings.byNo && GR.students.some(s => s.pages.length);
+  let lo = seq ? Math.max(1, GR.settings.startNo | 0) : Math.min(...nos);
+  if (!seq) while (lo > 1 && (ab.includes(lo - 1) || ex.has(lo - 1))) lo--;
+  const hi = Math.max(...nos), have = new Set(nos);
+  for (const n of ab) if (n >= lo && n <= hi && !have.has(n)) GR.students.push(grSlotStu(n));
+  grSortNos();
 }
 /* 「채점에서 빼기」한 학생의 쪽들(쪽 그림 자체). 쪽 차례를 바꾸기 전에 모아 둠(채운 빈 번호 자리(쪽 없음)는 쪽이 없어 빠짐) */
 const grSkipPages = () => new Set(GR.students.filter(s => s.skip).flatMap(s => s.pages.map(i => GR.pages[i])).filter(Boolean));
@@ -4911,9 +4935,10 @@ function renderGRSetup() {
   const locked = ['grading', 'ranking', 'writing'].includes(GR.phase);
   const u = grUnit();
   const per = Math.max(1, st.pagesPer | 0), rem = GR.pages.length % per;
-  const ex = st.except || [], mixName = (GR_MIX[st.mix] || GR_MIX.mix).label;
-  // 자주 안 바꾸는 설정은 접어 둠: 쪽 나누기(학생당·시작 번호·예외 번호·적힌 번호), 수준 비율·평어 내용
-  const pagesSum = `학생당 ${per}쪽 · ${st.byNo ? '적힌 번호로 맞춤' : `${st.startNo}번부터`}${ex.length ? ` · ${ex.join('·')}번 제외` : ''}`;
+  const ex = st.except || [], ab = grAbsentNos(), mixName = (GR_MIX[st.mix] || GR_MIX.mix).label;
+  // 자주 안 바꾸는 설정은 접어 둠: 쪽 나누기(학생당·시작 번호·결번·적힌 번호), 수준 비율·평어 내용. 결석 번호는 채점마다 달라 펼쳐 둠
+  const pagesSum = `학생당 ${per}쪽 · ${st.byNo ? '적힌 번호로 맞춤' : `${st.startNo}번부터`}${ex.length ? ` · ${ex.join('·')}번 결번` : ''}`;
+  const absIn = GR.students.filter(s => grSlot(s) && ab.includes(s.no)).map(s => s.no);
   const levelSum = sum === 100 ? `${LV.map(l => `${l.name} ${st.ratio[l.k]}`).join(' · ')}% · 평어 ${mixName}` : `수준 비율 합이 ${sum}%예요 · 100%로 맞춰 주세요`;
   // AI 줄은 하나: 채점과 이 탭의 평어 쓰기·검토 모두 채점 AI로
   const html = `<div class="ai-row" data-ai-row="grade"></div>
@@ -4952,12 +4977,14 @@ function renderGRSetup() {
         <label class="lab" for="grPer">학생당</label><input class="field num sm" id="grPer" type="number" min="1" max="20" value="${per}" ${locked ? 'disabled' : ''}><span class="muted">쪽</span>
         <label class="lab" for="grStartNo">시작 번호</label><input class="field num sm" id="grStartNo" type="number" min="1" max="99" value="${st.startNo}" ${locked ? 'disabled' : ''}>
       </div>
-      <label class="lab" for="grExcept">예외 번호 <span class="muted">(전출처럼 나이스에 칸이 없는 번호 · 학급 명단과 같이 씀)</span></label>
+      <label class="lab" for="grExcept">결번 <span class="muted">(전출처럼 나이스 명단에 없는 번호 · 나이스에 넣을 때 빼요 · 학급 명단의 예외 번호와 같이 씀)</span></label>
       <input class="field" id="grExcept" placeholder="예) 7, 15" value="${esc(ex.join(', '))}" ${locked ? 'disabled' : ''} autocomplete="off" inputmode="numeric">
       <label class="switch"><input type="checkbox" id="grByNo" ${st.byNo ? 'checked' : ''} ${locked ? 'disabled' : ''}>적힌 번호로 학생 맞추기 <span class="muted">(걷은 순서와 상관없이 첫 쪽에 쓴 번호로)</span></label>
       ${st.byNo ? `<div class="row"><button class="btn ${st.noBox ? '' : 'tonal'}" type="button" data-gr="noBox" ${GR.pages.length && !locked ? '' : 'disabled'}>${st.noBox ? '번호 칸 · 고치기' : '번호 칸 정하기'}</button><span class="muted">${st.noBox ? '채점 전에 번호를 읽어 확인해요(AI는 번호 칸만 봐요)' : '학생이 번호를 쓰는 칸을 정해 주세요'}</span></div>` : ''}
       </div>`, st.byNo && !st.noBox)}
-      ${GR.pages.length ? `<p class="muted">학생 ${GR.students.filter(s => s.pages.length).length}명 (${grNoRange() ? grNoRange().join('~') : st.startNo}번${grExceptIn().length ? `, ${grExceptIn().join('·')}번 제외` : ''})${rem ? ` · 마지막 학생은 ${rem}쪽뿐이에요` : ''} <button class="btn text tiny" type="button" data-gr="reverse" ${locked ? 'disabled' : ''}>쪽 순서 거꾸로</button> <button class="btn text tiny" type="button" data-gr="clearPages" ${locked ? 'disabled' : ''}>모두 빼기</button></p>` : ''}
+      <label class="lab" for="grAbsent">결석 번호 <span class="muted">(평가지를 내지 않은 학생 · 이 번호는 건너뛰고 나누고, 나이스에 넣을 때 그 칸은 비워 둬요)</span></label>
+      <input class="field" id="grAbsent" placeholder="예) 2, 13" value="${esc(ab.join(', '))}" ${locked ? 'disabled' : ''} autocomplete="off" inputmode="numeric">
+      ${GR.pages.length ? `<p class="muted">학생 ${GR.students.filter(s => s.pages.length).length}명 (${grNoRange() ? grNoRange().join('~') : st.startNo}번${grExceptIn().length ? `, ${grExceptIn().join('·')}번 결번` : ''}${absIn.length ? `, ${absIn.join('·')}번 결석` : ''})${rem ? ` · 마지막 학생은 ${rem}쪽뿐이에요` : ''} <button class="btn text tiny" type="button" data-gr="reverse" ${locked ? 'disabled' : ''}>쪽 순서 거꾸로</button> <button class="btn text tiny" type="button" data-gr="clearPages" ${locked ? 'disabled' : ''}>모두 빼기</button></p>` : ''}
     </div>
     <div class="gr-step">
       <div class="gr-h"><span class="sn">3</span><b>이름 칸 가리기</b></div>
@@ -5007,6 +5034,7 @@ function maskOverlay(mask, all, j) {
 }
 const grMaskOverlay = j => GR.settings.maskOn ? maskOverlay(GR.settings.mask, GR.settings.maskAll, j) : '';
 function grStatusChip(s) {
+  if (s.skip && !s.pages.length && grAbsentNos().includes(s.no)) return '<span class="chip">결석</span>';
   if (s.skip) return '<span class="chip">채점 안 함</span>';
   if (s.writing) return '<span class="chip run"><span class="spin"></span>평어 쓰는 중</span>';
   return {
@@ -5323,9 +5351,9 @@ function grFillNos(except) {
   const nos = [...have].filter(n => n > 0);
   if (nos.length) {
     const hi = Math.max(...nos);
-    for (let no = Math.min(...nos); no <= hi; no++) if (!have.has(no) && !ex.has(no)) GR.students.push({ id: grId(), no, pages: [], skip: true, status: 'idle', score: null, level: null, text: '', d: 0, stale: false, manual: false });
+    for (let no = Math.min(...nos); no <= hi; no++) if (!have.has(no) && !ex.has(no)) GR.students.push(grSlotStu(no));
   }
-  GR.students.sort((x, y) => (!(x.no > 0) - !(y.no > 0)) || x.no - y.no);
+  grSortNos();
 }
 // 읽어 확인한 번호가 지금 쪽·학생과 같은지 (쪽을 더하거나 거꾸로 하거나 번호를 다시 매기면 달라짐)
 const grNoSig = () => GR.students.map(s => `${GR.pages[s.pages[0]] ? GR.pages[s.pages[0]].url : ''}-${s.no}`).join(',');
@@ -5349,7 +5377,8 @@ async function grAskNos() {
     const now = GR.students.filter(s => !s.skip && s.pages.length);
     if (now.length !== list.length || now.some((s, i) => s !== list[i]) || ['grading', 'ranking', 'writing'].includes(GR.phase)) { toast('번호를 읽는 동안 평가지가 바뀌었어요. 다시 눌러 주세요'); return; }
     GR.students = [...N.byNoOrder(nos).map(k => ({ ...list[k], no: nos[k] })), ...skipped.map(s => ({ ...s, no: 0 }))];
-    grFillNos(GR.settings.except); // 결석 번호는 「채점 안 함」 자리로 (지난 채점을 다시 열 때와 같게)
+    grFillNos(GR.settings.except); // 빈 번호는 「채점 안 함」 자리로 (지난 채점을 다시 열 때와 같게)
+    grPlaceAbsent(); // 결석 번호(맨 앞 번호 등)도 빈 자리로
     GR.noSig = grNoSig();
     GRStore.save(); renderGR(); grStart();
   } });
@@ -5405,7 +5434,7 @@ function grNew(keepPages) {
   grStop();
   GR.id = null; GR.createdAt = 0; GR.calibrated = false; GR.err = ''; GR._critCache = null; GR.aiUse = null; GR.meter = null; GR.usedNow = false; GR.noMaskOk = false; GR.rvw = null;
   GR.rubric = null; // 새 채점은 시작할 때 지금 기준표를 다시 복사
-  if (!keepPages) { grFreePages(); GR.pages = []; GR.students = []; GR.settings.startNo = 1; }
+  if (!keepPages) { grFreePages(); GR.pages = []; GR.students = []; GR.settings.startNo = 1; GR.settings.absent = []; }
   else GR.students.forEach(s => { Object.assign(s, { status: 'idle', score: null, score0: null, level: null, manual: false, summary: '', evidence: [], strengths: '', improve: '', text: '', d: 0, stale: false, err: '', ev: null }); grPutRb(s, null); });
   GR.phase = 'setup'; GR.showRes = false;
 }
@@ -5429,6 +5458,8 @@ async function grOpenHistory(id) {
   GR.students.forEach(s => { if (s.skip && !s.text && taken.has(s.no)) { s.no = 0; fixed++; } });
   // 예전 기록에는 채점에서 뺀 학생이 없음 → 예외 번호가 아닌 빈 번호는 「채점 안 함」 학생으로 채움
   grFillNos((b.settings && b.settings.except) || []);
+  GR.settings.absent = Array.isArray(GR.settings.absent) ? grParseNos(GR.settings.absent.join(',')) : [];
+  grPlaceAbsent();
   GR.aiUse = b.aiUse && typeof b.aiUse === 'object' ? b.aiUse : null;
   // 채점할 때의 기준표 사본(예전 기록에는 없음 — 지금처럼). 학생 rb·rbBase는 위에서 그대로 옮김
   GR.rubric = b.rubric && typeof b.rubric === 'object' && Array.isArray(b.rubric.rows) ? b.rubric : null;
@@ -5562,7 +5593,19 @@ document.addEventListener('change', e => {
     else if (GR.noSig && GR.noSig === grNoSig()) { grFillNos(GR.settings.except); GR.noSig = grNoSig(); } // 결석 자리만 다시 맞춤
     grSaveSettings(); renderGR();
     setClass(CLASS.count, GR.settings.except, 'gr'); // 학급 명단과 같이 씀
-    toast(rec ? '예외 번호를 바꿨어요. 기록의 번호는 그대로예요' : GR.settings.byNo ? '예외 번호를 바꿨어요. 읽은 번호는 그대로예요' : GR.settings.except.length ? `${GR.settings.except.join(', ')}번을 건너뛰고 번호를 매겼어요` : '예외 번호를 지웠어요');
+    toast(rec ? '결번을 바꿨어요. 기록의 번호는 그대로예요' : GR.settings.byNo ? '결번을 바꿨어요. 읽은 번호는 그대로예요' : GR.settings.except.length ? `${GR.settings.except.join(', ')}번(결번)을 건너뛰고 번호를 매겼어요` : '결번을 지웠어요');
+  }
+  else if (id === 'grAbsent') {
+    // 결석 번호: 결번과 겹치면 결번으로 둠. 지난 기록·읽은 번호는 그대로 두고 결석 자리만, 차례로 나누면 번호를 다시 매김
+    const ex = new Set(GR.settings.except || []);
+    GR.settings.absent = grParseNos(el.value).filter(n => !ex.has(n));
+    el.value = GR.settings.absent.join(', ');
+    const rec = GR.students.length > 0 && GR.students.every(s => !s.pages.length);
+    const read = GR.settings.byNo && GR.noSig && GR.noSig === grNoSig();
+    if (rec || read) { grPlaceAbsent(); if (read) GR.noSig = grNoSig(); }
+    else grRenumber();
+    grSaveSettings(); renderGR();
+    toast(GR.settings.absent.length ? `${GR.settings.absent.join(', ')}번은 결석으로 나이스 칸을 비워 둬요${rec || read ? '' : ' · 뒤 학생 번호를 다시 매겼어요'}` : '결석 번호를 지웠어요');
   }
   else if (id === 'grMaskOn') { GR.settings.maskOn = el.checked; grSaveSettings(); renderGR(); }
   else if (id === 'grByNo') { GR.settings.byNo = el.checked; grSaveSettings(); renderGR(); }
