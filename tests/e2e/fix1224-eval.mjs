@@ -148,11 +148,12 @@ await run('fix1224-eval', [
     await page.click('#srcPaste'); await page.fill('#pasteBox', await page.getAttribute('#pasteBox', 'placeholder')); await page.click('#pasteGo'); await page.click('#genBtn'); await page.click('#pickGo');
     const quiet = () => page.waitForFunction(() => window.__ev('!S.queue.length && !S.running.size'), null, { timeout: 30000 });
     const sets = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('ssam:sets:'))))).map(x => x.items.map(i => i.t)));
+    const same = async m => { const x = await sets(); assert(JSON.stringify(x) === JSON.stringify(was), `${m}: ${x.map(l => l.length)}`); };
     await quiet(); await W(400); const was = await sets(); eq(was.map(x => x.length), [50, 50, 50, 50], '만든 문장');
-    py = '401'; await page.click('[data-act="regen"]'); await page.click('#okRegen'); await W(500); await quiet(); eq(await sets(), was, '한 수준 다시 만들기 실패');
-    await page.click('[data-act="regenSubj"]'); await page.click('#regenSubjGo'); await W(700); await quiet(); await W(300); eq(await sets(), was, '과목 모두 다시 만들기 실패');
+    py = '401'; await page.click('[data-act="regen"]'); await page.click('#okRegen'); await W(500); await quiet(); await same('한 수준 다시 만들기 실패');
+    await page.click('[data-act="regenSubj"]'); await page.click('#regenSubjGo'); await W(700); await quiet(); await W(300); await same('과목 모두 다시 만들기 실패');
     // 알아볼 수 없는 답만 오면 그렇게 알리고, [다시 시도]로 새 문장
-    py = 'bad'; await page.click('[data-act="regen"]'); await page.click('#okRegen'); await W(500); await quiet(); await W(300); eq(await sets(), was);
+    py = 'bad'; await page.click('[data-act="regen"]'); await page.click('#okRegen'); await W(500); await quiet(); await W(300); await same('알아볼 수 없는 답');
     assert((await page.textContent('#pane')).includes('새 문장을 받지 못했어요'), '알림');
     py = 'ok'; await page.click('[data-act="retry"]'); await W(500); await quiet(); await W(400);
     const now = await sets(), n = now.filter((x, i) => x.length === 50 && !x.some(s => was[i].includes(s))).length; py = '';
