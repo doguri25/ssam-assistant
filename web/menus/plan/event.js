@@ -756,7 +756,7 @@ document.addEventListener('click', e => {
   if (a === 'new') { ev = newEvent(); saved = false; showMemos = false; render(); box.querySelector('#evName').focus(); }
   else if (a === 'next') next();
   else if (a === 'prev') goStep(Math.max(1, ev.step - 1));
-  else if (a === 'options') { if (ev.options) apply(ev.id, x => { x.options = null; x.picked = null; }); runOptions(); }
+  else if (a === 'options') runOptions(); // 새 안을 받았을 때만 바꿈(AI가 실패하면 쓰던 안·시간표가 남음)
   else if (a === 'ttAdd' && picked()) { picked().timetable.push({ time: '', activity: '', place: '' }); persist(); renderMain(); }
   else if (a === 'lastFile') box.querySelector('#evFile').click();
   else if (a === 'refFile') box.querySelector('#evRefFile').click();

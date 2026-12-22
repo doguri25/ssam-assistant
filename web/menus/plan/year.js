@@ -637,8 +637,9 @@ document.addEventListener('click', e => {
   if (a === 'new') { plan = newPlan(); saved = false; showPrev = false; render(); box.querySelector('#ypName').focus(); }
   else if (a === 'next') next();
   else if (a === 'prev') goStep(Math.max(1, plan.step - 1));
-  else if (a === 'review') { if (plan.review) apply(plan.id, p => { p.review = null; }); runReview(); }
-  else if (a === 'guide') { if (plan.guide) apply(plan.id, p => { p.guide = null; }); runGuide(); }
+  // 새 답을 받았을 때만 바꿈(AI가 실패하면 쓰던 평가·지침 항목이 남음)
+  else if (a === 'review') runReview();
+  else if (a === 'guide') runGuide();
   else if (a === 'draft') runDraft();
   else if (a === 'budAdd' && plan.draft) { plan.draft.budget.push({ name: '', amount: 0, note: '' }); persist(); renderMain(); }
   else if (a === 'schedAdd' && plan.draft) { plan.draft.schedule.push({ title: '', date: '', month: null }); persist(); renderMain(); }

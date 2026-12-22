@@ -1,11 +1,14 @@
 /* 견적서 읽기: 엑셀·CSV·한글·글은 표에서 품목을 찾고(AI 없음), 사진·글 없는 PDF는 AI가 읽음 → { items, by: 'table'|'ai' }
    items: [{ name, spec, qty, price }] (수는 숫자). 합계·소계·총계·계·총액·부가세·공급가액 줄은 뺌(core/sheet.js isTotalName) */
-import { readTable, findItems, isTotalName } from '../../core/sheet.js';
+import { readTable, findItems, isTotalName, sumText, SUM_WORD, QTY_CELL } from '../../core/sheet.js';
+import { toWon } from './budget-model.js';
 import { readText } from '../../core/files.js';
 import * as ai from '../../core/ai.js';
 
-const TOTAL = /합\s*계|소\s*계|부\s*가\s*세|공급\s*가/;
 const num = v => { const n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return Number.isFinite(n) ? n : 0; };
+/* AI가 숫자 대신 준 글: 수량 「10개」「3 EA」 → [수, 단위], 금액 「1만원」「1만 5천원」「3천원」 → 원 */
+export const qtyCell = v => { const m = QTY_CELL.exec(String(v == null ? '' : v)); return m ? [Number(m[1].replace(/,/g, '')), m[2]] : null; };
+export const wonText = v => (typeof v === 'string' && /[만천]/.test(v) ? toWon(v) : 0);
 
 export function quotePrompt() {
   return ['[견적서 읽기]', '첨부한 이미지는 견적서입니다. 품목 표에서 품명·규격·수량·단가를 줄마다 뽑습니다.',
@@ -14,8 +17,9 @@ export function quotePrompt() {
 }
 export function normQuoteItems(v) {
   const list = Array.isArray(v) ? v : v && Array.isArray(v.items) ? v.items : [];
-  return list.filter(x => x && String(x.name || '').trim() && !TOTAL.test(String(x.name)) && !isTotalName(x.name))
-    .map(x => ({ name: String(x.name).trim(), spec: String(x.spec || '').trim(), ...(String(x.unit || '').trim() ? { unit: String(x.unit).trim().slice(0, 10) } : {}), qty: num(x.qty) || 1, price: num(x.price), ...(typeof x.basis === 'string' && x.basis.trim() ? { basis: x.basis.trim() } : {}) }));
+  return list.filter(x => x && String(x.name || '').trim() && !SUM_WORD.test(sumText(x.name)) && !isTotalName(x.name))
+    .map(x => ({ x, unit: String(x.unit || '').trim() || (qtyCell(x.qty) || [])[1] || '' }))
+    .map(({ x, unit }) => ({ name: String(x.name).trim(), spec: String(x.spec || '').trim(), ...(unit ? { unit: unit.slice(0, 10) } : {}), qty: num(x.qty) || 1, price: wonText(x.price) || num(x.price), ...(typeof x.basis === 'string' && x.basis.trim() ? { basis: x.basis.trim() } : {}) }));
 }
 const fromRows = rows => normQuoteItems(findItems(rows));
 const rowsOf = text => String(text || '').split('\n').map(l => l.split(/\t|\s*\|\s*/));

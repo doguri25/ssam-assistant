@@ -186,6 +186,8 @@ await run('class-plan', [
     await page.waitForSelector(`${V} #cpGuide`, { timeout: 8000 });
     await page.click(`${V} ol.steps [data-step="2"]`);
     await page.locator(`${V} #cpOutline li:has(input[value="교과 평가 계획"]) [data-odel]`).click();
+    // 글이 있는 칸을 빼면 먼저 물음(2026-12-22)
+    await page.click('#cpOutlineOk');
     await page.locator(`${V} #cpOutline li`).nth(1).locator('[data-olv]').click();
     await page.click(`${V} ol.steps [data-step="3"]`);
     const p0 = await cur(), first = p0.outline[1];

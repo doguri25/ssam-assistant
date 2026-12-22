@@ -10,14 +10,19 @@ const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, n = 120) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
 /* 「500,000」「1,500,000원」「50만원」「150만 원」「1만 5천원」「1.5만」 → 원. 예전에는 「만」을 못 읽어 예산이 말없이 0원으로 저장됐음 */
 const MAN = /^[₩￦\s]*(\d[\d,]*(?:\.\d+)?)\s*만(?:\s*(\d[\d,]*)\s*(천)?)?\s*원?\s*$/;
+// 「1,500천원」(학교 예산서의 천원 단위)·「5천원」
+const CHEON = /^[₩￦\s]*(\d[\d,]*(?:\.\d+)?)\s*천\s*원?\s*$/;
 const money = v => {
-  const t = String(v == null ? '' : v), m = MAN.exec(t);
-  const n = m ? Math.round(Number(m[1].replace(/,/g, '')) * 10000 + (m[2] ? Number(m[2].replace(/,/g, '')) * (m[3] ? 1000 : 1) : 0))
+  const t = String(v == null ? '' : v), m = MAN.exec(t), c = CHEON.exec(t);
+  const n = c ? Math.round(Number(c[1].replace(/,/g, '')) * 1000) : m ? Math.round(Number(m[1].replace(/,/g, '')) * 10000 + (m[2] ? Number(m[2].replace(/,/g, '')) * (m[3] ? 1000 : 1) : 0))
     : Math.round(Number(t.replace(/[,\s원₩￦]/g, '')));
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 /* 칸에 쓴 금액 → 원(못 읽으면 0) — 예산 탭 시트가 「숫자로 넣어 주세요」를 띄울 때 씀 */
 export const toWon = money;
+/* 자유롭게 쓴 글(행사계획 예산 칸 「학교 예산 150만 원(강사비 50만 원)」)의 첫 금액 → 원. 「원·만·천원」이나 쉼표가 있는 수 먼저, 없으면 세 자리 넘는 첫 수 */
+const FIRST = /\d[\d,]*(?:\.\d+)?\s*만(?!\s*명)(?:\s*\d[\d,]*\s*(?:천\s*원?|원))?|\d[\d,]*(?:\.\d+)?\s*천\s*원|\d[\d,]{2,}(?=\s*원)|\d{1,3}(?:,\d{3})+/;
+export const firstWon = s => { const t = String(s == null ? '' : s), m = FIRST.exec(t) || /\d[\d,]{2,}/.exec(t); return m ? money(m[0]) : 0; };
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const won = n => Number(n || 0).toLocaleString('ko-KR');

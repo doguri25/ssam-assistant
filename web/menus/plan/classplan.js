@@ -16,7 +16,7 @@ import { keepFiles } from '../../core/keep-files.js';
 import { rvBoxHTML, runPlanReview, onRvClick, markDone, dropOpen, hasOpen, clearState } from './plan-review.js';
 import { stripNames } from '../../core/privacy.js';
 import {
-  STANDARD, MAX_SRC, KIND_NAME, parseOutline, withRoles, leaves, sectionBodies, attachKind, newId, newPlan, listPlans, getPlan, savePlan, deletePlan, currentId, setCurrent,
+  STANDARD, MAX_SRC, KIND_NAME, parseOutline, carryOutline, withRoles, leaves, sectionBodies, attachKind, newId, newPlan, listPlans, getPlan, savePlan, deletePlan, currentId, setCurrent,
   normSections, normMonthly, normEvalRows, normGuide, guideStatus, insertSentence, draftText, hoursRows, planTitle, planDoc, planText
 } from './classplan-model.js';
 import { overlap } from './year-model.js';
@@ -282,6 +282,17 @@ function refreshRoles() {
 }
 /* 칸 역할(시수표 등)은 이름·순서가 바뀔 때마다 다시 정함. 빠진 칸의 초안 글도 빼고, 지침 항목은 남은 칸으로 */
 function setOutline(o, note) {
+  // 글이 있는 칸이 빠지면 먼저 물음(예전에는 [표준 목차로 바꾸기] 한 번에 써 둔 초안이 모두 사라졌음)
+  const id = plan.id, d = plan.draft || {}, lost = plan.outline.filter(x => String(d[x.id] || '').trim() && !o.some(y => y.id === x.id));
+  if (!lost.length || !S().openSheet) { putOutline(o, note); return; }
+  S().openSheet(`<h3>써 둔 글이 지워져요</h3>
+    <p class="muted" style="margin:0">새 목차에 없는 ${lost.length}칸의 초안 글이 지워져요: ${lost.slice(0, 6).map(x => `「${esc(x.title)}」`).join(' ')}${lost.length > 6 ? ` 외 ${lost.length - 6}칸` : ''}. 되돌릴 수 없어요.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그만두기</button><button class="btn primary" type="button" id="cpOutlineOk">지우고 바꾸기</button></div>`,
+  sh => sh.querySelector('#cpOutlineOk').addEventListener('click', () => { S().closeSheet(); if (plan.id === id) putOutline(o, note); }));
+}
+/* [작년 목차로 다시]·[표준 목차로 바꾸기]: 초안·지침이 있으면 제목이 같은 칸은 글이 따라가게 */
+const freshOutline = o => (plan.draft || plan.guide ? carryOutline(o, plan.outline) : o.map(x => ({ ...x })));
+function putOutline(o, note) {
   plan.outline = withRoles(o);
   if (plan.guide) plan.guide = normGuide(plan.guide, plan.outline);
   if (plan.draft) plan.draft = Object.fromEntries(Object.entries(plan.draft).filter(([k]) => plan.outline.some(x => x.id === k)));
@@ -675,8 +686,8 @@ document.addEventListener('click', e => {
   else if (a === 'final') confirmPlan();
   else if (a === 'blank') { plan.draft = {}; persist(); renderMain(); }
   else if (a === 'oAdd') { setOutline([...o, { id: newId(), title: '새 칸', level: 2 }]); const ins = box.querySelectorAll('#cpOutline input[data-ot]'); if (ins.length) { ins[ins.length - 1].focus(); ins[ins.length - 1].select(); } }
-  else if (a === 'oLast') { const p = parseOutline(plan.sources.lastPlan); if (p.length) setOutline(p, `작년 계획서 목차 그대로예요(${p.length}칸).`); else toast('작년 계획서에서 목차를 찾지 못했어요'); }
-  else if (a === 'oStd') setOutline(STANDARD.map(x => ({ ...x })), '표준 목차로 바꿨어요.');
+  else if (a === 'oLast') { const p = parseOutline(plan.sources.lastPlan); if (p.length) setOutline(freshOutline(p), `작년 계획서 목차 그대로예요(${p.length}칸).`); else toast('작년 계획서에서 목차를 찾지 못했어요'); }
+  else if (a === 'oStd') setOutline(freshOutline(STANDARD), '표준 목차로 바꿨어요.');
   else if (a === 'delete') askDelete();
 });
 

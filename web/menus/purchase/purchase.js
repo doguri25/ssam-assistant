@@ -145,8 +145,6 @@ function askRegister(name, amount) {
   if (!n || key.length < 2 || BM.listProjects().some(p => p.planKey === key || BM.planKey(p.name) === key)) return;
   st.regAsk = { name: n, amount: Math.max(0, Math.round(amount || 0)), key };
 }
-/* 「150만 원」「1,500,000원」 → 숫자 */
-const wonOf = s => { const t = String(s || ''), m = /(\d[\d,]*(?:\.\d+)?)\s*만/.exec(t); if (m) return Math.round(Number(m[1].replace(/,/g, '')) * 10000); const d = /\d[\d,]{2,}/.exec(t); return d ? Number(d[0].replace(/,/g, '')) : 0; };
 function newProject(pre = {}) {
   projectSheet({ name: pre.name || planTitleOf(st.form.related) || st.form.project || '', amount: pre.amount != null ? pre.amount : sumItems(st.form.items), ...(pre.key ? { planKey: pre.key } : {}) }, p => {
     st.regAsk = null; st.form.projectId = p.id; st.form.projectSet = true; save();
@@ -171,7 +169,7 @@ export function openPurchase(prefill) {
   const pre = prefill || {}, form = normForm({ ...emptyForm('event'), ...pre, type: 'event', typeSet: true });
   swapTo({ id: newId(), form, draft: null }, { onlyIfLost: true, done: () => {
     // 행사계획에서 넘어오면: 맞는 예산 사업이 없을 때 등록할지 물음(예산 = 고른 안 합계, 없으면 행사 예산 칸의 숫자)
-    if (st.form === form && pre.project) { askRegister(pre.project, sumItems(form.items) || wonOf(pre.budgetText)); save(); if (curTab === 'new' && box && box.isConnected) put(box.querySelector('#pcRegBox'), regHTML()); }
+    if (st.form === form && pre.project) { askRegister(pre.project, sumItems(form.items) || BM.firstWon(pre.budgetText)); save(); if (curTab === 'new' && box && box.isConnected) put(box.querySelector('#pcRegBox'), regHTML()); }
   } });
 }
 export function setDraft(draft) { st.draft = normDraft(draft, st.form); save(); if (curTab === 'new' && box && box.isConnected) renderDraft(); }
@@ -893,10 +891,12 @@ let intakeBusy = false;
 const INTAKE_BUSY = '<span class="spin"></span> 읽는 중…';
 const hasItems = () => st.form.items.some(it => String(it.name || '').trim());
 const setIntakeMsg = m => { const el = box && box.querySelector('#pcIntakeMsg'); if (el) el.innerHTML = m; };
+// 에듀파인에 올린 품의인지(예산 장부의 집행 줄)
+const isPosted = () => BM.listLedger().some(l => l.id === st.id && l.posted);
 /* 품목이 있으면 더할지 바꿀지 물어봄 → 'add' | 'replace' | null */
 function askMerge(n) {
   return new Promise(res => {
-    SS().openSheet(`<h3>품목 ${n}개가 있어요</h3><p class="muted" style="margin:0">읽은 품목을 지금 품목 아래에 더할까요, 넣은 것으로 바꿀까요? 바꾸면 지금 품목과 사업명·목적 같은 칸, 쓴 초안은 지워요.</p>
+    SS().openSheet(`<h3>품목 ${n}개가 있어요</h3><p class="muted" style="margin:0">읽은 품목을 지금 품목 아래에 더할까요, 넣은 것으로 바꿀까요? ${isPosted() ? '바꾸면 에듀파인에 올린 지금 품의는 최근 작성에 남기고 새 품의로 시작해요.' : '바꾸면 지금 품목과 사업명·목적 같은 칸, 쓴 초안은 지워요.'}</p>
       <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="pcMergeCancel">그만두기</button><button class="btn" type="button" id="pcMergeReplace">바꾸기</button><button class="btn primary" type="button" id="pcMergeAdd">더하기</button></div>`, sh => {
       const done = v => { SS().closeSheet(); res(v); };
       sh.querySelector('#pcMergeAdd').addEventListener('click', () => done('add'));
@@ -959,7 +959,12 @@ async function runIntake(input, mine = st) {
   if (away(mine)) { if (input.text != null && !input.keepBox) { const ta = box && box.querySelector('#pcIntake'); if (ta && ta.value === input.text) ta.value = ''; } keepAside(mine, r); return -1; }
   let how = 'add';
   if (r.items.length && hasItems()) { how = await askMerge(cleanItems(st.form.items).length); if (!how) return -1; }
-  // [바꾸기]: 예전 품의(칸·초안·구입처 고른 것)는 지우고 넣은 것만 — [더하기]는 빈 칸만 채움
+  // [바꾸기]: 예전 품의(칸·초안·구입처 고른 것)는 지우고 넣은 것만 — [더하기]는 빈 칸만 채움.
+  // 에듀파인에 올린 품의면 그것은 최근 작성·장부에 그대로 두고 새 품의로 시작(같은 id를 쓰면 집행한 줄이 새 품의로 덮였음). 사업도 새로 고름
+  if (how === 'replace' && isPosted()) {
+    keepRecent();
+    st.id = mine.id = newId(); st.form.projectId = ''; st.form.projectSet = false;
+  }
   if (how === 'replace') { st.form = replaceForm(st.form, r.fields); st.draft = null; st.vendorsOk = []; }
   else st.form = fillEmpty(st.form, r.fields);
   st.form.items = mergeItems(st.form.items, r.items, how);

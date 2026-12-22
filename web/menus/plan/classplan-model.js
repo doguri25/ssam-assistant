@@ -102,6 +102,19 @@ const STD = [
 ];
 export const STANDARD = withRoles(STD.flatMap(([t, subs], i) => [{ id: 'std' + (i + 1), title: t, level: 1 }, ...subs.map((s, j) => ({ id: `std${i + 1}_${j + 1}`, title: s, level: 2 }))]));
 
+/* 새 목차(next)의 칸마다 옛 목차(old)에서 단계·제목이 같은 칸의 id를 이어 받음(큰 칸까지 같은 것 먼저, 하나씩만) — 그 칸의 초안 글이 따라감.
+   짝이 없는 칸은 옛 칸과 겹치지 않는 id. 예전에는 id가 차례 번호(s1, s2…)라 목차를 바꾸면 글이 다른 제목 아래로 갔음 */
+export function carryOutline(next, old) {
+  const keys = list => { let top = ''; return (list || []).map(x => { const t = norm(x.title); if (x.level === 1) top = t; return { id: x.id, near: `${x.level}${top}/${t}`, far: `${x.level}${t}` }; }); };
+  const from = keys(old), to = keys(next), got = new Map(), used = new Set();
+  for (const k of ['near', 'far']) to.forEach((x, i) => {
+    const o = got.has(i) ? null : from.find(y => !used.has(y.id) && y[k] === x[k]);
+    if (o) { got.set(i, o.id); used.add(o.id); }
+  });
+  const olds = new Set(from.map(x => x.id));
+  return next.map((x, i) => ({ ...x, id: got.get(i) || (olds.has(x.id) ? newId() : x.id) }));
+}
+
 /* 첨부 종류 짐작: 파일 이름 먼저, 그다음 글 */
 export function attachKind(name, body) {
   const n = String(name || ''), t = String(body || '').slice(0, 20000);

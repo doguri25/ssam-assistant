@@ -156,19 +156,30 @@ const HEAD = {
 /* 합계·소계·세액·할인 같은 줄의 이름(품목이 아님 — 품목으로 읽으면 소요 예산에 합계가 한 번 더 들어감).
    「합계·소계·총계·부가세·VAT」가 든 이름(「합계금액」「부가세(VAT)」)은 예전처럼, 견적서·계획서 표의 「합   계」「총 계」「총 액(부가세 포함)」처럼
    띄어 쓰거나 괄호를 붙인 이름은 띄어쓰기·괄호 속 말·쌍점을 빼고 이름 전체가 합계 말일 때만(「계량컵」「총채」「세제」「소 계량컵」은 품목).
-   견적서 읽기(sheet·quote)·품의 넣기(줄글·표·AI 답)·행사계획 예산이 함께 씀 */
-const SUM_IN = /합계|소계|총계|부가세|VAT/i;
-const SUM_ALL = new RegExp('^(?:계|총|합계|소계|총계|총합|총합계|총액|총금액|합계금액|금액합계|합산|모두|전부|다해서|전체(?:금액)?'
+   견적서 읽기(sheet·quote)·품의 넣기(줄글·표·AI 답)·행사계획 예산이 함께 씀.
+   품목에 붙인 「(VAT 포함)」「부가세 별도」와 「산소계·염소계」(물질 이름)의 「소계」는 합계 말이 아님 — 예전에는 「노트북(VAT 포함)」「산소계 표백제」가 말없이 빠졌음 */
+const NOT_STUFF = '(?<!(?<![예정계결])산|[염탄수질])'; // 「예산 소계」는 합계 말
+const SUM_IN = new RegExp(`합계|${NOT_STUFF}소계|총계|부가세|VAT`, 'i');
+const SUM_ALL = new RegExp('^(?:계|합|총|합계|소계|총계|총합|총합계|총액|총금액|합계금액|금액합계|합산|모두|전부|다해서|전체(?:금액)?'
   + '|공급가액?|공급금액|세액|부가세|부가가치세|vat|(?:총|최종)?결제(?:예정)?(?:금액|액)|총?주문(?:금액|액)|총?상품(?:금액|가격)|소요(?:예산|액|금액)'
   + '|총?예산액?|총(?:구입|구매|지출|사업)(?:비|액|금액)|총비용|(?:sub|grand)?total|sum|할인(?:금액|액)?|쿠폰(?:할인)?|적립금(?:사용)?|포인트사용)$', 'i');
-export const totalKey = s => String(s == null ? '' : s).replace(/[(（[［][^)）\]］]*[)）\]］]/g, '').replace(/[\s:：=]/g, '');
+const noParen = s => String(s == null ? '' : s).replace(/[(（[［][^)）\]］]*[)）\]］]/g, '');
+export const totalKey = s => noParen(s).replace(/[\s:：=]/g, '');
+/* 괄호 속 말과 「VAT 포함」「부가세 10% 별도」를 뺀 이름. 그 말만 적은 줄(「VAT 별도」「부가세 포함 금액」「납품 금액(부가세 포함)」)은 세액·합계 줄이라 그대로 둠 */
+const VAT_NOTE = /(?:VAT|부가세|부가가치세)\s*(?:10\s*%)?\s*(?:미포함|불포함|포함|별도|제외)/gi;
+export function sumText(s) {
+  const cut = noParen(s).replace(VAT_NOTE, ' ');
+  return /^[\s:：=]*(?:[가-힣]{0,4}\s*(?:금액|가격)|가|액|단가)?[\s:：=]*$/.test(cut) ? String(s == null ? '' : s) : cut;
+}
+/* 「합 계」「소 계」「부 가 세」「공급가 …」가 든 이름(AI·파일 견적서 — quote.js) */
+export const SUM_WORD = new RegExp(`합\\s*계|${NOT_STUFF}소\\s*계|부\\s*가\\s*세|공급\\s*가`);
 export function isTotalName(s) {
-  const k = totalKey(s);
+  const t = sumText(s), k = totalKey(t);
   // 「총액은」「합계가」처럼 조사가 붙은 말도(「공급가」는 그대로 봄)
-  return !!k && (SUM_IN.test(String(s)) || SUM_ALL.test(k) || SUM_ALL.test(k.replace(/(?:은|는|이|가)$/, '')));
+  return !!k && (SUM_IN.test(t) || SUM_ALL.test(k) || SUM_ALL.test(k.replace(/(?:은|는|이|가)$/, '')));
 }
 // 열 이름 뒤 괄호(「수량(개)」「수량(EA)」「단가(원)」「금액（원）」)는 빼고 봄 — 「수량(개)」를 못 읽으면 수량이 모두 1이 됐음
-const QTY_CELL = /^\s*(\d[\d,]*(?:\.\d+)?)\s*([가-힣A-Za-z]{1,4})\s*$/;
+export const QTY_CELL = /^\s*(\d[\d,]*(?:\.\d+)?)\s*([가-힣A-Za-z]{1,4})\s*$/;
 const normHead = v => String(v == null ? '' : v).replace(/\s|[(（][^)）]*[)）]/g, '');
 
 /* 머리줄(위 15줄 안, 품명 열 + 단가나 금액 열)을 찾아 품목만 뽑음 */
