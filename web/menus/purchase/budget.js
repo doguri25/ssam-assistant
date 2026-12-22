@@ -109,7 +109,7 @@ document.addEventListener('click', e => {
     sh => sh.querySelector('#bdDelOk').addEventListener('click', () => { B.deleteProject(p.id); SS().closeSheet(); renderBudget(); }));
   } else if (a === 'manual' && p) manualSheet(p);
   else if (a === 'post' || a === 'repost') { const l = B.listLedger().find(x => x.id === id); if (l) { B.setPosted(id, a === 'repost' ? true : !l.posted, today()); renderBudget(); } }
-  else if (a === 'rm') { B.removeLine(id); renderBudget(); toast('장부에서 뺐어요'); }
+  else if (a === 'rm') { B.dropLine(id); renderBudget(); toast('장부에서 뺐어요'); }
 });
 document.addEventListener('change', e => {
   if (!inPage(e)) return;

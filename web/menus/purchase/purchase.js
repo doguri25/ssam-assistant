@@ -104,8 +104,8 @@ document.addEventListener('ssam:budget-move', e => {
   st.form.projectId = String(d.project || ''); st.form.projectSet = true; set(CUR_KEY, st);
 });
 // 초안이 있는 품의는 장부에 한 줄(같은 품의 id로 덮어씀 — 올린 줄은 금액을 굳혀 둠)
-function syncLedger() {
-  if (st.draft) BM.upsertDraft({ id: st.id, project: st.form.projectId || '', title: st.draft.title, kind: st.form.type, amount: sumItems(st.form.items), date: dayToday() });
+function syncLedger(q = st, back = false) {
+  if (q.draft) BM.upsertDraft({ id: q.id, project: q.form.projectId || '', title: q.draft.title, kind: q.form.type, amount: sumItems(q.form.items), date: dayToday(), back });
 }
 const mdDay = d => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? `${+d.slice(5, 7)}. ${+d.slice(8, 10)}.` : '');
 /* 고른 사업의 남은 예산(이 품의 줄은 빼고 셈)과 이 품의 뒤 남는 돈 */
@@ -148,7 +148,7 @@ function askRegister(name, amount) {
 }
 function newProject(pre = {}) {
   projectSheet({ name: pre.name || planTitleOf(st.form.related) || st.form.project || '', amount: pre.amount != null ? pre.amount : sumItems(st.form.items), ...(pre.key ? { planKey: pre.key } : {}) }, p => {
-    st.regAsk = null; st.form.projectId = p.id; st.form.projectSet = true; save();
+    st.regAsk = null; st.form.projectId = p.id; st.form.projectSet = true; save(); syncLedger(st, true);
     if (curTab === 'new' && box && box.isConnected) render();
   });
 }
@@ -647,13 +647,15 @@ async function makeDraft({ text = '' } = {}) {
     if (askType && !mine.form.typeSet && n.type && n.type !== mine.form.type && cleanItems(mine.form.items).length) { mine.form.type = n.type; mine.form.typeGuessed = true; mine.form.attach = (ATTACH[n.type] || []).filter(a => a.on).map(a => a.id); retype = true; }
     mine.draft = { title: n.title, intro: n.intro, reason: compose(n.intro, mine.form), edited: false, tail: reasonTail(mine.form), rel: relNow(mine.form) };
     if (st === mine) {
-      save();
+      save(); syncLedger(st, true);
       keepRecent();
       document.dispatchEvent(new CustomEvent('ssam:purchase-draft', { detail: { form: getForm(), draft: getDraft() } }));
       runReview(maskForAI(draftMemo(mine.form)));
       if (!String(mine.form.purpose || '').trim()) { msg = '무엇에 쓰는지 목적을 적어 주세요(자세히 고치기 › 목적).'; }
     } else {
       pushRecent({ id: mine.id, at: Date.now(), form: JSON.parse(JSON.stringify(mine.form)), draft: { ...mine.draft } });
+      // 장부에도 예정으로(예전에는 「최근 작성」에만 들어가 그 품의를 열기 전까지 남은 예산에서 빠지지 않았음)
+      syncLedger(mine, true);
       toast('쓰던 품의의 초안은 「최근 작성」에 넣었어요', 5000);
     }
   } catch (e) {
@@ -819,7 +821,7 @@ document.addEventListener('click', e => {
     st.form.items = mergeItems(st.form.items, [meetingItem({ people, price, times })], 'add');
     save(); renderItems();
   } else if ((a === 'post' || a === 'repost' || a === 'unpost') && st.draft) {
-    syncLedger(); BM.setPosted(st.id, a !== 'unpost', dayToday()); BM.refreshAlerts(curYear(), dayToday());
+    syncLedger(st, a !== 'unpost'); BM.setPosted(st.id, a !== 'unpost', dayToday()); BM.refreshAlerts(curYear(), dayToday());
     put(box.querySelector('#pcPostBox'), postHTML()); live();
     if (a !== 'unpost') toast('에듀파인에 올린 것으로 표시했어요. 품의 › 예산에서 집행으로 셈해요', 5000);
   } else if (a === 'regYes' && st.regAsk) newProject(st.regAsk);
@@ -842,7 +844,7 @@ document.addEventListener('change', e => {
   const sel = e.target && e.target.closest && e.target.closest('#pcProjectSel');
   if (!sel || !box || !box.contains(sel)) return;
   if (sel.value === '__new') { sel.value = st.form.projectId || ''; newProject(); return; }
-  st.form.projectId = sel.value; st.form.projectSet = true; save(); live();
+  st.form.projectId = sel.value; st.form.projectSet = true; save(); syncLedger(st, true); live();
 });
 document.addEventListener('change', e => {
   if (!box || e.target.id !== 'pcIntakeFile' || !box.contains(e.target)) return;

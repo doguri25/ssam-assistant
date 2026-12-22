@@ -149,17 +149,36 @@ export async function readTable(name, u8) {
   throw new Error('UNSUPPORTED');
 }
 
+/* 열마다 머리줄 말(앞 줄의 말이 먼저 — 「정가 | 할인가」면 할인가가 단가, 「항목 | 품명」이면 품명이 이름).
+   모르는 말이면 머리줄을 못 찾아 칸 모양으로 읽으며 수량·단가가 바뀌거나 정가 × 할인가가 됐음(도서 구입 표 「도서명 | 정가 | 할인가 | 수량 | 금액」, 쇼핑몰 「상품정보 | 판매가 | 수량 | 합계」) */
 const HEAD = {
-  name: /^(품명|품목|품목명|물품명|상품명|제품명|내역|항목)$/,
-  spec: /^(규격|사양|모델|모델명|규격\/사양)$/,
-  unit: /^(단위)$/,
-  qty: /^(수량|개수)$/,
-  price: /^(단가|개당가격|가격)$/,
-  amount: /^(금액|공급가액|합계금액)$/,
-  supply: /^(공급가액)$/,
-  tax: /^(세액|부가세|부가가치세)$/,
+  name: [/^(품명|품목|품목명|물품명|상품명|제품명|도서명|책명|책이름|책제목|교재명|교구명|(?:구입|구매|주문|신청)(?:물품|품목|상품|도서|교재|교구)명?|(?:품명|품목|상품명?|제품명|물품명)(?:및|[/·,])(?:규격|사양|옵션|모델명?)|(?:주문)?상품정보|주문상품)$/,
+    /^(내역|항목|물품|물건|상품|제품|도서|교재|교구|준비물)$/],
+  spec: [/^(규격|사양|모델|모델명|규격\/사양)$/, /^(옵션|옵션명|선택옵션|옵션정보)$/, /^(저자|지은이|글쓴이|저자명)$/, /^(출판사|출판사명)$/],
+  unit: [/^(단위)$/],
+  qty: [/^(수량|개수)$/, /^((?:구입|구매|주문|신청|필요|총)수량|권수|주문량|구매량|구입량)$/],
+  price: [/^(단가|개당가격|가격)$/, /^((?:개당|권당|1인당|1개당|개별|판매|할인|구입|구매|예상|예정|실제?)단가|(?:개당|권당|개별|판매|할인|구입|구매|예상|예정|실제?)(?:가격?|금액)|단위가격)$/, /^(공급가|견적가|견적단가|공급단가)$/, /^(정가|소비자가격?|시중가격?|원가)$/],
+  amount: [/^(금액|공급가액|합계금액)$/, /^((?:총|상품|주문|결제|구매|구입|예상|소요|견적|예산|지출|판매)금액|총액|합계|합계액|총계|소계|계|소요액|소요예산|예산액?|상품가격|비용)$/],
+  supply: [/^(공급가액)$/],
+  tax: [/^(세액|부가세|부가가치세)$/],
   // 계획서 예산 표의 「산출 근거」 칸(「인화지 37,000원*8개=296,000원 …」) — 품의 넣기가 그 안의 품목들로 나눔(intake.js splitBasis)
-  basis: /^(산출근거|산출내역|산출기초|산출|세부내역|세부산출내역)$/
+  basis: [/^(산출근거|산출내역|산출기초|산출|세부내역|세부산출내역)$/]
+};
+// 「내용 | 단가 | 수량」: 흔한 말이라 단가와 수량 열이 다 있을 때만 이름 열
+const WEAK_NAME = /^(내용|적요|제목|구입내용|구입내역)$/;
+// 「합계」「예산」「비용」은 인원·점수 표에도 있는 말이라 단가 열이 없으면 그 열에 돈다운 수(천 이상)가 있을 때만 금액 열
+const WEAK_AMOUNT = /^(합계|총계|소계|계|예산액?|소요예산|비용)$/, LIST_PRICE = HEAD.price[3];
+const headCols = row => {
+  const ns = (row || []).map(normHead), cols = {}, used = new Set();
+  // 「구매가」「예상 금액」처럼 두 칸에 맞는 말이 있어 앞에서 쓴 칸은 다시 쓰지 않음(공급가액 = 금액이면서 공급가액은 그대로)
+  const find = k => { for (const re of HEAD[k]) { const i = ns.findIndex((n, j) => re.test(n) && (k === 'supply' || !used.has(j))); if (i >= 0) return i; } return -1; };
+  for (const k in HEAD) { const i = find(k); if (i >= 0) { cols[k] = i; if (k !== 'supply') used.add(i); } }
+  // 「예상 금액」만 있고 금액 열이 없으면 단가가 아니라 금액(「품명 | 수량 | 예상금액」)
+  if (cols.price != null && cols.amount == null && /금액$/.test(ns[cols.price]) && !/^(?:개당|권당|개별)/.test(ns[cols.price])) { cols.amount = cols.price; delete cols.price; }
+  // 「공급가 | 세액」이면 공급가액
+  if (cols.price != null && cols.tax != null && ns[cols.price] === '공급가') { cols.supply = cols.price; if (cols.amount == null) cols.amount = cols.price; delete cols.price; }
+  if (cols.name == null && cols.price != null && cols.qty != null) { const i = ns.findIndex(n => WEAK_NAME.test(n)); if (i >= 0) cols.name = i; }
+  return cols;
 };
 /* 합계·소계·세액·할인 같은 줄의 이름(품목이 아님 — 품목으로 읽으면 소요 예산에 합계가 한 번 더 들어감).
    「합계·소계·총계·부가세·VAT」가 든 이름(「합계금액」「부가세(VAT)」)은 예전처럼, 견적서·계획서 표의 「합   계」「총 계」「총 액(부가세 포함)」처럼
@@ -170,7 +189,8 @@ const NOT_STUFF = '(?<!(?<![예정계결])산|[염탄수질])'; // 「예산 소
 const SUM_IN = new RegExp(`합계|${NOT_STUFF}소계|총계|부가세|VAT`, 'i');
 const SUM_ALL = new RegExp('^(?:계|합|총|합계|소계|총계|총합|총합계|총액|총금액|합계금액|금액합계|합산|모두|전부|다해서|전체(?:금액)?'
   + '|공급가액?|공급금액|세액|부가세|부가가치세|vat|(?:총|최종)?결제(?:예정)?(?:금액|액)|총?주문(?:금액|액)|총?상품(?:금액|가격)|소요(?:예산|액|금액)'
-  + '|총?예산액?|총(?:구입|구매|지출|사업)(?:비|액|금액)|총비용|(?:sub|grand)?total|sum|할인(?:금액|액)?|쿠폰(?:할인)?|적립금(?:사용)?|포인트사용)$', 'i');
+  + '|총?예산액?|총(?:구입|구매|지출|사업)(?:비|액|금액)|총비용|총?소요비용|총?(?:구입|구매|품의|지출|집행|청구|견적|납품|소요|신청|예상)(?:예정|예상)?(?:금액|액|예산)'
+  + '|(?:이상|전부|모두|다|총)?(?:합쳐서?|합해서?|합하면|합치면)|이상(?:총|합계|총액|총계)|(?:sub|grand)?total|sum|할인(?:금액|액)?|쿠폰(?:할인)?|적립금(?:사용)?|포인트사용)$', 'i');
 const noParen = s => String(s == null ? '' : s).replace(/[(（[［][^)）\]］]*[)）\]］]/g, '');
 export const totalKey = s => noParen(s).replace(/[\s:：=]/g, '');
 /* 괄호 속 말과 「VAT 포함」「부가세 10% 별도」를 뺀 이름. 그 말만 적은 줄(「VAT 별도」「부가세 포함 금액」「납품 금액(부가세 포함)」)은 세액·합계 줄이라 그대로 둠 */
@@ -190,13 +210,24 @@ export function isTotalName(s) {
 export const QTY_CELL = /^\s*(\d[\d,]*(?:\.\d+)?)\s*([가-힣A-Za-z]{1,4})\s*$/;
 const normHead = v => String(v == null ? '' : v).replace(/\s|[(（][^)）]*[)）]/g, '');
 
+/* 금액 칸: 「200천원」「5천 원」「3만원」도(예전에는 0원) */
+const wonCell = v => { const m = /^[₩￦\\\s]*(\d[\d,]*(?:\.\d+)?)\s*([천만])\s*원?\s*$/.exec(v); return m ? Math.round(toNumber(m[1]) * (m[2] === '만' ? 10000 : 1000)) : toNumber(v); };
+/* 예산 표의 「(단위: 천원)」「금액(천원)」: 금액 칸이 천 원 단위인지. 예전에는 「강사비 200」이 200원으로 들어갔음.
+   천 원 단위라고 적고 원으로 쓴 표(10만이 넘는 수)는 그대로 원 */
+const CHEON = /천\s*원/, UNIT_CHEON = /단\s*위\s*[:：]?\s*천\s*원/;
+function inCheon(list, h, cols) {
+  const money = ['price', 'amount', 'supply', 'tax'].filter(k => cols[k] != null).map(k => cols[k]);
+  if (!money.some(i => CHEON.test(String((list[h] || [])[i] || ''))) && !list.slice(0, h + 1).some(r => (r || []).some(c => UNIT_CHEON.test(String(c == null ? '' : c))))) return false;
+  return !list.slice(h + 1).some(r => money.some(i => { const v = String((r || [])[i] == null ? '' : r[i]); return /[원천만]/.test(v) || toNumber(v) >= 100000; }));
+}
 /* 머리줄(위 15줄 안, 품명 열 + 단가나 금액 열)을 찾아 품목만 뽑음 */
 export function findItems(rows) {
   const list = Array.isArray(rows) ? rows : [];
   for (let h = 0; h < Math.min(15, list.length); h++) {
-    const cols = {};
-    (list[h] || []).forEach((c, i) => { const n = normHead(c); for (const k in HEAD) if (cols[k] == null && HEAD[k].test(n)) cols[k] = i; });
+    const cols = headCols(list[h]);
     if (cols.name == null || (cols.price == null && cols.amount == null)) continue;
+    const k1000 = inCheon(list, h, cols) ? 1000 : 1, listed = cols.price != null && LIST_PRICE.test(normHead(list[h][cols.price]));
+    if (cols.price == null && WEAK_AMOUNT.test(normHead(list[h][cols.amount])) && !list.slice(h + 1).some(r => wonCell(String((r || [])[cols.amount] == null ? '' : r[cols.amount]).trim()) * k1000 >= 1000)) continue;
     const out = [];
     for (const r of list.slice(h + 1)) {
       const cell = k => (cols[k] == null || !r ? '' : String(r[cols[k]] == null ? '' : r[cols[k]]).trim());
@@ -206,12 +237,17 @@ export function findItems(rows) {
       if (!['qty', 'price', 'amount', 'supply', 'tax', 'basis'].some(k => cell(k) !== '')) continue;
       // 수량 칸에 단위가 붙은 것(「10자루」「20 권」) — toNumber는 0이 되어 수량이 1로 들어갔음. 단위 열이 없으면 그 단위를 단위 칸에
       const qc = QTY_CELL.exec(cell('qty')), q = qc ? toNumber(qc[1]) : toNumber(cell('qty')), qUnit = qc ? qc[2] : '';
-      const qty = q > 0 ? q : 1;
-      let price = cell('price') !== '' ? toNumber(cell('price')) : Math.round(toNumber(cell('amount')) / qty);
+      const p0 = wonCell(cell('price')), n0 = cols.tax == null && p0 > 0 ? wonCell(cell('amount')) / p0 : 0;
+      // 수량 열이 없거나 빈 줄(「항목 | 단가 | 인원 | 횟수 | 금액」)은 금액 ÷ 단가가 나누어떨어지면 그 수
+      const qty = q > 0 ? q : cell('qty') === '' && n0 > 1 && Number.isInteger(n0) ? n0 : 1;
+      const amt = k => wonCell(cell(k)) * k1000;
+      let price = cell('price') !== '' ? amt('price') : Math.round(amt('amount') / qty);
+      // 정가 열만 있고 깎은 금액이 따로 있으면(「정가 | 수량 | 할인율 | 합계」) 금액 ÷ 수량
+      if (listed && cols.tax == null && amt('amount') > 0 && amt('amount') < price * qty) price = Math.round(amt('amount') / qty);
       // 세액 칸이 따로 있는 견적서: 단가·공급가액은 부가세 빼고 적은 값 → 단가는 (공급가액 + 세액) ÷ 수량(앱의 단가는 부가세 포함)
       if (cols.tax != null) {
-        const supply = cols.supply != null && cell('supply') !== '' ? toNumber(cell('supply')) : price * qty;
-        price = Math.round((supply + toNumber(cell('tax'))) / qty);
+        const supply = cols.supply != null && cell('supply') !== '' ? amt('supply') : price * qty;
+        price = Math.round((supply + amt('tax')) / qty);
       }
       const unit = cols.unit != null ? cell('unit') || qUnit : qUnit;
       out.push({ name, spec: cell('spec'), ...(cols.unit != null || unit ? { unit } : {}), qty, price, ...(cell('basis') ? { basis: cell('basis') } : {}) });

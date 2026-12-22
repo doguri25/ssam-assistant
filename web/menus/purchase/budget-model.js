@@ -71,8 +71,12 @@ export const listLedger = () => { const v = get(L, []); return (Array.isArray(v)
 const putLedger = list => set(L, list);
 const editLine = (id, fn) => putLedger(listLedger().map(l => (l.id === id ? normLine(fn(l)) || l : l)));
 /* 초안을 만들거나 다시 맞출 때(품의 id로 덮어씀). 올린 줄은 금액을 굳혀 두고 바뀐 금액은 now로만 */
-export function upsertDraft({ id, project = '', title = '', kind = '', amount = 0, date = '' } = {}) {
+export function upsertDraft({ id, project = '', title = '', kind = '', amount = 0, date = '', back = false } = {}) {
   if (!id) return;
+  // [장부에서 빼기] 한 품의는 열거나 고쳐 저장해도 다시 넣지 않음(예전에는 저장할 때마다 「예정」으로 되살아났음).
+  // back: 다시 올림 표시·사업 고르기·초안 다시 쓰기는 선생님이 장부에 넣겠다는 뜻
+  const out = dropped();
+  if (out.includes(id)) { if (!back) return; set(DROPPED, out.filter(x => x !== id)); }
   const list = listLedger(), old = list.find(l => l.id === id);
   if (!old) { putLedger([...list, normLine({ id, project, title, kind, amount, date, posted: false })]); return; }
   putLedger(list.map(l => (l.id !== id ? l : normLine({ ...l, project, title: title || l.title, kind: kind || l.kind, ...(l.posted ? { now: amount } : { amount, now: null }), date: l.date || date }))));
@@ -82,6 +86,10 @@ export function setPosted(id, on, today = '') {
   editLine(id, l => { const amount = l.now != null ? l.now : l.amount; return { ...l, amount, now: null, posted: !!on || l.manual, postedAt: on ? today : '' }; });
 }
 export const setLineProject = (id, project) => editLine(id, l => ({ ...l, project: project || '' }));
+const DROPPED = 'budget:dropped';
+const dropped = () => { const v = get(DROPPED, []); return Array.isArray(v) ? v : []; };
+/* 예산 탭 [장부에서 빼기] */
+export function dropLine(id) { removeLine(id); set(DROPPED, [...dropped().filter(x => x !== id), id].slice(-300)); }
 export const removeLine = id => putLedger(listLedger().filter(l => l.id !== id));
 /* [+ 직접 더하기]: 11월 전에 쓴 돈·에듀파인에서 바로 한 품의 — 늘 집행 */
 export function addManual({ project = '', title = '', amount = 0, date = '' } = {}) {
