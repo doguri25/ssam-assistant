@@ -345,9 +345,29 @@ const MAX_AHEAD = 200;
 export function assumeFrom(ctx, sub) {
   // 진도 자리를 정한 날이 없는 교과(0.36 앞에 넣은 교과)는 세지 않음 — 예전 진도 자리가 그 앞 체크하지 않은 칸을 이미 담고 있어 두 번 세게 됨
   let from = sub.posAt ? addDays(sub.posAt, 1) : '';
-  if (from && sub.since && from < sub.since) from = sub.since;
+  // 아직 시작하지 않은 진도표(2월에 넣은 3월 진도표)는 그 첫 주 앞을 세지 않음
+  for (const d of [sub.since, planStart(ctx, sub)]) if (from && d && from < d) from = d;
   return from && from < ctx.today ? from : '';
 }
+/* 진도표가 시작하는 날: 가장 이른 차시가 든 주의 월요일, 주·기간이 없는 진도표는 「시작일」. 모르면 '' (칸마다 부르므로 교과마다 기억) */
+const startMemo = new WeakMap();
+function planStart(ctx, sub) {
+  let m = startMemo.get(sub);
+  if (!m || m.today !== ctx.today) {
+    const week = sub.lessons.some(l => l.from || l.week != null);
+    startMemo.set(sub, m = { today: ctx.today, v: week ? sub.lessons.map((_, i) => lessonMonday(ctx, sub, i)).filter(Boolean).sort()[0] || '' : isDate(sub.start) ? sub.start : '' });
+  }
+  return m.v;
+}
+/* 앞날 차시를 세기 시작하는 날: 오늘. 다만 다음 학기 진도표(since)가 앞날이면 그날부터, 아직 한 시간도 하지 않은 진도표의 첫 주가 앞날이면 그 주부터 —
+   방학 앞에 2학기 진도표로 바꾸거나 2월에 3월 진도표를 넣어도 첫 주가 1차시부터(그 앞 남은 수업 시간만큼 밀리지 않게) */
+function aheadFrom(ctx, sub, date) {
+  if (sub.since && sub.since > ctx.today) return sub.since;
+  const first = planStart(ctx, sub);
+  return first > ctx.today && first <= date && !doneCount(ctx, sub) ? first : ctx.today;
+}
+/* 다음 학기 진도표로 바꾼 교과의 그 앞 날(지난 학기) — 이 진도표의 차시가 아님 */
+export const beforeTerm = (sub, date) => !!(sub && sub.since) && date < sub.since;
 /* 그 시간의 차시 순번(0부터): 보정값 + 앞선 「완료」 수 + 오늘부터 그 시간 전까지 기록 없는 이 교과 시간 수(매시간 한 차시로 예상).
    ctx.assume(주간학습안내): 체크하지 않은 지난 칸도 한 차시로 셈(오늘 수업·시수에는 쓰지 않음) */
 export function lessonAt(ctx, sub, date, period) {
@@ -362,7 +382,7 @@ export function lessonAt(ctx, sub, date, period) {
     }
   }
   if (date >= ctx.today) {
-    let d = ctx.today;
+    let d = aheadFrom(ctx, sub, date);
     for (let i = 0; i <= MAX_AHEAD && d <= date; i++, d = addDays(d, 1)) {
       for (const s of slotsOn(ctx, d)) {
         if (d === date && s.period >= period) break;
@@ -389,7 +409,7 @@ export function lastMemo(ctx, subject, date, period) {
   return best ? best.memo : '';
 }
 const isStaff = (ctx, name) => !!(((ctx.extra || {})[extraKey(name)] || {}).staff);
-/* 하루 보기. 칸마다 kind: plan(진도표 교과) · hours(진도표 없음, 시수만 셈) · staff(전담 — 체크하지 않음),
+/* 하루 보기. early: 다음 학기 진도표로 바꾼 교과의 지난 학기 날(차시 없음). 칸마다 kind: plan(진도표 교과) · hours(진도표 없음, 시수만 셈) · staff(전담 — 체크하지 않음),
    status(앞날은 null), memo, last(지난 시간 메모), planned·swap(교체·보강) */
 export function dayView(ctx, date) {
   const off = dayOff(ctx, date);
@@ -398,6 +418,7 @@ export function dayView(ctx, date) {
     const extra = { status: statusAt(ctx, date, s.period), memo: (rec && rec.memo) || '', last: lastMemo(ctx, s.subject, date, s.period), swap: s.planned != null };
     const sub = findSubject(ctx.subjects, s.subject);
     if (!sub) return { ...s, sub: null, index: null, lesson: null, finished: false, kind: isStaff(ctx, s.subject) ? 'staff' : 'hours', ...extra };
+    if (beforeTerm(sub, date)) return { ...s, sub, index: null, lesson: null, finished: false, early: true, kind: 'plan', ...extra };
     const index = Math.max(0, lessonAt(ctx, sub, date, s.period));
     return { ...s, sub, index, lesson: sub.lessons[index] || null, finished: index >= sub.lessons.length, kind: 'plan', ...extra };
   });

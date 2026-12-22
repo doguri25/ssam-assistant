@@ -34,6 +34,7 @@ function slotHTML(s, ro) {
   let body;
   if (s.kind === 'staff') body = '<span class="cls-tag">전담</span><span class="muted">체크하지 않아요</span>';
   else if (s.kind === 'hours') body = '<span class="muted">진도표 없음 · 시수만 세요</span>';
+  else if (s.early) body = `<span class="muted">새 진도표는 ${esc(fmtShort(s.sub.since))}부터예요 · 연간 시수만 세요</span>`;
   else if (!s.lesson) body = '<span class="muted">진도표의 차시를 모두 마쳤어요</span>';
   else {
     const l = s.lesson, pos = unitPos(s.sub, s.index);

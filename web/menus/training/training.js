@@ -6,7 +6,7 @@ import { toast, copyText, saveFile } from '../../core/ui.js';
 import { introHTML } from '../../core/ui-parts.js';
 import { keepFiles } from '../../core/keep-files.js';
 import { readText } from '../../core/files.js';
-import { readTable } from '../../core/sheet.js';
+import { readTable, readSheets } from '../../core/sheet.js';
 import { currentYear } from '../../core/years.js';
 import * as T from './training-model.js';
 import { registerInbox } from '../../core/inbox.js';
@@ -231,9 +231,18 @@ function staffSheet() {
       <button class="icon-btn tiny" type="button" data-tr-rmstaff="${esc(s.id)}" aria-label="${esc(s.name)} 빼기">${ico('x')}</button></li>`).join('')}</ul>` : ''}
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>닫기</button></div></div>`, sh => {
     sh.querySelector('#trStaffAdd').addEventListener('click', () => {
-      const list = T.parseStaff(sh.querySelector('#trStaffText').value);
+      const note = {}, list = T.parseStaff(sh.querySelector('#trStaffText').value, note);
       if (!list.length) { toast('이름을 한 줄에 한 명씩 넣어 주세요'); return; }
-      addStaff(list);
+      addStaff(list, note);
+    });
+    // 엑셀·한글 표에서 복사하면 합친 칸(여러 사람에 걸친 부서)이 글에는 첫 줄에만 있음 — 표 그대로(rowspan) 읽어 줄마다 적음
+    sh.querySelector('#trStaffText').addEventListener('paste', e => {
+      const text = tableText(e.clipboardData && e.clipboardData.getData('text/html'));
+      if (!text) return;
+      e.preventDefault();
+      const ta = e.target;
+      ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
     });
     sh.querySelector('#trStaffPick').addEventListener('click', () => { const f = box && box.querySelector('#trStaffFile'); if (f) f.click(); });
     sh.addEventListener('change', e => {
@@ -254,12 +263,31 @@ function staffSheet() {
     });
   });
 }
-function addStaff(list) {
+/* 붙여 넣은 HTML 표에 여러 줄에 걸쳐 합친 칸이 있으면 → 그 칸 글을 줄마다 적은 탭 글, 아니면 ''(여느 붙여넣기대로) */
+function tableText(html) {
+  if (!/<table[\s>]/i.test(html || '') || !/rowspan/i.test(html)) return '';
+  const doc = new DOMParser().parseFromString(html, 'text/html'), trs = [...doc.querySelectorAll('tr')], grid = trs.map(() => []);
+  let merged = false;
+  doc.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
+  doc.querySelectorAll('td p + p, th p + p, td div + div').forEach(p => p.prepend('\n'));
+  trs.forEach((tr, r) => {
+    let c = 0;
+    for (const td of tr.cells) {
+      while (grid[r][c] !== undefined) c++;
+      const v = td.textContent.replace(/\u00a0/g, ' ').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(', '), rs = Math.min(td.rowSpan || 1, trs.length - r), cs = Math.min(td.colSpan || 1, 50);
+      if (rs > 1) merged = true;
+      for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) grid[r + i][c + j] = j ? '' : v;
+      c += cs;
+    }
+  });
+  return merged ? grid.map(row => Array.from(row, x => x || '').join('\t')).filter(l => l.trim()).join('\n') : '';
+}
+function addStaff(list, note = {}) {
   const b = T.getBoard(), m = T.mergeStaff(b.staff, list);
   if (!putBoard({ ...b, staff: m.staff })) return;
   if (SS().closeSheet) SS().closeSheet();
   render();
-  const fill = m.filled ? `이미 있던 ${m.filled}명은 부서를 채웠어요` : '';
+  const fill = [m.filled ? `이미 있던 ${m.filled}명은 부서를 채웠어요` : '', note.filled ? `부서가 빈 ${note.filled}명은 합친 칸으로 보고 위 부서를 이어 적었어요` : ''].filter(Boolean).join(' · ');
   toast(m.added ? `교직원 ${m.added}명을 넣었어요${fill && ` · ${fill}`}` : fill || '이미 있는 이름이에요');
 }
 /* 연수 대상: 아무것도 고르지 않으면 전 교직원 */
@@ -394,10 +422,12 @@ async function addBoardCerts(files) {
 }
 async function staffFile(f) {
   try {
-    const rows = await readTable(f.name, new Uint8Array(await f.arrayBuffer()));
-    const list = T.staffFromRows(rows);
+    const u8 = new Uint8Array(await f.arrayBuffer()), note = {};
+    // 엑셀은 실제로 합친 칸(여러 사람에 걸친 부서 칸)을 아래 줄에도
+    const sheet = /\.xlsx$/i.test(f.name) ? (await readSheets(u8, false))[0] : null;
+    const list = T.staffFromRows(sheet ? T.spreadMerges(sheet.rows, sheet.merges) : await readTable(f.name, u8), note);
     if (!list.length) { toast('명단에서 이름을 찾지 못했어요. 「이름」 칸이 있는 표인지 봐 주세요.'); return; }
-    addStaff(list);
+    addStaff(list, note);
   } catch (e) { toast('명단 파일을 읽지 못했어요. 엑셀(.xlsx)이나 CSV로 넣어 주세요.'); }
 }
 
@@ -464,7 +494,7 @@ async function formFile(f) {
     for (const h of last.values()) {
       const old = T.markOf(cur, h.cid, h.sid);
       // 누적 응답 시트를 다시 넣을 때 이미 넣은 응답(같은 파일 주소)은 그대로 — 반려·확인·메모·이수일이 되돌아가지 않게(다시 낸 응답은 새 주소)
-      if (old && (old.link || '') === (h.link || '') && (!h.code || old.code === h.code) && (h.link || h.code || old.file === '구글 폼')) { same.add(h.sid); continue; }
+      if (T.sameForm(old, h, r.when.get(h))) { same.add(h.sid); continue; }
       const m = T.formMark(old, h);
       cur = T.setMark(cur, h.cid, h.sid, m.s, m);
       put.add(h.sid);
@@ -603,7 +633,7 @@ document.addEventListener('click', async e => {
       if (!sid || !cid) { toast('사람과 연수를 골라 주세요'); return; }
       const code = T.codeNorm((box.querySelector(`[data-tr-pcode="${i}"]`) || {}).value || p.code || '');
       if (p.form) {
-        const cur = T.getBoard(), old = T.markOf(cur, cid, sid), m = T.formMark(old, { link: p.link || (old && old.link), date: p.date, code });
+        const cur = T.getBoard(), old = T.markOf(cur, cid, sid), m = { ...T.formMark(old, { link: p.link || (old && old.link), date: p.date, code }), fk: [...((old && old.fk) || []), p.key] };
         if (!putBoard(T.setMark(cur, cid, sid, m.s, m))) return;
       }
       else if (!await putBoardCert(cid, sid, { name: p.name }, { ...p, code })) return;

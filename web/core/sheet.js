@@ -91,7 +91,7 @@ function serialText(v, kind) {
   return mins % 1440 ? `${ymd} ${hm}` : ymd;
 }
 
-/* 엑셀의 시트들 → [{ name, rows: 줄×칸 글 }] (통합 문서에 적힌 차례, 숨긴 시트는 뺌). all: false면 첫 시트만 */
+/* 엑셀의 시트들 → [{ name, rows: 줄×칸 글, merges: 합친 칸 [첫 줄, 첫 칸, 끝 줄, 끝 칸] }] (통합 문서에 적힌 차례, 숨긴 시트는 뺌). all: false면 첫 시트만 */
 export async function readSheets(u8, all = true) {
   const files = await unzip(u8);
   const text = name => { const f = files.get(name); return f ? new TextDecoder().decode(f) : ''; };
@@ -104,15 +104,16 @@ export async function readSheets(u8, all = true) {
     // 시트의 파일: workbook.xml의 sheet → 관계 파일의 Target
     const rid = attr(m[1], 'r:id'), rel = rid && rels.find(a => attr(a, 'Id') === rid), target = rel && attr(rel, 'Target');
     const xml = (target && text(target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, ''))) || (i ? '' : text('xl/worksheets/sheet1.xml'));
-    if (xml) out.push({ name: unxml(attr(m[1], 'name') || ''), rows: sheetRows(xml, shared, fmt) });
+    if (xml) out.push({ name: unxml(attr(m[1], 'name') || ''), rows: sheetRows(xml, shared, fmt), merges: mergesOf(xml) });
   }
   if (!out.length) {
     const xml = text('xl/worksheets/sheet1.xml');
     if (!xml) throw new Error('NO_SHEET');
-    out.push({ name: '', rows: sheetRows(xml, shared, fmt) });
+    out.push({ name: '', rows: sheetRows(xml, shared, fmt), merges: mergesOf(xml) });
   }
   return out;
 }
+const mergesOf = xml => [...xml.matchAll(/<mergeCell\b[^>]*?\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)].map(m => [+m[2] - 1, colIndex(m[1]), +m[4] - 1, colIndex(m[3])]);
 /* 첫 시트를 줄×칸 글로 */
 export const readXlsx = async u8 => (await readSheets(u8, false))[0].rows;
 function sheetRows(xml, shared, fmt) {
