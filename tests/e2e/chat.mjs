@@ -6,7 +6,7 @@
 // 쌤비서 도우미(2026-11-10): 분명하지 않거나 묻는 글은 AI(notes)에 쌤비서 안내·최근 대화·앱 상태를 주고 답(목록·굵게만, HTML 없이) + 할 일(2개까지, 모르는 할 일은 버림),
 // 답을 쓰는 동안 「…」·[멈추기], AI가 없거나 답하지 못하면 안내에서 찾아 답함, AI로 보내는 글·메뉴에 넘기는 글에는 이름·전화번호가 없음
 import { join } from 'node:path';
-import { open, run, assert, mockClaude, FIXTURES } from './helpers.mjs';
+import { open, run, assert, mockClaude, FIXTURES, answered } from './helpers.mjs';
 
 const t = await open();
 const { page, url, errors, ctx } = t;
@@ -495,7 +495,7 @@ await run('chat', [
     await page.click('nav.app-side [data-menu-go="plan"]'); await page.click('#menuTabs [data-tab="report"]');
     await page.click(`${RP} [data-rp="new"]`);
     // 앞 시험이 남긴 쓰지 않은 한 일 메모가 있으면 지우기 전에 물음(2026-12-22)
-    if (await page.$('dialog.ask [data-ask="1"]')) await page.click('dialog.ask [data-ask="1"]');
+    if (await page.$('dialog.ask [data-ask="1"]')) { await page.click('dialog.ask [data-ask="1"]'); await answered(page); await page.waitForTimeout(100); }
     await page.fill(`${RP} #rpMemo`, '체육대회 한 일 메모');
     const n = of('[결과 보고]').length;
     const b = await sendWait('결과 보고 써 줘: 과학의 날 행사를 4월 21일에 했어요');

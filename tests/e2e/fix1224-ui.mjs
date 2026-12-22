@@ -116,6 +116,12 @@ await run('fix1224-ui', [
     assert(await page.inputValue('#schName') === '새싹초등학교' && await note('school'), '학교 이름이 사라짐');
     await page.click('[data-set="saveSchool"]'); assert(!(await note('school')), '저장했는데 표시가 남음(학교)');
   }],
+  ['긴 화면 아래쪽의 숨은 글자(.sr-only)가 문서를 늘려 화면이 통째로 밀리지 않음', async () => {
+    await page.evaluate(() => import('./core/shell.js').then(m => m.go('home'))); await page.waitForSelector('.hm-head');
+    const r = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<div style="height:4000px"></div><span class="sr-only">숨은 글자</span>'; document.querySelector('section[data-menu="home"]').append(d);
+      const el = document.scrollingElement, h = el.scrollHeight; d.lastChild.scrollIntoView(); const y = el.scrollTop, app = document.getElementById('app').scrollTop; d.remove(); return { h, ih: innerHeight, y, app }; });
+    assert(r.h <= r.ih && r.y === 0 && r.app > 0, JSON.stringify(r));
+  }],
   ['페이지 오류 없음', async () => assert(!errors.length, errors.join(' | '))],
 ]);
 await close();

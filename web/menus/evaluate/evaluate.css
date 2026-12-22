@@ -542,6 +542,7 @@ input.field.num.sm{width:84px}
 .gr-rvw-think{display:grid;gap:12px}
 .gr-rvw-btns{display:flex;flex-wrap:wrap;gap:8px}
 .gr-rvw-btns .ev-turn-btn{min-height:48px;font-size:var(--fs-4)}
+@media (max-width:760px){.gr-rvw-head .btn,.gr-rvw .ev-rv-list .btn,.gr-rvw-end .btn,.gr-rvw-card .btn{min-height:44px}}
 .gr-rvw-alt.btn{min-height:48px;background:transparent;border-color:var(--on-ink3);color:var(--on-ink);font-size:var(--fs-4)}
 .gr-rvw-alt.btn:hover{background:rgba(255,255,255,.08)}
 .gr-rvw .ev-rv-keys{color:var(--on-ink2)}
