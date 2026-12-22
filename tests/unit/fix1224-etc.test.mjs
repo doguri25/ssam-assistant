@@ -1,8 +1,13 @@
-/* 2026-12-24 버그 찾기(문서·소통, 채팅, 공통) — 부서 이름 뒤 이름 가리기, 지난 회의록·쪽지를 덮지 않기. 예시 이름은 모두 지어낸 것 */
+/* 2026-12-24 버그 찾기(문서·소통, 채팅, 공통) — 부서 이름 뒤 이름 가리기, 지난 회의록·쪽지를 덮지 않기, 한 줄에 쓴 두 학생 메모, 긴 글이 잘렸다는 알림, 빠른 찾기의 학생 기록. 예시 이름은 모두 지어낸 것 */
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as store from '../../web/core/store.js';
-import { safeText, handoffText } from '../../web/core/chat-route.js';
+import { safeText, handoffText, memoSplit, routeText } from '../../web/core/chat-route.js';
+import { studentItems } from '../../web/core/find-model.js';
+import { longNote } from '../../web/core/text-limit.js';
+import { longSources, letterPrompt } from '../../web/menus/etc/letter-ai.js';
+import { qualPrompt } from '../../web/menus/etc/multi-ai.js';
+import { defaultQual } from '../../web/menus/etc/multi-qual.js';
 import { sameText } from '../../web/menus/etc/reread.js';
 import { cleanSheet } from '../../web/menus/evaluate/activity/activity-read.js';
 
@@ -33,4 +38,40 @@ test('쪽지·회의록: 같은 메모를 고쳐 다시 읽는 것과 다른 메
   assert.ok(!sameText(a, '학년말 협의회 12월 22일 졸업식 1월 8일로 정함. 송사 쓰기'), '다른 회의');
   assert.ok(!sameText('연수 이수증을 12월 24일까지 교무실로 제출해 주세요.', '방학 중 근무는 1월 4일부터 본관 1층에서 합니다. 근무표를 확인해 주세요.'));
   assert.ok(!sameText('', a) && !sameText(a, ''), '앱을 다시 켜 앞 글을 모르면 다른 메모로 봄');
+});
+
+test('채팅: 한 줄에 두 학생을 쓴 메모(「5번 성실 8번 차분」)는 5번에게 다 넣지 않고 되물음', () => {
+  for (const t of ['5번 성실 8번 차분', '3번 배려 5번 협력 7번 리더십', '5번 매우 성실 8번 조금 산만', '5번 발표 8번 차분함', '3번 지각 5번 결석', '5번 성실 8번 차분 메모해 줘']) {
+    assert.deepEqual(memoSplit(t), { ask: true }, t);
+    const r = routeText(t);
+    assert.ok(r.intent === 'memo' && r.payload.ask, `${t} ${JSON.stringify(r)}`);
+  }
+  // 횟수는 예전처럼 한 학생 메모
+  for (const t of ['3번 지각 2번 함', '3번 결석 2번', '3번 줄넘기 2번 성공', '3번 발표를 2번 했음', '3번 이번 달 2번 지각', '3번 지각 5번 결석 2번', '3번 발표 2번 성실히 함', '3번 양보 2번 해 줌', '3번 청소 5번 도와줌', '3번 책임감 있게 청소함'])
+    assert.equal(memoSplit(t), null, t);
+});
+
+test('빠른 찾기: 「5번 행특」으로 그 학생의 행동특성을 찾음', () => {
+  const ids = q => studentItems(q, { count: 25 }).map(x => x.id);
+  for (const q of ['5번 행특', '5 행특', '5번 행특 메모', '5번 관찰 메모', '5번 행동특성']) assert.deepEqual(ids(q), ['no:hk:5'], q);
+  assert.deepEqual(ids('5번 평어'), ['no:py:5']);
+  assert.equal(ids('5번').length, 2);
+  assert.deepEqual(ids('5번 체험학습'), []);
+});
+
+test('긴 글: 뒤쪽이 AI로 가지 않으면 알림 글이 생기고, 다 가면 없음', () => {
+  assert.equal(longNote('가'.repeat(8000), 8000), '');
+  assert.equal(longNote('가'.repeat(8001), 8000), ' · 글이 길어 앞 8,000자까지만 읽었어요');
+  assert.equal(longNote(null, 10), '');
+  // 가정통신문: 자르는 길이와 알리는 길이가 같음
+  const src = n => ({ sources: [{ name: '학사 운영 계획.hwpx', text: '가'.repeat(n) }], memo: '나'.repeat(100) });
+  assert.equal(longSources(src(6000)), '');
+  assert.ok(longSources(src(6001)).includes('「학사 운영 계획.hwpx」 글이 길어 앞 6,000자까지만'));
+  assert.ok(!letterPrompt(src(6001)).includes('가'.repeat(6001)) && letterPrompt(src(6001)).includes('가'.repeat(6000)));
+  assert.ok(longSources({ memo: '나'.repeat(4001) }).includes('넣을 내용이 길어 앞 4,000자까지만') && longSources({ memo: '나'.repeat(4000) }) === '');
+});
+test('다면평가 줄글: 6,000자가 넘어도 12,000자까지는 보냄(뒤쪽에 쓴 실적이 말없이 빠졌음)', () => {
+  const draft = '수업 자료를 만들어 나눴습니다.\n'.repeat(400) + '학부모 상담 주간을 새로 열었습니다.';
+  assert.ok(draft.length > 6000 && draft.length < 12000);
+  assert.ok(qualPrompt({ parsed: defaultQual(), draft }, {}).includes('학부모 상담 주간을 새로 열었습니다.'));
 });

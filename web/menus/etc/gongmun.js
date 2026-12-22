@@ -6,13 +6,14 @@ import { onEnter } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
 import { toast } from '../../core/ui.js';
+import { longNote } from '../../core/text-limit.js';
 import { readText, fileMessage } from '../../core/files.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
 import { keepFiles } from '../../core/keep-files.js';
 import { schoolYearOf } from '../../core/calendar.js';
 import { registerInbox } from '../../core/inbox.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
-import { KINDS, gongmunPrompt, normGongmun, dday, ddayText, validDue, firstTitle } from './gongmun-ai.js';
+import { KINDS, MAX_TEXT, gongmunPrompt, normGongmun, dday, ddayText, validDue, firstTitle } from './gongmun-ai.js';
 import { listDocs, putDoc, removeDoc, getDoc, newDocId, MAX_DOCS, MAX_TASKS } from './gongmun-model.js';
 import { putMessageFiles } from './message.js';
 import { putLetterSources } from './letter.js';
@@ -52,15 +53,20 @@ function addText(name, text) {
   if (listDocs().length >= MAX_DOCS) toast(`공문이 ${MAX_DOCS}개를 넘어 가장 오래된 것이 목록에서 빠져요. 다 한 공문은 지워 주세요.`, 7000);
   const d = { id: newDocId(), name: nm, title: firstTitle(name, nm), text: cl.text, tasks: [], kinds: [], at: Date.now() };
   putDoc(d);
-  return { id: d.id, cut: cl.cut || 0 };
+  return { id: d.id, cut: cl.cut || 0, long: longNote(cl.text, MAX_TEXT, { what: name ? `「${nm}」 글이` : '글이', did: '넣었어요. 뒤쪽에 적힌 기한·할 일은 직접 확인해 주세요' }) };
+}
+/* 넣은 뒤 알림: 뺀 줄 · 길어서 잘린 글(앞 MAX_TEXT자만 저장하고 AI로 읽음) */
+function tellAdded({ cut, long }) {
+  const say = `${cut ? ` · 명단·전화번호가 적힌 줄 ${cut}곳은 빼고 넣었어요(AI로 보내지 않아요)` : ''}${long}`.replace(/^ · /, '');
+  if (say) toast(say, long ? 8000 : 5000);
 }
 export async function addFiles(files) {
   S.adding++; refresh();
   const ids = [], fails = [];
   let cut = 0;
-  let scans = 0;
+  let scans = 0, long = '';
   for (const f of files) {
-    try { const r = addText(f.name, await readText(f)); ids.push(r.id); cut += r.cut; S.files.set(r.id, f); }
+    try { const r = addText(f.name, await readText(f)); ids.push(r.id); cut += r.cut; long = long || r.long; S.files.set(r.id, f); }
     catch (e) {
       // 글을 읽지 못한 스캔·사진 공문도 넣음(기한·할 일은 직접, [쪽지]는 이 파일을 붙임으로)
       if (/\.(pdf|png|jpe?g|webp|bmp|gif|heic)$/i.test(f.name || '') || /^image\//.test(f.type || '')) { const r = addText(f.name, ''); S.files.set(r.id, f); scans++; }
@@ -68,9 +74,9 @@ export async function addFiles(files) {
     }
   }
   S.adding--; refresh();
-  if (fails.length) toast(`읽지 못한 파일: ${fails.join(', ')}`, 7000);
-  else if (scans) toast(`글을 읽지 못한 스캔·사진 공문 ${scans}개를 넣었어요. 기한·할 일은 직접 적어 주세요. [쪽지]는 이 파일을 붙임으로 넣고, 그림 그대로 AI로 읽어 쪽지를 써요(이름·전화번호를 가리지 못해요).`, 9000);
-  else if (cut) toast(`명단·전화번호가 적힌 줄 ${cut}곳은 빼고 넣었어요(AI로 보내지 않아요)`, 5000);
+  if (fails.length) toast(`읽지 못한 파일: ${fails.join(', ')}${long}`, long ? 9000 : 7000);
+  else if (scans) toast(`글을 읽지 못한 스캔·사진 공문 ${scans}개를 넣었어요. 기한·할 일은 직접 적어 주세요. [쪽지]는 이 파일을 붙임으로 넣고, 그림 그대로 AI로 읽어 쪽지를 써요(이름·전화번호를 가리지 못해요).${long}`, 9000);
+  else tellAdded({ cut, long });
   for (const id of ids) await readDoc(id);
 }
 /* 떠 있는 버튼: 안내·공문 파일 → 문서·소통 › 공문 처리 */
@@ -87,7 +93,7 @@ export async function putGongmunText(text) {
   go('etc', 'gongmun');
   if (!/[가-힣a-zA-Z0-9]/.test(cleanSheet(String(text || '')).text.replace(/○○○/g, ''))) { render(); return 'empty'; }
   const r = addText(null, text);
-  if (r.cut) toast(`명단·전화번호가 적힌 줄 ${r.cut}곳은 빼고 넣었어요(AI로 보내지 않아요)`, 5000);
+  tellAdded(r);
   render();
   const ready = ai.ready();
   readDoc(r.id);
@@ -224,7 +230,7 @@ document.addEventListener('click', e => {
     const ta = box.querySelector('#gmPaste'), t = ta.value;
     if (!t.trim()) { toast('공문 글을 붙여 넣어 주세요.'); return; }
     const r = addText(null, t); ta.value = ''; S.paste = '';
-    if (r.cut) toast(`명단·전화번호가 적힌 줄 ${r.cut}곳은 빼고 넣었어요(AI로 보내지 않아요)`, 5000);
+    tellAdded(r);
     render(); readDoc(r.id);
   }
 });

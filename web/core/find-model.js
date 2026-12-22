@@ -14,7 +14,7 @@ export const TAB_WORDS = {
   'class/today': '시간표 교시 수업 체크 교체 보강 메모', 'class/progress': '진도 시수 남은 시간 차시 시간표 넣기', 'class/weekly': '주안 주간 학습 안내 알림장', 'class/camp': '교과캠프 보충 부진 출석부 기초 학력',
   'purchase/new': '물품 구입 에듀파인 견적서 강사비 협의회 지출 결의', 'purchase/budget': '집행 남은 돈 사업비 잔액', 'purchase/templates': '자주 쓰는 품의', 'purchase/recent': '지난 품의 예전 품의',
   'etc/message': '메신저 이음 안내 쪽지', 'etc/letter': '학부모 안내장 회신서 동의서 번역 다문화', 'etc/gongmun': '제출 기한 공문서 접수', 'etc/minutes': '협의록 회의 메모 할 일', 'etc/docedit': '교정 문장 고치기 맞춤법', 'etc/handover': '인계 업무 인수', 'etc/multi': '성과급 다면 자기실적',
-  'settings/roster': '학생 수 번호 결번 전출 전입 명단', 'settings/ai': 'API 키 클로드 제미나이 챗지피티 업스테이지 비용 보낸 글', 'settings/screen': '테마 글꼴 글자 크기 크게 색 떠 있는 버튼', 'settings/school': '학교 이름 방학 재량휴업일 학급 수', 'settings/years': '백업 불러오기 새 학년도 저장 공간 지우기', 'settings/purchase': '계약 기준 금액', 'settings/about': '버전 라이선스 만든이 출처'
+  'settings/roster': '학생 수 번호 결번 전출 전입 명단 명렬표', 'settings/ai': 'API 키 클로드 제미나이 챗지피티 업스테이지 비용 보낸 글', 'settings/screen': '테마 글꼴 글자 크기 크게 색 떠 있는 버튼', 'settings/school': '학교 이름 방학 재량휴업일 학급 수', 'settings/years': '백업 불러오기 새 학년도 저장 공간 지우기', 'settings/purchase': '계약 기준 금액', 'settings/about': '버전 라이선스 만든이 출처'
 };
 /* 자주 하는 일(누르면 그 화면으로 가서 그 단추까지) — act는 find.js가 함 */
 export const ACTIONS = [
@@ -77,10 +77,11 @@ export function studentItems(query, { count = 0, except = [] } = {}) {
   const m = /^\s*(\d{1,2})\s*번?(?:\s+(.*))?$/.exec(String(query || ''));
   const no = m ? +m[1] : 0;
   if (!no || no > (count || 60) || (except || []).includes(no)) return [];
-  const list = [{ id: `no:hk:${no}`, title: `${no}번 관찰 메모·행동특성`, sub: '평가 › 행동특성', act: 'hk' }, { id: `no:py:${no}`, title: `${no}번 교과 평어 모아 보기`, sub: '평가 › 교과 평어', act: 'py' }]
-    .map(x => ({ ...x, group: 'student', icon: 'class', words: '', no }));
-  const rest = plain(m[2]);
-  return rest ? list.filter(x => plain(x.title + x.sub).includes(rest)) : list;
+  const list = [{ id: `no:hk:${no}`, title: `${no}번 관찰 메모·행동특성`, sub: '평가 › 행동특성', act: 'hk', words: '행특 행동특성 및 종합의견' }, { id: `no:py:${no}`, title: `${no}번 교과 평어 모아 보기`, sub: '평가 › 교과 평어', act: 'py', words: '세특 성적' }]
+    .map(x => ({ ...x, group: 'student', icon: 'class', no }));
+  // 「3번 행특」「3번 행특 메모」: 낱말마다 이름·자리·다르게 부르는 말에 있으면
+  const rest = String(m[2] || '').split(/\s+/).map(plain).filter(Boolean);
+  return list.filter(x => rest.every(w => plain(x.title + x.sub + x.words).includes(w)));
 }
 
 export const GROUPS = { recent: '최근에 연 화면', student: '학생', screen: '화면', action: '바로 하기', saved: '저장한 것' };
