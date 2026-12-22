@@ -2,6 +2,7 @@
    파일 놓는 칸(끌어 놓기·[파일 고르기] → core/inbox.js receive — 쌤 버튼과 같은 길, 화면의 주 버튼은 이것 하나),
    카드 3개(공문 기한·오늘 수업·교과캠프 출석 — 오늘 캠프 수업이 없으면 캠프 카드는 숨김), 이어서 하기(5줄까지, core/brief-data.js와 같은 줄).
    다 비었으면(처음 쓰는 선생님) 시작 안내 3단계. 셈은 home-model.js(화면 없음), 저장은 각 메뉴 모델 그대로 */
+import { ask } from '../../core/ask.js';
 import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { receive } from '../../core/inbox.js';
@@ -200,9 +201,9 @@ function onClick(e) {
     if (!c) return;
     // 교시마다 출석·결석이 섞인 학생: 누르면 모든 교시가 출석이 되므로 먼저 물음(아니면 기초학력 화면에서 교시마다)
     const sid = m.dataset.hmMark, st = H.dayMarks(c, today()).find(x => x.id === sid), absent = st && st.mark === 'mixed' ? H.absentOn(c, today(), sid) : 0;
-    if (absent && !confirm(`${st.name}: 오늘 결석으로 체크한 수업이 ${absent}개 있어요. 오늘 수업을 모두 출석으로 바꿀까요?\n(교시마다 바꾸려면 [취소] 뒤 「기초학력 열기」)`)) return;
-    if (!saveCamp(H.cycleDay(c, today(), sid))) { toast(FULL_MSG, 7000); return; }
-    draw();
+    const mark = () => { const n = camp(); if (n && n.id === c.id) { if (!saveCamp(H.cycleDay(n, today(), sid))) { toast(FULL_MSG, 7000); return; } draw(); } };
+    if (absent) ask({ title: `${st.name}의 오늘 수업을 모두 출석으로 바꿀까요?`, text: `결석으로 체크한 수업이 ${absent}개 있어요. 교시마다 바꾸려면 「기초학력 열기」에서 해 주세요.`, ok: '모두 출석으로', keep: '결석 그대로 두기' }).then(y => { if (y) mark(); });
+    else mark();
     return;
   }
   const p = t.closest('[data-hm-camp]');

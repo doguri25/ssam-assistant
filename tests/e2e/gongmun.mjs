@@ -100,7 +100,7 @@ await run('gongmun', [
     await page.click(`${G} .gm-done-box summary`);
     page.once('dialog', d => d.accept());
     await page.click(`${G} .gm-doc.done [data-gm-del]`);
-    await page.waitForTimeout(200);
+    await page.waitForSelector(`${G} .gm-doc.done`, { state: 'detached' });
     assert(await page.locator(`${G} .gm-doc`).count() === 1, '지우기');
   }],
   ['I1 기한 칸을 키보드로 고치는 중간 값(0002-…)은 저장하지 않고 칸도 그대로', async () => {

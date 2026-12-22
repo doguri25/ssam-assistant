@@ -1,6 +1,7 @@
 /* 문서·소통 › 공문 처리 (스펙 2026-11-04 5장): 공문(파일·글)을 넣으면 AI가 제출 기한·할 일을 뽑고, 기한 차례 목록에서 할 일을 체크.
    [쪽지][가정통신문][품의][결과 보고]로 그 공문을 들고 넘어감. 기한은 학사일정(달력)·오늘 수업 띠에도.
    원본 파일은 저장하지 않음(명단·전화번호 줄을 뺀 글만, gongmun-model.js) */
+import { ask } from '../../core/ask.js';
 import { ico } from '../../core/icons.js';
 import { onEnter } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
@@ -214,7 +215,7 @@ document.addEventListener('click', e => {
   if (tr && d) { import('../training/training.js').then(m => m.addFromGongmun(d, tr.dataset.gmTrain)); return; }
   if (e.target.closest('[data-gm-read]') && d) { readDoc(d.id); return; }
   if (e.target.closest('[data-gm-done]') && d) { putDoc({ ...d, done: !d.done }); render(); return; }
-  if (e.target.closest('[data-gm-del]') && d) { if (confirm(`「${docTitle(d)}」을 목록에서 지울까요?`)) { removeDoc(d.id); S.files.delete(d.id); render(); } return; }
+  if (e.target.closest('[data-gm-del]') && d) { ask({ title: `「${docTitle(d)}」 공문을 지울까요?`, text: '기한과 할 일도 「오늘」 화면·달력에서 빠져요.', ok: '지우기' }).then(y => { if (y) { removeDoc(d.id); S.files.delete(d.id); render(); } }); return; }
   const td = e.target.closest('[data-gm-tdel]');
   if (td && d) { d.tasks.splice(+td.dataset.gmTdel, 1); d.touched = true; putDoc(d); render(); return; }
   const b = e.target.closest('[data-gm]');

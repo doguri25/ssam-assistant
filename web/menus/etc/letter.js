@@ -2,6 +2,7 @@
    학교 양식에 맞춘 가정통신문(.hwpx 양식은 모양 그대로, .hwp·기본 양식은 글 짜임만), 알림 앱용 짧은 글, 발송 기안.
    양식은 IndexedDB(form-store.js), 글은 학년도 자료(letter-model.js). 원본 공문 파일은 저장하지 않음(글만).
    번역본(스펙 2026-11-06 K, letter-translate.js): 다문화 가정용 원문과 나란히 문서, 언어마다 저장. 다른 메뉴는 openLetterTranslate(lang)로 엶 */
+import { ask } from '../../core/ask.js';
 import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
@@ -154,13 +155,16 @@ function sampleOf() {
   if (f.rec.kind === 'plain') return cleanSample(f.rec.plain.sample || '');
   return f.parsed ? formSample(f.parsed.lines, f.rec.roles) : '';
 }
-/* [가정통신문 쓰기]: 바로 상태를 돌려주고(쌤 채팅이 맞는 말을 하게) 쓰기는 이어서 → 'started' | 'busy'(쓰는 중) | 'empty'(넣을 것 없음) | 'no-ai' | 'cancel'(고친 글이 있어 물었더니 그만둠) */
-export function write() {
+/* [가정통신문 쓰기]: 바로 상태를 돌려주고(쌤 채팅이 맞는 말을 하게) 쓰기는 이어서 → 'started' | 'busy'(쓰는 중) | 'empty'(넣을 것 없음) | 'no-ai' | 'ask'(고친 글이 있어 되묻는 창을 띄움 — [다시 쓰기]를 누르면 그때 씀) */
+export function write(sure = false) {
   if (F.busy) return 'busy';
   const x = c();
   if (!cleanSheet(x.memo).text.trim() && !x.sources.some(s => s.text.trim())) { toast('넣을 내용을 적거나 공문·계획 파일을 넣어 주세요.', 5000); return 'empty'; }
   if (!ai.ready()) { toast('설정 › AI에서 키를 넣어 주세요', 5000); return 'no-ai'; }
-  if (x.out && (x.outEdited || x.sendEdited) && !confirm('손으로 고친 가정통신문(제목·본문·회신서·알림 글·발송 기안)이 없어지고 새로 써요. 다시 쓸까요?')) return 'cancel';
+  if (x.out && (x.outEdited || x.sendEdited) && !sure) {
+    ask({ title: '손으로 고친 가정통신문을 새로 쓸까요?', text: '고친 제목·본문·회신서·알림 글·발송 기안이 없어지고 새 글로 바뀌어요.', ok: '새로 쓰기', keep: '고친 글 두기' }).then(y => { if (y && c() === x) write(true); });
+    return 'ask';
+  }
   F.busy = true; render();
   writeJob(x);
   return 'started';
@@ -639,9 +643,9 @@ document.addEventListener('click', async e => {
   else if (a === 'rcRead') rcRead();
   else if (a === 'rcCopy') copyText(collectTSV(x.collect.rows, rcOpts(x))).then(ok => toast(ok ? '표를 복사했어요. 엑셀·한글 표에 붙여 넣으세요' : '복사하지 못했어요'));
   else if (a === 'rcExport') exportDoc(collectDoc(x.collect.rows, rcOpts(x), { title: x.out.reply.title || x.out.title, allowed: rosterAllowed() }), `${x.out.reply.title || '회신서'} 회신 결과`).then(m => toast(m, 6000));
-  else if (a === 'rcClear') { if (confirm('읽은 회신서 표를 비울까요?')) { x.collect.rows = []; save(x, { push: true }); render(); } }
+  else if (a === 'rcClear') { if (await ask({ title: '읽은 회신서 표를 비울까요?', text: '읽은 회신서를 모두 지워요. 다시 보려면 회신서 사진을 다시 넣어야 해요.', ok: '비우기' })) { x.collect.rows = []; save(x, { push: true }); render(); } }
   else if (a === 'trMake') translate(trLangOf(x));
-  else if (a === 'trRedo') { const l = trLangOf(x); if (confirm(`${langInfo(l).name} 번역을 처음부터 다시 할까요? 고친 번역은 없어져요.`)) translate(l, { all: true }); }
+  else if (a === 'trRedo') { const l = trLangOf(x); if (await ask({ title: `${langInfo(l).name} 번역을 처음부터 다시 할까요?`, text: '고친 번역은 없어져요.', ok: '다시 번역하기' }) && c() === x) translate(l, { all: true }); }
   else if (a === 'trDownload') trDownload();
   else if (a === 'trCopyShort') {
     const e2 = x.tr && x.tr[trLangOf(x)], s = e2 && x.out ? trPairs(x.out, e2.units).short.tr : '';

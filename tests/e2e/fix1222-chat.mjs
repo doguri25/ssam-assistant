@@ -105,6 +105,7 @@ await run('fix1222-chat', [
   }],
   ['가정통신문: 고치지 않았으면 묻지 않고 다시 쓰고, 고쳤으면 먼저 물음(취소하면 그대로)', async () => {
     const asked = []; let ok = false;
+    const asks = async n => { for (let i = 0; i < 60 && asked.length < n; i++) await page.waitForTimeout(50); await page.waitForSelector('dialog.ask', { state: 'detached' }); };
     page.on('dialog', d => { asked.push(d.message()); return ok ? d.accept() : d.dismiss(); });
     await enter(page, 'etc', 'letter');
     await page.fill('#lfMemo', '11월 12일 과학관 체험학습'); await page.click('[data-lf="write"]'); await waitTitle('체험학습 안내 1');
@@ -113,14 +114,14 @@ await run('fix1222-chat', [
     const edits = [['[data-lo="title"]', '고친 제목'], ['[data-lo="body"]', '고친 본문'], ['[data-lr="title"]', '고친 신청서'], ['#lfShort', '고친 알림'], ['#lfSendBody', '고친 기안']];
     for (const [sel, v] of edits) {
       const n = asked.length, k = letters; ok = false;
-      await page.fill(sel, v); await page.click('[data-lf="write"]'); await page.waitForTimeout(150);
-      assert(asked.length === n + 1 && asked[n].includes('다시 쓸까요?'), `${sel} 묻지 않음`);
+      await page.fill(sel, v); await page.click('[data-lf="write"]'); await asks(n + 1);
+      assert(asked.length === n + 1 && asked[n].includes('새로 쓸까요?'), `${sel} 묻지 않음`);
       assert(letters === k && await page.inputValue(sel) === v, `${sel} 취소했는데 바뀜`);
       ok = true; await page.click('[data-lf="write"]'); await waitTitle(`체험학습 안내 ${k + 1}`);
       const m = asked.length; await page.click('[data-lf="write"]'); await waitTitle(`체험학습 안내 ${k + 2}`);
       assert(asked.length === m, `${sel} 새로 쓴 뒤에도 물음`);
     }
-    ok = false; await page.click('#lfReplyOn'); const n = asked.length; await page.click('[data-lf="write"]'); await page.waitForTimeout(100);
+    ok = false; await page.click('#lfReplyOn'); const n = asked.length; await page.click('[data-lf="write"]'); await asks(n + 1);
     assert(asked.length === n + 1, '회신서를 끈 것'); ok = true;
   }],
   ['가정통신문: 쓰는 동안 고친 글은 최근 가정통신문에 따로 남음', async () => {

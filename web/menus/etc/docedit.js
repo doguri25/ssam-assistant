@@ -3,6 +3,7 @@
    AI(업무 doc)에는 줄 글만 — 이름·연락처는 가려 보내고 돌아온 글에 되돌려 넣음, 명단·주민번호 줄과 이름만 든 칸은 보내지 않음(docedit-model.js).
    바뀐 줄만 「전 → 후」, 줄마다 [되돌리기]·[모두 되돌리기], 이어서 고치기·[한 단계 되돌리기](최근 10), 날짜·학년도 바꾸기는 AI 없이.
    원본 파일·고친 단계는 이 화면(메모리)에만 두고 저장하지 않음. 쌤 채팅 등은 putDoceditFile(파일, { ask })로 넣고 시작 */
+import { ask } from '../../core/ask.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
@@ -41,7 +42,8 @@ function step(next) { S.hist = pushHist(S.hist, S.items); S.items = next; }
 /* 파일 → 이 화면에(저장하지 않음). 다듬던 문서가 있으면 묻고 바꿈 → 넣었으면 true */
 export async function addFile(f) {
   if (!f || S.busy || S.adding) return false;
-  if (hasWork() && !confirm('다듬던 문서가 있어요. 새 문서를 넣으면 고친 것이 없어져요(원본은 저장하지 않아요). 넣을까요?')) return false;
+  if (hasWork() && !(await ask({ title: '다듬던 문서를 닫고 새 문서를 넣을까요?', text: '지금까지 고친 것이 없어져요. 원본도 저장하지 않으니 필요하면 먼저 내려받아 주세요.', ok: '새 문서 넣기', keep: '다듬던 문서 두기' }))) return false;
+  if (S.busy || S.adding) return false; // 묻는 사이에 다른 일이 시작됐으면
   S.adding = true; render();
   let doc = null, err = null;
   const name = String(f.name || '문서');
@@ -60,8 +62,8 @@ export async function addFile(f) {
   else if (doc.kind === 'plain') toast('글만 읽었어요. 다듬은 글은 쌤비서 기본 문서로 내려받아요. 한글에서 .hwpx로 저장해 넣으면 모양 그대로예요.', 8000);
   return true;
 }
-function newDoc() {
-  if (hasWork() && !confirm('다듬던 문서를 닫을까요? 고친 것이 없어져요(원본은 저장하지 않아요).')) return;
+async function newDoc() {
+  if (hasWork() && !(await ask({ title: '다듬던 문서를 닫을까요?', text: '지금까지 고친 것이 없어져요. 필요하면 먼저 내려받아 주세요.', ok: '문서 닫기' }))) return;
   S.doc = null; S.items = []; S.hist = []; S.note = ''; S.swap = null; S.open = new Set(); S.tok++;
   render();
 }

@@ -239,7 +239,6 @@ function askAi() {
   if (aiBusy) return;
   if (!ai.ready()) { toast('설정 › AI에서 키를 넣어 주세요', 5000); return; }
   if (!String(st.note || '').trim()) { runAi('replace'); return; }
-  if (!SS().openSheet) { if (confirm('「다음 담당자에게」에 쓰신 글을 AI가 정리한 글로 바꿀까요?')) runAi('replace'); return; }
   SS().openSheet(`<div id="hoAsk"><h3>써 둔 글을 바꿀까요?</h3><p class="muted" style="margin:0">「다음 담당자에게」에 쓰신 글이 있어요. AI는 위 내용만 보고 정리해요(쓰신 글은 보내지 않아요). AI 글로 바꾸거나 쓰신 글 아래에 더할 수 있어요.</p>
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그만두기</button><button class="btn" type="button" data-ho-ask="add">아래에 더하기</button><button class="btn primary" type="button" data-ho-ask="replace">바꾸기</button></div></div>`,
   sh => sh.addEventListener('click', e => { const b = e.target.closest('[data-ho-ask]'); if (b) { SS().closeSheet(); runAi(b.dataset.hoAsk); } }));
