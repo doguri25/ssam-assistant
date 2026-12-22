@@ -32,8 +32,8 @@ await mockClaude(page, async ({ prompt }) => {
   return JSON.stringify({ name: `과학의 날 행사 ${++n}`, period: { start: '2026-04-21' }, place: '강당', summary: '실험', sections: [{ h: '목적', lines: ['흥미'] }, { h: '운영 결과', lines: ['실험함'] }], photos: [] });
 });
 const R = 'section[data-menu="plan"] .rp-box', V = 'section[data-menu="plan"] .ev-box', P = 'section[data-menu="purchase"]';
-const sheet = () => page.evaluate(() => { const b = document.querySelector('#sheetRoot .sheet, #sheetRoot [role="dialog"]'); return b && b.offsetParent !== null ? b.textContent.replace(/\s+/g, ' ').trim() : ''; });
-const closeSheet = async () => { await page.click('#sheetRoot [data-close]:visible >> nth=-1'); await page.waitForTimeout(250); };
+const sheet = () => page.evaluate(() => { const b = document.querySelector('dialog.ask[open]') || document.querySelector('#sheetRoot .sheet, #sheetRoot [role="dialog"]'); return b && b.getClientRects().length ? b.textContent.replace(/\s+/g, ' ').trim() : ''; });
+const closeSheet = async () => { await page.click(await page.$('dialog.ask') ? 'dialog.ask [data-ask="0"]' : '#sheetRoot [data-close]:visible >> nth=-1'); await page.waitForTimeout(250); };
 const wrote = k => page.waitForFunction(([s, m]) => { const b = document.querySelector(`${s} [data-rp="write"]`), i = document.querySelector(`${s} [data-rf="name"]`); return b && !b.disabled && i && i.value === m; }, [R, k], { timeout: 8000 });
 const cur = () => page.evaluate(() => JSON.parse(localStorage.getItem('ssam:report:cur')));
 await page.goto(url);
@@ -60,8 +60,8 @@ await run('fix1224-plan', [
     await page.reload(); await page.waitForTimeout(400);
     await enter(page, 'plan', 'report');
     await page.click(`${R} [data-rp="write"]`);
-    await page.waitForSelector('#sheetRoot #rpAskOk');
-    await page.click('#sheetRoot #rpAskOk');
+    await page.waitForSelector('dialog.ask [data-ask="1"]');
+    await page.click('dialog.ask [data-ask="1"]');
     await wrote('과학의 날 행사 3');
     await page.click(`${R} [data-rp="write"]`);
     await wrote('과학의 날 행사 4');
@@ -69,7 +69,7 @@ await run('fix1224-plan', [
   ['결과 보고: 공문 본문만 고쳐도 [다시 쓰기] 전에 물음', async () => {
     await page.fill(`${R} #rpBody`, '1. 관련: 새싹초등학교-1234\n고친 본문');
     await page.click(`${R} [data-rp="write"]`);
-    await page.waitForSelector('#sheetRoot #rpAskOk');
+    await page.waitForSelector('dialog.ask [data-ask="1"]');
     await closeSheet();
     assert((await page.inputValue(`${R} #rpBody`)).includes('고친 본문'), '본문');
   }],
@@ -88,7 +88,7 @@ await run('fix1224-plan', [
     await closeSheet();
     assert((await cur()).memo.includes('줄다리기'), '메모가 사라짐');
     await page.click(`${R} #rpRecent [data-rp-open]`);
-    await page.click('#sheetRoot #rpAskOk');
+    await page.click('dialog.ask [data-ask="1"]');
     await page.waitForSelector(`${R} #rpBody`);
     assert((await page.inputValue(`${R} #rpBody`)).includes('고친 본문'), '연 글');
   }],
@@ -146,12 +146,12 @@ await run('fix1224-plan', [
     await closeSheet();
     assert((await page.inputValue(`${P} #pcReason`)).includes('과학실에 보관함'), '고친 사유가 사라짐');
     await page.click(`${P} [data-pc="draft"]`);
-    await page.click('#sheetRoot #pcRedraftOk');
+    await page.click('dialog.ask [data-ask="1"]');
     await page.waitForFunction(s => { const e = document.querySelector(`${s} #pcReason`); return e && !e.value.includes('과학실에 보관함'); }, P);
     await page.fill(`${P} #pcTitle`, '5학년 과학 실험 재료 구입');
     await page.waitForTimeout(300);
     await page.click(`${P} [data-pc="draft"]`);
-    await page.waitForSelector('#sheetRoot #pcRedraftOk');
+    await page.waitForSelector('dialog.ask [data-ask="1"]');
     await closeSheet();
     assert(await page.inputValue(`${P} #pcTitle`) === '5학년 과학 실험 재료 구입', '고친 제목');
   }],

@@ -1,4 +1,4 @@
-// 아홉 번째 버그 찾기(2026-12-24) — 평가: 다시 채점하다 실패해도 지난 결과 그대로, 저장 공간이 꽉 찬 활동지 채점, 채점 전 평가지가 말없이 사라지지 않게, 행특 메모 한꺼번에 넣기. 글·이름은 모두 지어낸 것
+// 아홉 번째 버그 찾기(2026-12-22) — 평가: 다시 채점하다 실패해도 지난 결과 그대로, 저장 공간이 꽉 찬 활동지 채점, 채점 전 평가지가 말없이 사라지지 않게, 행특 메모 한꺼번에 넣기. 글·이름은 모두 지어낸 것
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { open, run, assert, mockClaude, FIXTURES } from './helpers.mjs';

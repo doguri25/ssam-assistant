@@ -1,4 +1,4 @@
-/* 2026-12-24 버그 찾기(문서·소통, 채팅, 공통): 앱을 다시 켠 뒤 넣은 새 메모가 지난 회의록·쪽지를 덮지 않게 묻기,
+/* 2026-12-22 버그 찾기(문서·소통, 채팅, 공통): 앱을 다시 켠 뒤 넣은 새 메모가 지난 회의록·쪽지를 덮지 않게 묻기,
    긴 공문·인수인계서·다면평가·가정통신문 글이 잘리면 알림. 예시 이름은 지어낸 것 */
 import { open, run, assert, mockClaude, enter } from './helpers.mjs';
 const t = await open(); const { page, url, errors } = t;
@@ -18,7 +18,7 @@ const readMn = async text => { if (text != null) await page.fill(`${B} #mnPaste`
 const readMsg = async text => { if (text != null) await page.fill(`${P} #msgPaste`, text); await page.click(`${P} [data-msg="read"]`); };
 
 await page.goto(url);
-await run('문서·소통 버그(12/24)', [
+await run('문서·소통 버그(0.42.0)', [
   ['회의록: 같은 메모를 다시 정리할 때는 묻지 않음', async () => {
     await enter(page, 'etc', 'minutes');
     reply = A; await readMn(MEMO_A);

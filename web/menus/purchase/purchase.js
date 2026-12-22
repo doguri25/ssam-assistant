@@ -1,5 +1,6 @@
 /* 품의 메뉴 › 새 품의: 왼쪽 「메모」(입력) → 오른쪽 「에듀파인에 붙여넣을 초안」.
    AI는 제목과 사유 첫 문장만 쓰고, 가~라 줄·금액·합계는 앱이 만든다 (PRD 5.2) */
+import { ask } from '../../core/ask.js';
 import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
@@ -699,15 +700,7 @@ function sheetGone(id, done) {
   const obs = new MutationObserver(() => { if (!root.querySelector('#' + id)) { obs.disconnect(); done(); } });
   obs.observe(root, { childList: true, subtree: true });
 }
-function askRedraft() {
-  return new Promise(res => {
-    let ok = false;
-    SS().openSheet(`<div id="pcRedraft"><h3>고친 초안을 새로 쓸까요?</h3><p class="muted" style="margin:0">AI가 제목과 사유를 새로 써요. 손으로 고친 제목·사유는 사라져요. 품목만 바뀌었으면 그만두고 [사유 다시 맞추기]를 눌러도 돼요.</p>
-      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그만두기</button><button class="btn primary" type="button" id="pcRedraftOk">새로 쓰기</button></div></div>`,
-    sh => sh.querySelector('#pcRedraftOk').addEventListener('click', () => { ok = true; SS().closeSheet(); }));
-    sheetGone('pcRedraft', () => res(ok));
-  });
-}
+const askRedraft = () => ask({ title: '고친 초안을 새로 쓸까요?', text: 'AI가 제목과 사유를 새로 써요. 손으로 고친 제목·사유는 사라져요. 품목만 바뀌었으면 그대로 두고 [사유 다시 맞추기]를 눌러도 돼요.', ok: '새로 쓰기', keep: '고친 초안 두기' });
 function askMissing(need) {
   return new Promise(res => {
     let ok = false;

@@ -1,6 +1,7 @@
 /* 계획 › 결과 보고 (스펙 2026-11-03 5장): 계획서·관련 공문·작년 보고서(파일·글), 한 일 메모, 사진 → AI 한 번 →
    결과 보고 공문(에듀파인 기안 꼴)과 결과 보고서(개요 표·소제목·사진 자료, 한글·워드·PDF).
    원본 파일·사진은 이 화면에만 둠(저장 안 함). 글은 명단·전화번호 줄을 빼고 저장·AI로 보냄. 사진은 AI가 봄(선생님 동의) */
+import { ask as confirmBox } from '../../core/ask.js';
 import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import * as ai from '../../core/ai.js';
@@ -318,12 +319,7 @@ export function putReportSources({ sources = [], memo = '' } = {}) {
 }
 
 /* ---------- 묻기: 손으로 고친 글·아직 쓰지 않은 메모를 말없이 바꾸지 않게 ---------- */
-function ask(title, text, ok, fn) {
-  if (!SS().openSheet) { if (confirm(`${title}\n${text}`)) fn(); return; }
-  SS().openSheet(`<div id="rpAsk"><h3>${title}</h3><p class="muted" style="margin:0">${text}</p>
-    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그만두기</button><button class="btn primary" type="button" id="rpAskOk">${ok}</button></div></div>`,
-  sh => sh.querySelector('#rpAskOk').addEventListener('click', () => { SS().closeSheet(); fn(); }));
-}
+const ask = (title, text, ok, fn) => confirmBox({ title, text, ok }).then(y => { if (y) fn(); });
 /* [결과 보고 다시 쓰기]: 칸·소제목·공문을 고쳤으면 먼저 물음(고친 글은 되돌릴 수 없음). AI를 부를 수 없을 때는 묻지 않고 알림만 */
 function askWrite() {
   const x = c();

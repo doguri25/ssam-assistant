@@ -81,7 +81,8 @@
   평가: 다시 하다 실패하면 지난 결과 그대로(`stale`·`err`, 교과 평어 `run bring`), 채점 전 평가지 `grLeft`·`grLosing`·`grAskLose`, 메모 한 줄 여러 학생 `memo-split.js bulkMemos`·`settle`, 전담 붙여 넣기 「5번 상 성실 8번 중 차분」.
   문서·채팅: 이미 쓴 쪽지·회의록에 다른 글을 넣으면 물음 `etc/reread.js`(상태 `'ask'` — 채팅 `tell`도 앎), 긴 글 알림 `core/text-limit.js longNote`, 부서 뒤 이름 `chat-names deptCuts`, 한 줄 두 학생은 되물음 `chat-route TRAIT`.
   학급·연수: 진도표가 시작하는 날부터 셈 `class-model planStart·aheadFrom·beforeTerm`(칸 `early`), 엑셀 모든 시트 `class-import sheetsText`(명렬표 시트는 뺌), 기간 칸 `periodOf`, 합친 칸 `sheet.js merges`·`training-model spreadMerges·fillMerged`, 업무 낱말 `DUTY`, 폼 응답 `sameForm`·`fk`.
-@@PLAN@@
+  계획·품의: 고친 글은 물은 뒤 바꿈(`report.js edited·askWrite·askLeave`, `event.js askSurvey`, `purchase.js draft.hand·askRedraft`), 뜻이 둘인 금액은 못 읽은 줄(`intake.js SPEC_X·mixed·withSum`), 빼는 줄 `sheet.js minusCell`·`findItems(rows, off)`, 「50만원」은 `budget-model toWon`, XML에서 U+FFFE·FFFF 뺌.
+  이름 가리기(메모): 목록 밖 친구 이름은 사람끼리 하는 일이 이어질 때 `chat-names friend`(「…을 도와줌」「…에게」「…과 함께」, 보통 말은 `FR_NOT`).
   남은 한계: 채팅의 「남다율 연구부」(이름이 앞)·「연구부 김솔」(두 글자 이름 하나만)·「3학년 남다율」(하나만), 글로만 붙인 명단에서 부서 빈칸이 하나뿐이면 비워 둠, 영어식 폼 시각(「11/2/2026」), 2029년 1·2월 공휴일.
 - 이름 가리기 원칙(2026-11-16 선생님과 정함): 이름이 새는 것이 낱말을 지나치게 가리는 것보다 나쁨. 고칠 때마다 원래 코드와 견줘 새로 새는 이름이 없는지 확인.
   남은 한계: 흔한 이름 목록에 없는 이름이 「준비물:」 같은 물건 머리 줄에만 나오고 다른 줄에서 사람으로 쓰이지 않으면 배우지 않음(그 줄은 보내지 않음).
@@ -172,9 +173,9 @@
 
 ## 시험
 
-- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1839개 통과)
+- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1880개 통과)
 - e2e 한 파일: `node tests/e2e/<이름>.mjs`
-- e2e 전체: `node tests/e2e/run-all.mjs` (약 205개 파일, 45~50분). 파일마다 다른 포트를 써서 나눠 돌려도 된다(한 번에 5개까지). 전체가 도는 동안에는 작업 폴더를 고치지 말고 `.claude/worktrees/` 아래 worktree에서 일한다(그 안에서는 저장소의 node_modules를 그대로 찾는다).
+- e2e 전체: `node tests/e2e/run-all.mjs` (약 210개 파일, 45~50분). 파일마다 다른 포트를 써서 나눠 돌려도 된다(한 번에 5개까지). 전체가 도는 동안에는 작업 폴더를 고치지 말고 `.claude/worktrees/` 아래 worktree에서 일한다(그 안에서는 저장소의 node_modules를 그대로 찾는다).
 
 ## 릴리즈 하는 법
 

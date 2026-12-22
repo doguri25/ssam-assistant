@@ -1,4 +1,4 @@
-// 아홉 번째 버그 찾기(2026-12-24) — 평가: 행특 「메모 한꺼번에 넣기」 한 줄에 여러 학생(memo-split.js), 전담 수준 붙여넣기 한 줄 두 학생. 글·이름은 모두 지어낸 것
+// 아홉 번째 버그 찾기(2026-12-22) — 평가: 행특 「메모 한꺼번에 넣기」 한 줄에 여러 학생(memo-split.js), 전담 수준 붙여넣기 한 줄 두 학생. 글·이름은 모두 지어낸 것
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bulkMemos, settle } from '../../web/menus/evaluate/memo-split.js';
