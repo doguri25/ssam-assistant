@@ -3,20 +3,26 @@
 .jd-box{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--r-m,12px);background:var(--surface2)}
 .jd-box p{margin:0}
 .jd-none .row{justify-content:flex-start}
-.jd-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.jd-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.jd-top b{display:block;font-size:15px}
+.jd-top p{line-height:1.5}
+.jd-top p span span{white-space:nowrap}
+.jd-top .btn{flex:none;margin:-3px -6px 0 0}
 .jd-box .meter.big{width:100%}
 .jd-bans{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}
 .jd-ban{display:grid;gap:1px;justify-items:center;min-height:46px;padding:6px 4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink2);cursor:pointer}
 .jd-ban b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.jd-ban small{font-size:11.5px;color:var(--ink3);white-space:nowrap}
+.jd-ban small{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--ink3);white-space:nowrap}
+.jd-ok{width:12px;height:12px}
+.jd-ban:not(:disabled):hover{border-color:var(--accent)}
 .jd-ban.part small{color:var(--accent-ink)}
 .jd-ban.done small{color:var(--ok);font-weight:600}
 .jd-ban.off small{color:var(--warn);font-weight:600}
 .jd-ban[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink)}
 .jd-ban:disabled{opacity:.6;cursor:default}
 .jd-ban:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.jd-run{display:flex;align-items:center;gap:8px;font-size:13.5px}
-.jd-run span:nth-child(2){flex:1}
+.jd-run{display:flex;align-items:center;gap:8px;min-height:40px;font-size:13.5px}
+.jd-run>span:nth-child(2){flex:1}
 .jd-foot{justify-content:space-between}
 .jd-of{color:var(--accent-ink);font-weight:700}
 .jd-all{font-size:12px;font-weight:400}
@@ -37,9 +43,17 @@
 .jd-pick{list-style:none;margin:0;padding:0;max-height:56vh;overflow:auto;display:grid}
 .jd-pick li{display:grid;grid-template-columns:30px auto minmax(120px,1fr);align-items:center;gap:6px 10px;padding:6px 2px;border-bottom:1px solid var(--line)}
 .jd-pick .seg{flex-wrap:nowrap;gap:4px}
-.jd-pick .seg button{min-height:34px;padding:4px 11px}
+.jd-pick .seg button{min-height:36px;padding:4px 12px}
+/* 고른 수준은 결과 목록과 같은 색으로(훑어볼 때 눈에 들어오게) */
+.jd-pick [data-lv="top"][aria-pressed="true"]{background:var(--lv-top-soft);color:var(--lv-top);font-weight:700}
+.jd-pick [data-lv="high"][aria-pressed="true"]{background:var(--lv-high-soft);color:var(--lv-high);font-weight:700}
+.jd-pick [data-lv="mid"][aria-pressed="true"]{background:var(--lv-mid-soft);color:var(--lv-mid);font-weight:700}
+.jd-pick [data-lv="low"][aria-pressed="true"]{background:var(--lv-low-soft);color:var(--lv-low);font-weight:700}
+.jd-pick [data-lv="absent"][aria-pressed="true"]{background:var(--surface3);color:var(--ink);font-weight:700}
+.jd-pickhelp{margin:0;line-height:1.9}
+@media (hover:none){.jd-pickhelp{display:none}}
 .jd-pick .field{min-width:0;padding:7px 10px;font-size:13.5px}
-@media (max-width:640px){.jd-pick li{grid-template-columns:26px minmax(0,1fr)}.jd-pick .seg button{padding:4px 8px;flex:1}.jd-pick .field{grid-column:2}}
+@media (max-width:640px){.jd-pick li{grid-template-columns:26px minmax(0,1fr)}.jd-pick .seg button{min-height:40px;padding:4px 8px;flex:1}.jd-pick .field{grid-column:2}}
 .jd-off{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
 .jd-close{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;font-size:13.5px;color:var(--warn)}
 .gr-row.nopaper{grid-template-columns:minmax(0,1fr)}

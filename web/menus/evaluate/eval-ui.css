@@ -107,7 +107,8 @@
 @media (max-width:760px){
   .eb-head h2{font-size:22px}
   .rec-switch{padding:16px 16px 0}
-  .rec-switch .rs-seg{width:100%;overflow-x:auto}
+  .rec-switch .rs-seg{width:100%;overflow-x:auto;scrollbar-width:none}
+  .rec-switch .rs-seg button{flex:1 0 auto;padding:0 8px;font-size:13px;white-space:nowrap}
 }
 
 /* ---------- 채점 확인 — 판단을 미룬 것만 하나씩(스펙 §4, 단원평가·활동지·평가지 채점 같은 모양) ----------

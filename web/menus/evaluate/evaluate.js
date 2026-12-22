@@ -5429,7 +5429,7 @@ function renderGRSetup() {
   const given = act.length > 0 && act.every(s => s.given);
   // 전담인데 아직 반이 없으면 묶음 칸과 지난 전담 채점만
   const head = `<div class="ai-row" data-ai-row="grade"></div>
-    ${uiIntro('gr', 'AI가 평가지를 채점하고 수준별 평어를 써요.')}
+    ${JD.on ? '' : uiIntro('gr', 'AI가 평가지를 채점하고 수준별 평어를 써요.')}
     ${jdBoxHTML(locked)}`;
   const html = JD.on && !jc ? `${head}<div id="grHistBox" style="display:contents">${grHistHTML()}</div>` : `${head}
     <div class="gr-step">

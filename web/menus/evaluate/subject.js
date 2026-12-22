@@ -8,6 +8,8 @@ const SS = () => window.SSAM || {};
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LV = [['top', '최상'], ['high', '상'], ['mid', '중'], ['low', '하']];
 const nm = n => n.toLocaleString();
+const CHECK = '<svg class="jd-ok" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
 /* ---------- 묶음 칸 ---------- */
 function boxHTML({ on, set, P, locked, run, pend, grade, off, close, bare }) {
@@ -15,19 +17,19 @@ function boxHTML({ on, set, P, locked, run, pend, grade, off, close, bare }) {
   if (!on) return seg;
   if (!set || !set.classes.length) return `${seg}<section class="jd-box jd-none"><b>가르치는 반을 넣어 주세요</b><p class="muted">한 과목의 평어를 여러 반에 이어서 써요. 반마다 학생 수만 있으면 되고, 이름은 넣지 않아요.</p>
     <div class="row"><button class="btn primary" type="button" data-jd="edit">반 넣기</button></div></section>`;
-  const pct = P.pct;
+  const pct = P.pct, blank = P.classes.filter((c, i) => !c.ready && !grade[i] && c.total).length;
   const bans = P.classes.map((c, i) => {
     const wait = grade[i], cur = i === set.cur, lab = J.banLabel(c.ban);
     const st = c.written && !c.todo && !wait ? 'done' : c.ready || wait ? 'part' : 'none';
     const sub = off[i] ? `평가지 ${off[i].paper}/${off[i].want}` : wait ? `평가지 ${wait}명` : c.ready ? `${c.written}/${c.ready}` : `${c.total}명`;
-    return `<button type="button" class="jd-ban ${st}${off[i] ? ' off' : ''}" data-jd="ban" data-i="${i}" aria-pressed="${cur}" aria-label="${esc(lab)} · 학생 ${c.total}명 · 평어 ${c.written}명${off[i] ? ' · 명단과 평가지 수가 달라요' : ''}" ${locked && !cur ? 'disabled' : ''}><b>${esc(lab)}</b><small class="num">${st === 'done' ? '✓ ' : ''}${sub}</small></button>`;
+    return `<button type="button" class="jd-ban ${st}${off[i] ? ' off' : ''}" data-jd="ban" data-i="${i}" aria-pressed="${cur}" aria-label="${esc(lab)} · 학생 ${c.total}명 · 평어 ${c.written}명${off[i] ? ' · 명단과 평가지 수가 달라요' : ''}" ${locked && !cur ? 'disabled' : ''}><b>${esc(lab)}</b><small class="num">${st === 'done' ? CHECK : ''}${sub}</small></button>`;
   }).join('');
   return `${seg}<section class="jd-box" aria-label="전담 반 묶음">
-    <div class="jd-top"><p><b class="num">${P.bans}개 반 · ${nm(P.total)}명</b> <span class="muted num">평어 ${nm(P.written)}명${P.absent ? ` · 결석 ${P.absent}명` : ''}${P.ready > P.written ? ` · 쓸 차례 ${nm(P.todo)}명` : ''}</span></p><button class="btn text tiny" type="button" data-jd="edit" ${locked ? 'disabled' : ''}>반 고치기</button></div>
+    <div class="jd-top"><p><b class="num">${P.bans}개 반 · ${nm(P.total)}명</b> <span class="muted num">${[`평어 ${nm(P.written)}명`, P.ready > P.written && `쓸 차례 ${nm(P.todo)}명`, P.absent && `결석 ${P.absent}명`, P.ready && blank && `자료 없는 반 ${blank}개`].filter(Boolean).map(x => `<span>${x}</span>`).join(' · ')}</span></p><button class="btn text tiny" type="button" data-jd="edit" ${locked ? 'disabled' : ''}>반 고치기</button></div>
     <div class="meter big" role="progressbar" aria-label="평어를 쓴 학생" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
     <div class="jd-bans" role="group" aria-label="반 고르기">${bans}</div>
-    <button class="btn" type="button" data-jd="paste" ${locked ? 'disabled' : ''}>엑셀에서 수준 붙여 넣기</button>
-    ${run ? `<div class="jd-run" role="status"><span class="spin"></span><span>${run.at}/${run.n}번째 반을 하고 있어요</span><button class="btn" type="button" data-jd="stop">멈추기</button></div>`
+    ${run ? '' : `<button class="btn${P.ready || pend.n ? '' : ' primary'}" type="button" data-jd="paste" ${locked ? 'disabled' : ''}>엑셀에서 수준 붙여 넣기</button>`}
+    ${run ? `<div class="jd-run" role="status"><span class="spin"></span><span><b>${esc(J.banLabel(set.classes[set.cur].ban))}</b>을 하고 있어요 <span class="muted num">${run.at}/${run.n}</span></span><button class="btn" type="button" data-jd="stop">멈추기</button></div>`
       : pend.n ? `<button class="btn primary" type="button" data-jd="runAll" ${locked ? 'disabled' : ''}>모든 반 평어 쓰기 (${pend.list.length}개 반 · ${nm(pend.n)}명)</button>` : ''}
     ${bare && pend.n && !run ? '<p class="muted jd-hint">아래 1에서 평가요소를 고르거나 「채점 기준·정답」에 무엇을 배우고 평가했는지 적으면, 평어가 수업 내용에 맞게 나와요.</p>' : ''}
     ${close && !run ? `<p class="jd-close"><span>서로 비슷한 평어 <b class="num">${close}개</b></span><button class="btn" type="button" data-jd="close" ${locked ? 'disabled' : ''}>비슷한 것만 다시 쓰기</button></p>` : ''}
@@ -37,7 +39,7 @@ function boxHTML({ on, set, P, locked, run, pend, grade, off, close, bare }) {
 /* 지난 전담 채점(묶음 목록) */
 function setsHTML({ sets, cur, title }) {
   if (!sets.length) return '';
-  return `<div class="gr-step"><div class="gr-h"><b>지난 전담 채점</b></div><ul class="gr-hist">${sets.slice(0, 20).map(x => `<li><button type="button" data-jd="open" data-id="${esc(x.id)}" ${x.id === cur ? 'aria-current="true"' : ''}><span>${esc(title(x))}</span><small class="num">${x.createdAt ? new Date(x.createdAt).toLocaleDateString('ko-KR') : ''} · ${x.classes.length}개 반 ${nm(J.studentCount(x.classes))}명</small></button><button class="icon-btn tiny" type="button" data-jd="setdel" data-id="${esc(x.id)}" aria-label="「${esc(title(x))}」 지우기" title="지우기">×</button></li>`).join('')}</ul></div>`;
+  return `<div class="gr-step"><div class="gr-h"><b>지난 전담 채점</b></div><ul class="gr-hist">${sets.slice(0, 20).map(x => `<li><button type="button" data-jd="open" data-id="${esc(x.id)}" ${x.id === cur ? 'aria-current="true"' : ''}><span>${esc(title(x))}</span><small class="num">${x.createdAt ? new Date(x.createdAt).toLocaleDateString('ko-KR') : ''} · ${x.classes.length}개 반 ${nm(J.studentCount(x.classes))}명</small></button><button class="icon-btn tiny" type="button" data-jd="setdel" data-id="${esc(x.id)}" aria-label="「${esc(title(x))}」 지우기" title="지우기">${CLOSE}</button></li>`).join('')}</ul></div>`;
 }
 
 /* ---------- 반 넣기·고치기 ---------- */
@@ -123,7 +125,7 @@ function openPick({ c, students, absent, onPut }) {
   const nos = J.rosterNos(c), of = no => (pick.has(no) ? pick.get(no) : ab.has(no) ? 'absent' : ((by.get(no) || {}).skip ? '' : (by.get(no) || {}).level) || '');
   const OPT = [...LV, ['absent', '결석']];
   SS().openSheet(`<h3>${esc(J.banLabel(c.ban))} 번호마다 수준 고르기</h3>
-    <p class="muted jd-pickhelp" style="margin:0">숫자 키 <kbd>1</kbd> 최상, <kbd>2</kbd> 상, <kbd>3</kbd> 중, <kbd>4</kbd> 하, <kbd>0</kbd> 결석을 누르면 고르고 다음 번호로 넘어가요. 메모는 안 써도 돼요.</p>
+    <p class="muted jd-pickhelp">숫자 키 <kbd>1</kbd> 최상, <kbd>2</kbd> 상, <kbd>3</kbd> 중, <kbd>4</kbd> 하, <kbd>0</kbd> 결석을 누르면 고르고 다음 번호로 넘어가요. 메모는 안 써도 돼요.</p>
     <ol class="jd-pick" id="jdPick">${nos.map(no => { const s = by.get(no); return `<li data-no="${no}"><b class="num">${no}</b><div class="seg" role="group" aria-label="${no}번 수준">${OPT.map(([k, n]) => `<button type="button" data-lv="${k}" aria-pressed="${of(no) === k}">${n}</button>`).join('')}</div><input class="field" maxlength="${J.MEMO_MAX}" value="${esc(s && (s.given || s.memo) ? s.summary : '')}" placeholder="메모 (예: 발음이 또렷함)" aria-label="${no}번 메모"></li>`; }).join('')}</ol>
     <div class="row" style="justify-content:flex-end"><span class="muted num" id="jdPickN" role="status"></span><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="button" id="jdPickOk">저장</button></div>`, sh => {
     sh.classList.add('wide');

@@ -226,7 +226,7 @@ function draw() {
   if (!box) return;
   const intro = introHTML('check', '생기부에 쓰면 안 되는 말·이름·같은 문장·글자 수를 AI 없이 찾아요.');
   const head = (sub, left) => `<div class="m-head m-head-row chk-head"><div class="chk-titles">
-      <p class="chk-sum" role="status">${sub}</p>
+      <p class="chk-sum" role="status"${sub ? "" : " hidden"}>${sub}</p>
       <h2 tabindex="-1">기재 점검${left}</h2>${intro}</div>
       ${C.res ? `<div class="m-head-act chk-head-acts"><label class="chk-src-l"><span>화면</span><select class="field" id="chkSrc"><option value="">모든 화면</option>${SRC.map(([k, l]) => `<option value="${k}"${C.src === k ? ' selected' : ''}>${l} (${C.items.filter(x => x.src === k).length})</option>`).join('')}</select></label>
         <button class="btn" type="button" data-chk-reload${C.loading ? ' disabled' : ''}>다시 점검</button></div>` : ''}</div>`;
@@ -235,7 +235,7 @@ function draw() {
   const v = C.view = buildView({ items: C.items, res: C.res, keep: C.keep, src: C.src, kind: C.kind });
   C.cards = new Map();
   const srcs = SRC.map(([k]) => k).filter(k => v.shown.some(x => x.src === k)).map(k => SRC_SHORT[k]);
-  const sub = `${v.texts ? `${srcs.join(' · ')} ${v.texts}편을 AI 없이 훑었어요` : '점검할 글이 아직 없어요'}${C.loading ? ' <span class="spin" aria-label="다시 점검하는 중"></span>' : ''}`;
+  const sub = `${v.texts ? `${srcs.join(' · ')} ${v.texts}편을 AI 없이 훑었어요` : ''}${C.loading ? ' <span class="spin" aria-label="다시 점검하는 중"></span>' : ''}`;
   const n = v.counts[''];
   const left = v.texts ? ` <span class="chk-left${n ? ' turn' : ''}">· ${n ? `고칠 곳 ${n}곳` : '고칠 곳 없음'}</span>` : '';
   let main;

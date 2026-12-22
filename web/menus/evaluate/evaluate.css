@@ -237,7 +237,7 @@ details.info[open] summary svg{transform:rotate(90deg)}
 .empty p{margin:0;max-width:48ch;font-size:13px}
 
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,120px);background:var(--ink);color:var(--bg);
-  border-radius:var(--r-s);padding:12px 18px;font-size:13.5px;box-shadow:var(--shadow2);z-index:80;transition:transform .22s;max-width:calc(100% - 32px)}
+  border-radius:var(--r-s);padding:12px 18px;font-size:13.5px;box-shadow:var(--shadow2);z-index:80;transition:transform .22s;width:max-content;max-width:min(560px,calc(100% - 32px))}
 .toast.on{transform:translate(-50%,0)}
 
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:70;display:grid;place-items:center;padding:16px}
@@ -580,6 +580,7 @@ input.field.num.sm{width:84px}
 .btn.tiny{padding:2px 6px;font-size:12px}
 .icon-btn.tiny{width:22px;height:22px}
 .icon-btn.tiny svg{width:14px;height:14px}
+@media (pointer:coarse){.icon-btn.tiny{width:34px;height:34px}.icon-btn.tiny svg{width:16px;height:16px}} /* 손가락으로 누르는 화면 */
 .icon-btn.armed{background:var(--err-soft);color:var(--err)}
 .chip.run{background:var(--accent-soft);color:var(--accent-ink)}
 .chip.err{background:var(--err-soft);color:var(--err)}

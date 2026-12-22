@@ -25,6 +25,8 @@ const pad2 = n => String(n).padStart(2, '0');
 const hhmm = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 const hasFiles = e => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'));
 const TRAY = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v10m0 0-4-4m4 4 4-4"/><path d="M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3h-4.5a3.5 3.5 0 0 1-7 0H4z"/></svg>';
+const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a.8.8 0 0 0 1.2.7l10-6.5a.8.8 0 0 0 0-1.4l-10-6.5A.8.8 0 0 0 8 5.5z"/></svg>';
+const CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></svg>';
 const MARK = { O: ['○', '출석'], X: ['/', '결석'], '': ['—', '아직'], mixed: ['◐', '일부'] };
 const NEXT_WORD = { O: '결석', X: '빈칸', '': '출석', mixed: '출석' };
 
@@ -62,10 +64,10 @@ function headHTML(d) {
   const a = aiState(), n = H.todoCount({ gongmun: d.gm, minutes: d.mn, lessons: d.lessons, camp: d.camp }), y = year(), demo = isDemoYear(y);
   // [3분 둘러보기](core/tour.js가 누르기를 받음): 체험 중이면 안내를 처음부터
   const tour = demo ? '<button type="button" class="btn tonal hm-tour" data-tour="steps">안내 다시 보기</button>'
-    : '<button type="button" class="btn tonal hm-tour" data-tour="start" aria-haspopup="dialog"><span aria-hidden="true">▶</span>3분 둘러보기</button>';
+    : `<button type="button" class="btn tonal hm-tour" data-tour="start" aria-haspopup="dialog">${PLAY}3분 둘러보기</button>`;
   return `<header class="hm-head">
     <div class="hm-head-t"><p class="hm-date">${esc(H.dateLine(d.t, y, { demo }))}</p><h2 id="hmTitle">${esc(H.headline(n))}</h2></div>
-    <div class="hm-head-b">${tour}<button type="button" class="btn tonal hm-month" data-month-open aria-haspopup="dialog"><span aria-hidden="true">📅</span> 한 달 달력</button>
+    <div class="hm-head-b">${tour}<button type="button" class="btn tonal hm-month" data-month-open aria-haspopup="dialog">${CAL}한 달 달력</button>
     <button type="button" class="hm-ai ${a.ok ? 'ok' : 'need'}" data-hm-go="ai" aria-label="사용 중인 AI: ${esc(a.ok ? `${a.name} 준비됨` : '정해 주세요')} (설정 › AI로 가기)">
       <span class="hm-ai-dot" aria-hidden="true">${a.ok ? '✓' : '!'}</span><span>${a.ok ? `${esc(a.name || 'AI')} · 준비됨` : 'AI를 정해 주세요'}</span></button></div>
   </header>`;

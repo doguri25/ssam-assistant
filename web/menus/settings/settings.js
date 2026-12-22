@@ -240,7 +240,7 @@ const VIEWS = {
   about: () => {
     if (!appVer && window.__TAURI__ && window.__TAURI__.core) window.__TAURI__.core.invoke('app_version').then(v => { appVer = String(v || ''); if (curTab === 'about') again(); }).catch(() => {});
     return page('정보', '쌤비서의 버전과 라이선스, 함께 쓴 공개 소프트웨어예요.',
-      card('쌤비서', `<p class="set-big">쌤비서${appVer ? ' ' + esc(appVer) : ''}</p>
+      card('쌤비서', `<p class="set-big">${appVer ? `버전 ${esc(appVer)}` : '웹판'}</p>
         <p class="muted">교사용 학교 업무 AI 비서 · © 2026 한국형-AI 기반 교사개발자 연수 3기 4조 · <a href="${REPO_URL}" target="_blank" rel="noopener">소스 코드(GitHub)</a></p>`)
       + card('라이선스', `<p style="margin:0">쌤비서는 <b>MIT 라이선스</b>로 공개해요. 저작권 표시와 라이선스 글을 함께 남기면 누구나 고쳐 쓰고 나눌 수 있어요.</p>
         <div class="row">${licBtn('license', '라이선스 전문')}</div>${licBox('license', '라이선스 전문')}`)
