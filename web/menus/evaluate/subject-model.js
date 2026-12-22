@@ -1,6 +1,6 @@
 /* 평가지 채점 전담 모드의 규칙(화면 없음 — Node 시험에서도 씀). 스펙: docs/superpowers/specs/2026-12-22-subject-teacher-design.md
    한 과목·한 수행평가를 여러 반으로 묶음: 반 = { gid(그 반 채점 기록), ban('3-1' · '1' · '가람'), count(학생 수), except(결번) }.
-   학생 이름은 어디에도 두지 않음(붙여 넣은 표의 이름 칸은 읽고 버림) */
+   학생 이름은 어디에도 두지 않음(붙여 넣은 표의 이름 칸은 메모 속 이름을 ○○○로 지우는 데만 쓰고 버림) */
 import { WORDLIKE } from '../../core/chat-names.js';
 import { SURNAME, MASK } from '../../core/privacy.js';
 export const MAX_COUNT = 60, MAX_BANS = 30, MEMO_MAX = 200;
@@ -66,8 +66,16 @@ const squash = v => s1(v).replace(/\s+/g, '');
 /* 표의 이름 칸에서 배운 이름을 메모에서 ○○○로: 성명은 어디서나, 성 없이 부른 이름(「하늘이와」「솔빛에게」)은 조사가 붙거나 홀로 쓴 것만.
    낱말과 같은 이름(바다·정수 — WORDLIKE)은 「이」가 붙은 꼴(「하늘이와」)만. 이 이름들은 여기서만 쓰고 버림 */
 const CALL = '(?:와|랑|가|는|를|에게|한테|의|네|하고|도)(?![가-힣])';
+const reEsc = v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function nameMasker(names) {
-  const full = [...new Set(names)].sort((a, b) => b.length - a.length);
+  const all = [...new Set(names)], full = all.filter(n => /^[가-힣]{2,5}$/.test(n)).sort((a, b) => b.length - a.length);
+  // 띄어 쓴 이름·영문 이름(「응우옌 티 마이」「Anna」): 이름 그대로와, 띄어 쓴 조각(두 글자부터)
+  const odd = all.filter(n => !full.includes(n)), parts = [...new Set(odd.flatMap(n => [n.replace(/\s+/g, ''), ...n.split(/\s+/)]).filter(w => w.length >= 2))];
+  if (odd.length) {
+    const rest = nameMasker(full), any = l => [...l].sort((a, b) => b.length - a.length).map(reEsc).join('|');
+    const A = new RegExp(any(odd), 'gi'), B = parts.length ? new RegExp(`(?<![가-힣A-Za-z])(?:${any(parts)})(?=이?${CALL}|[은을과이](?![가-힣])|(?![가-힣A-Za-z]))`, 'gi') : null;
+    return t => { const x = String(t || '').replace(A, MASK); return rest(B ? x.replace(B, MASK) : x); };
+  }
   if (!full.length) return t => t;
   const given = [...new Set(full.map(n => n.slice(n.length === 4 ? 2 : 1)).filter(g => g.length === 2))];
   const plain = given.filter(g => !WORDLIKE.has(g)), alt = [plain.length && `(?:${plain.join('|')})(?=이?${CALL}|[은을과이](?![가-힣])|(?![가-힣]))`, given.length && `(?:${given.join('|')})(?=이${CALL})`].filter(Boolean).join('|');
@@ -75,39 +83,65 @@ function nameMasker(names) {
   return t => { const x = String(t || '').replace(f, MASK); return g ? x.replace(g, MASK) : x; };
 }
 const nameLike = v => /^[가-힣]{2,4}$/.test(v) && (SURNAME.has(v[0]) || v.length === 4);
+/* 붙여 넣은 글 → 칸 줄. 탭이 있으면 탭으로. 없으면(메신저·한글) 빈칸·쉼표로 나누되 「매우 잘함」「노력 요함」은 한 칸, 머리 줄보다 칸이 많으면 나머지는 마지막 칸(메모) */
+export function toRows(text) {
+  let n = 0;
+  return String(text || '').replace(/\r/g, '').split('\n').map(l => {
+    if (l.includes('\t')) return l.split('\t');
+    const r = l.trim().replace(/(매우)\s+(잘\s*함|우수)/g, '$1$2').replace(/노력\s+(요\s*함|필요)/g, '노력요함').replace(/(\d)\s+(번|점|반)(?=\s|,|$)/g, '$1$2').split(/\s*[,|]\s*|\s+/);
+    if (r.some(c => HEAD.no.test(c))) n = r.length;
+    return n && r.length > n ? [...r.slice(0, n - 1), r.slice(n - 1).join(' ')] : r;
+  });
+}
 /* rows: 칸 줄(엑셀에서 붙여 넣은 글을 탭으로 나눔, 또는 파일). classes: 명단의 반, cur: 반 칸이 없을 때 쓸 반
-   → { items: [{ ban, no, level, score, memo, absent }], skipped: [{ line, why }] } — 줄 번호는 1부터. 같은 반·번호가 두 번이면 뒤 줄 */
+   → { items: [{ ban, no, level, score, memo, absent }], skipped: [{ line, why }], scored: 점수로 수준을 나눈 학생 수, top: 그 가운데 가장 높은 점수 } — 줄 번호는 1부터. 같은 반·번호가 두 번이면 뒤 줄 */
 export function parseLevels(rows, { classes = [], cur = '' } = {}) {
   const R = (Array.isArray(rows) ? rows : []).map(r => (Array.isArray(r) ? r.map(s1) : []));
-  const byBan = new Map(classes.map(c => [c.ban, c])), got = new Map(), skipped = [];
+  const byBan = new Map(classes.map(c => [c.ban, c])), got = new Map(), skipped = [], byScore = new Map();
   const names = []; // 이름 칸의 이름은 메모를 가리는 데만 쓰고 돌려주지 않음
   const clean = list => { const hide = nameMasker(names); list.forEach(x => { x.memo = hide(x.memo).slice(0, MEMO_MAX); }); return list; };
   const letters = R.some(r => r.some(c => /^[DE]$/i.test(c)));
   const lvOf = w => (isLetter(w) ? (letters ? { A: 'top', B: 'high', C: 'mid', D: 'low', E: 'low' } : { A: 'high', B: 'mid', C: 'low' })[w] || '' : w);
-  const put = (line, ban, no, w, score, memo) => {
-    const c = byBan.get(ban);
+  // 명단이 3-1·3-2인데 표에는 「1」「2반」(한 학년만 가르침), 또는 그 반대: 끝 이름이 같은 반이 하나뿐이면 그 반
+  const lost = b => { const t = b.replace(/^[1-6]-/, ''), hit = classes.filter(c => (b.includes('-') ? c.ban === t : c.ban.replace(/^[1-6]-/, '') === b)); return hit.length === 1 ? hit[0].ban : b; };
+  const real = b => (!b || byBan.has(b) ? b : lost(b));
+  const put = (line, ban0, no, w, score, memo) => {
+    const ban = real(ban0), c = byBan.get(ban);
     if (!c) { skipped.push({ line, why: ban ? `명단에 없는 반(${banLabel(ban)})` : '어느 반인지 모름' }); return; }
     if (!(no >= 1 && no <= c.count) || (c.except || []).includes(no)) { skipped.push({ line, why: `${banLabel(ban)} 명단에 없는 번호(${no}번)` }); return; }
     const lv = lvOf(w), absent = lv === 'absent', level = absent ? null : lv || (score != null ? scoreLevel(score) : null);
     if (!absent && !level) return; // 아직 적지 않은 칸
     const key = `${ban}|${no}`;
     got.delete(key);
+    if (!absent && !lv) byScore.set(key, score); else byScore.delete(key);
     got.set(key, { ban, no, level, score: absent ? null : score, memo: absent ? '' : s1(memo), absent });
   };
+  const done = hide => { const v = [...byScore.values()]; return { items: hide ? clean([...got.values()]) : [...got.values()], skipped, scored: v.length, top: v.length ? Math.max(...v) : 0 }; };
   // 머리 줄(위 15줄 안): 「번호」가 있는 줄
   const h = R.slice(0, 15).findIndex(r => r.some(c => HEAD.no.test(squash(c))));
   if (h >= 0) {
     const head = R[h].map(squash), at = k => head.findIndex(c => HEAD[k].test(c));
     const ni = at('no'), li = at('level'), si = at('score');
     // 번호 × 반 표: 수준·점수 칸이 없고 반 이름이 머리에 있음
-    const cols = head.map((c, i) => [i, i === ni ? '' : normBan(c)]).filter(([, b]) => byBan.has(b));
-    if (li < 0 && si < 0 && cols.length) {
+    let cols = head.map((c, i) => [i, i === ni ? '' : real(normBan(c))]).filter(([, b]) => byBan.has(b));
+    // 두 줄 머리: 위 줄에 반(셀 병합이면 첫 칸에만), 아래 줄은 「번호 | 수준 | 수준」
+    const many = head.map((c, i) => i).filter(i => i !== ni && (HEAD.level.test(head[i]) || HEAD.score.test(head[i])));
+    let two = false;
+    if (many.length > 1 && h > 0) {
+      let b = '';
+      const up = head.map((c, i) => (b = real(normBan((R[h - 1] || [])[i])) || b)), hit = many.filter(i => byBan.has(up[i]));
+      if (new Set(hit.map(i => up[i])).size > 1) { cols = hit.map(i => [i, up[i]]); two = true; }
+    }
+    if ((two || (li < 0 && si < 0)) && cols.length) {
       R.slice(h + 1).forEach((r, k) => {
         const no = +(/^\d{1,2}$/.exec(r[ni] || '') || [0])[0];
         if (!no) return;
-        for (const [i, b] of cols) { const w = wordOf(r[i]), sc = w ? null : scoreOf(r[i]); if (w || sc != null) put(h + k + 2, b, no, w, sc, ''); }
+        for (const b of new Set(cols.map(x => x[1]))) {
+          const cs = cols.filter(x => x[1] === b).map(x => r[x[0]]), w = cs.map(wordOf).find(Boolean) || '', sc = cs.map(scoreOf).find(v => v != null);
+          if (w || sc != null) put(h + k + 2, b, no, w, sc ?? null, '');
+        }
       });
-      return { items: [...got.values()], skipped };
+      return done(false);
     }
     if (li >= 0 || si >= 0) {
       const gi = at('grade'), bi = at('ban'), nm = at('name'), mi = head.findIndex((c, i) => i !== li && i !== si && HEAD.memo.test(c));
@@ -118,13 +152,13 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
         if (bi >= 0 && r[bi]) b = normBan(r[bi]);
         const no = +(/^(\d{1,3})\s*번?$/.exec(r[ni] || '') || [0, 0])[1];
         if (!no) return;
-        if (nm >= 0 && /^[가-힣]{2,5}$/.test(squash(r[nm]))) names.push(squash(r[nm]));
+        if (nm >= 0 && squash(r[nm]).length >= 2) names.push(/^[가-힣]{2,5}$/.test(squash(r[nm])) ? squash(r[nm]) : r[nm]);
         const w = li >= 0 ? wordOf(r[li]) : '', sc = si >= 0 ? scoreOf(r[si]) : li >= 0 && !w ? scoreOf(r[li]) : null;
         if (!w && sc == null) { if (li >= 0 && r[li]) skipped.push({ line: h + k + 2, why: `수준을 알아보지 못함(${r[li].slice(0, 10)})` }); return; }
         const ban = bi < 0 ? cur : g && /^(\d+|[^-\d][^-]*)$/.test(b) ? `${g}-${b}` : b;
-        put(h + k + 2, byBan.has(ban) ? ban : byBan.has(b) ? b : ban, no, w, sc, mi >= 0 ? r[mi] : '');
+        put(h + k + 2, byBan.has(real(ban)) ? ban : byBan.has(b) ? b : ban, no, w, sc, mi >= 0 ? r[mi] : '');
       });
-      return { items: clean([...got.values()]), skipped };
+      return done(true);
     }
   }
   // 머리가 없는 줄: [학년] [반] 번호 [이름] 수준 [메모] — 수준 낱말 앞의 숫자·반 이름으로
@@ -134,14 +168,14 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
     if (li < 0) { skipped.push({ line: k + 1, why: '번호와 수준을 찾지 못함' }); return; }
     const before = r.slice(0, li).filter(Boolean);
     const ns = before.filter(c => /^\d{1,2}\s*번?$/.test(c)).map(c => parseInt(c, 10));
-    const bc = before.find(c => !/^\d{1,2}\s*번?$/.test(c) && byBan.has(normBan(c)));
+    const bc = before.find(c => !/^\d{1,2}\s*번?$/.test(c) && byBan.has(real(normBan(c))));
     names.push(...before.filter(c => c !== bc && nameLike(c)));
     const no = ns[ns.length - 1];
     if (!no) { skipped.push({ line: k + 1, why: '번호를 찾지 못함' }); return; }
     const ban = bc ? normBan(bc) : ns.length >= 3 ? `${ns[0]}-${ns[1]}` : ns.length === 2 ? String(ns[0]) : cur;
     put(k + 1, ban, no, wordOf(r[li]), null, r.slice(li + 1).filter(Boolean).join(' '));
   });
-  return { items: clean([...got.values()]), skipped };
+  return done(true);
 }
 /* 넣기 전 확인: 반마다 몇 명 */
 export function levelSummary(items) {
@@ -167,9 +201,9 @@ export function applyLevels(students, items, c, { slot, id, absent = [] }) {
     ab.delete(x.no);
     if (old && !old.skip && old.level) {
       // memoSet: 메모 칸을 보여 주고 받은 것(번호마다 고르기) — 비우면 지움. AI가 채점한 학생의 요약은 메모를 적었을 때만 바꿈
-      const was = old.summary || '', memo = x.memoSet && old.given ? x.memo : x.memo || was;
+      const was = old.summary || '', mine = old.given || old.memo, memo = x.memoSet && mine ? x.memo : x.memo || was;
       if (old.level === x.level && memo === was && (x.score == null || x.score === old.score)) continue;
-      Object.assign(old, { level: x.level, manual: true, stale: !!old.text, summary: memo, ...(x.score != null ? { score: x.score, score0: x.score } : {}) });
+      Object.assign(old, { level: x.level, manual: true, stale: !!old.text, summary: memo, ...(!old.given && (x.memo || old.memo) ? { memo: 1 } : {}), ...(x.score != null ? { score: x.score, score0: x.score } : {}) });
       changed++; continue;
     }
     const st = { ...slot(x.no), id: id(), skip: false, status: 'done', given: 1, level: x.level, manual: true, score: x.score, score0: x.score, summary: x.memo || '', evidence: [], strengths: '', improve: '' };

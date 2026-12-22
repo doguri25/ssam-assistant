@@ -83,7 +83,6 @@ function openBans({ classes, recs = [], onSave }) {
 }
 
 /* ---------- 수준 붙여 넣기 ---------- */
-const toRows = text => String(text || '').replace(/\r/g, '').split('\n').map(l => (l.includes('\t') ? l.split('\t') : l.split(/\s{2,}|\s*[,|]\s*|\s+/)));
 function openPaste({ classes, cur, onPut }) {
   let rows = null, items = [];
   SS().openSheet(`<h3>엑셀에서 수준 붙여 넣기</h3>
@@ -94,11 +93,14 @@ function openPaste({ classes, cur, onPut }) {
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="button" id="jdPut" disabled>넣기</button></div>`, sh => {
     const ta = sh.querySelector('#jdPaste'), pre = sh.querySelector('#jdPreview'), put = sh.querySelector('#jdPut');
     const draw = () => {
-      const src = rows || (ta.value.trim() ? toRows(ta.value) : []), r = J.parseLevels(src, { classes, cur });
+      const src = rows || (ta.value.trim() ? J.toRows(ta.value) : []), r = J.parseLevels(src, { classes, cur });
       items = r.items;
       const sums = J.levelSummary(items);
       pre.innerHTML = !src.length ? '' : `${sums.length ? `<table class="jd-tb"><thead><tr><th scope="col">반</th><th scope="col">학생</th>${LV.map(([, n]) => `<th scope="col">${n}</th>`).join('')}<th scope="col">결석</th></tr></thead><tbody>${sums.map(x => `<tr><th scope="row">${esc(J.banLabel(x.ban))}</th><td class="num">${x.n}</td>${LV.map(([k]) => `<td class="num">${x[k] || ''}</td>`).join('')}<td class="num">${x.absent || ''}</td></tr>`).join('')}</tbody></table>` : '<p class="warn">번호와 수준을 찾지 못했어요. 반·번호·수준 칸을 함께 복사했는지 봐 주세요.</p>'}
         ${r.skipped.length ? `<p class="warn">넣지 않는 줄 ${r.skipped.length}개: ${esc(r.skipped.slice(0, 4).map(x => `${x.line}째 줄 ${x.why}`).join(' · '))}${r.skipped.length > 4 ? ' …' : ''}</p>` : ''}`;
+      if (r.scored) pre.innerHTML += r.top <= 50
+        ? `<p class="warn">점수가 가장 높아도 ${r.top}점이에요. 100점 만점(90점부터 최상, 70점부터 상, 40점부터 중)으로 나누니, ${r.top <= 10 ? '10점' : `${r.top <= 20 ? 20 : r.top <= 30 ? 30 : 50}점`} 만점이면 100점 만점으로 바꾸거나 수준 칸을 넣어 주세요.</p>`
+        : `<p class="muted">수준이 없는 ${r.scored}명은 점수로 나눴어요(100점 만점: 90점부터 최상, 70점부터 상, 40점부터 중, 그 아래 하).</p>`;
       put.disabled = !items.length;
       put.textContent = items.length ? `${sums.length > 1 ? `${sums.length}개 반 ` : ''}${nm(items.length)}명 넣기` : '넣기';
     };
@@ -122,13 +124,18 @@ function openPick({ c, students, absent, onPut }) {
   const OPT = [...LV, ['absent', '결석']];
   SS().openSheet(`<h3>${esc(J.banLabel(c.ban))} 번호마다 수준 고르기</h3>
     <p class="muted jd-pickhelp" style="margin:0">숫자 키 <kbd>1</kbd> 최상, <kbd>2</kbd> 상, <kbd>3</kbd> 중, <kbd>4</kbd> 하, <kbd>0</kbd> 결석을 누르면 고르고 다음 번호로 넘어가요. 메모는 안 써도 돼요.</p>
-    <ol class="jd-pick" id="jdPick">${nos.map(no => { const s = by.get(no); return `<li data-no="${no}"><b class="num">${no}</b><div class="seg" role="group" aria-label="${no}번 수준">${OPT.map(([k, n]) => `<button type="button" data-lv="${k}" aria-pressed="${of(no) === k}">${n}</button>`).join('')}</div><input class="field" maxlength="${J.MEMO_MAX}" value="${esc(s && s.given ? s.summary : '')}" placeholder="메모 (예: 발음이 또렷함)" aria-label="${no}번 메모"></li>`; }).join('')}</ol>
+    <ol class="jd-pick" id="jdPick">${nos.map(no => { const s = by.get(no); return `<li data-no="${no}"><b class="num">${no}</b><div class="seg" role="group" aria-label="${no}번 수준">${OPT.map(([k, n]) => `<button type="button" data-lv="${k}" aria-pressed="${of(no) === k}">${n}</button>`).join('')}</div><input class="field" maxlength="${J.MEMO_MAX}" value="${esc(s && (s.given || s.memo) ? s.summary : '')}" placeholder="메모 (예: 발음이 또렷함)" aria-label="${no}번 메모"></li>`; }).join('')}</ol>
     <div class="row" style="justify-content:flex-end"><span class="muted num" id="jdPickN" role="status"></span><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="button" id="jdPickOk">저장</button></div>`, sh => {
     sh.classList.add('wide');
     const count = () => { const n = nos.filter(x => of(x) && of(x) !== 'absent').length; sh.querySelector('#jdPickN').textContent = `${n}/${nos.length}명 골랐어요`; };
     const set = (li, k) => { pick.set(+li.dataset.no, k); li.querySelectorAll('[data-lv]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lv === k))); count(); };
     const list = sh.querySelector('#jdPick');
-    list.addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (b) set(b.closest('li'), b.dataset.lv); });
+    list.addEventListener('click', e => {
+      const b = e.target.closest('[data-lv]'); if (!b) return;
+      const li = b.closest('li'), no = +li.dataset.no;
+      // 방금 고른 것을 한 번 더 누르면 열기 전으로(잘못 누른 번호를 되돌림)
+      if (pick.has(no) && pick.get(no) === b.dataset.lv) { pick.delete(no); set(li, of(no)); pick.delete(no); count(); } else set(li, b.dataset.lv);
+    });
     list.addEventListener('keydown', e => {
       const b = e.target.closest('[data-lv]'); if (!b || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = { 1: 'top', 2: 'high', 3: 'mid', 4: 'low', 0: 'absent' }[e.key]; if (!k) return;
@@ -136,6 +143,8 @@ function openPick({ c, students, absent, onPut }) {
       const nx = li.nextElementSibling; if (nx) nx.querySelector('[data-lv]').focus();
     });
     sh.querySelector('#jdPickOk').addEventListener('click', () => {
+      const only = [...list.children].find(li => !of(+li.dataset.no) && li.querySelector('input').value.trim());
+      if (only) { toast(`${only.dataset.no}번은 메모만 있어요. 수준도 골라 주세요`, 4500); only.scrollIntoView({ block: 'center' }); only.querySelector('[data-lv]').focus(); return; }
       const items = [...list.children].map(li => { const no = +li.dataset.no, k = of(no); return k ? { ban: c.ban, no, level: k === 'absent' ? null : k, score: null, memo: k === 'absent' ? '' : li.querySelector('input').value.trim(), memoSet: true, absent: k === 'absent' } : null; }).filter(Boolean);
       if (!items.length) { toast('수준을 하나 이상 골라 주세요'); return; }
       SS().closeSheet(); onPut(items);

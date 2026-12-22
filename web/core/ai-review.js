@@ -193,7 +193,7 @@ export function normPurchaseReview(v) {
 const LV_ORDER = ['top', 'high', 'mid', 'low'];
 /* 「읽기 어려움」 학생 + 나눈 수준이 바뀌는 바로 위·아래 학생 */
 export function grReviewNeeded(students) {
-  const done = students.filter(s => s && !s.skip && s.status === 'done');
+  const done = students.filter(s => s && !s.skip && s.status === 'done' && !s.given); // given: 전담에서 선생님이 수준을 정한 학생은 다시 채점하지 않음
   const out = new Set(done.filter(s => s.unreadable).map(s => s.id));
   const sorted = done.filter(s => s.level).sort((a, b) => (b.score - a.score) || (a.no - b.no));
   for (let i = 1; i < sorted.length; i++) {

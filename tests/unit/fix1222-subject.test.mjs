@@ -73,7 +73,7 @@ test('수준 표: 머리가 없어도 — 「3-1 5 상 메모」, 반이 없으�
   assert.equal(lv('1\tA\n2\tB\n3\tC\n4\tD'), 'top,high,mid,low');
   // 같은 번호가 두 번이면 뒤 줄로
   assert.equal(lv('1\t상\n1\t하'), 'low');
-  assert.deepEqual(J.parseLevels([], { classes: cls('3-1'), cur: '3-1' }), { items: [], skipped: [] });
+  assert.deepEqual(J.parseLevels([], { classes: cls('3-1'), cur: '3-1' }), { items: [], skipped: [], scored: 0, top: 0 });
 });
 
 test('8개 반 224명도 한 번에 읽음', () => {
@@ -164,4 +164,56 @@ test('「쌤」: 전담·여러 반 평어는 평가지 채점으로, 전담 시
   assert.equal(routeText('국어 교과 평어 써줘').intent, 'pyeongeo');
   assert.equal(searchGuide('전담 여러 반 평어는 어떻게 써?', 1)[0].id, 'gr-many');
   assert.match(offlineAnswer('전담 선생님 여러 반 평어 쓰는 방법').text, /전담 · 여러 반/);
+});
+
+/* ---------- 버그 찾기에서 확인된 것(2026-12-22) ---------- */
+const P = (text, classes = cls('3-1', '3-2'), cur = classes[0].ban) => J.parseLevels(J.toRows(text), { classes, cur });
+const short = r => r.items.map(x => `${x.ban}:${x.no}:${x.absent ? '결석' : x.level}${x.memo ? ':' + x.memo : ''}`);
+
+test('빈칸으로 나눈 줄: 「매우 잘함」「노력 요함」은 한 칸, 메모는 끝까지', () => {
+  assert.deepEqual(short(P('3-1 1 매우 잘함 발음이 또렷함\n3-1 2 노력 요함 자주 되물음\n3-1 3 번 결석')), ['3-1:1:top:발음이 또렷함', '3-1:2:low:자주 되물음', '3-1:3:결석']);
+  assert.deepEqual(short(P('반 번호 수준 메모\n3-2 4 상 발음이 또렷하고 큼')), ['3-2:4:high:발음이 또렷하고 큼']);
+});
+
+test('반 칸이 「1」「2반」이어도 끝 이름이 같은 반이 하나뿐이면 그 반', () => {
+  assert.deepEqual(short(P('반\t번호\t수준\n1\t1\t상\n2반\t1\t중')), ['3-1:1:high', '3-2:1:mid']);
+  assert.deepEqual(short(P('번호\t1반\t2반\n1\t상\t중')), ['3-1:1:high', '3-2:1:mid']);
+  const two = P('반\t번호\t수준\n1\t1\t상', cls('3-1', '4-1'));
+  assert.equal(two.items.length, 0); assert.equal(two.skipped.length, 1);
+});
+
+test('두 줄 머리: 반 이름은 위 줄, 아래 줄은 「번호 | 수준 | 수준」', () => {
+  assert.deepEqual(short(P('\t3-1\t3-2\n번호\t수준\t수준\n1\t상\t중', cls('3-1', '3-2'), '3-2')), ['3-1:1:high', '3-2:1:mid']);
+  assert.deepEqual(P('\t1반\t\t2반\t\n번호\t점수\t수준\t점수\t수준\n1\t95\t상\t60\t중').items.map(x => [x.ban, x.level, x.score]), [['3-1', 'high', 95], ['3-2', 'mid', 60]]);
+});
+
+test('띄어 쓴 이름·영문 이름도 메모에서 가림', () => {
+  const r = P('반\t번호\t이름\t수준\t메모\n3-1\t1\t응우옌 티 마이\t상\t응우옌 티 마이가 발표함. 마이는 마이크를 씀\n3-1\t2\tAnna\t중\tanna와 짝, 이바다 도움\n3-1\t3\t이바다\t중\t');
+  assert.deepEqual(r.items.map(x => x.memo), ['○○○가 발표함. ○○○는 마이크를 씀', '○○○와 짝, ○○○ 도움', '']);
+});
+
+test('점수로 수준을 나눈 학생 수와 가장 높은 점수를 알려 줌(10점 만점 경고)', () => {
+  const r = P('번호\t점수\n1\t10\n2\t7'); assert.deepEqual([r.scored, r.top], [2, 10]);
+  const m = P('번호\t점수\t수준\n1\t10\t상'); assert.deepEqual([m.scored, m.top], [0, 0]);
+});
+
+test('AI가 채점한 학생에 메모를 적으면 선생님 메모로 표시', () => {
+  const slot = no => ({ id: 's' + no, no, pages: [], skip: true, status: 'idle', score: null, level: null, text: '' });
+  const ai = { id: 'a', no: 1, pages: [0], skip: false, status: 'done', score: 80, level: 'high', summary: 'AI 요약', text: '' };
+  const put = (s, memo, o = {}) => J.applyLevels([s], [{ no: 1, level: 'high', score: null, memo, ...o }], { ban: '3-1', count: 1, except: [] }, { slot, id: () => 'x' }).students[0];
+  const a = put({ ...ai }, '이바다와 역할을 나눔'); assert.equal(a.memo, 1); assert.equal(a.summary, '이바다와 역할을 나눔');
+  const b = put({ ...ai }, '', { memoSet: true }); assert.equal(b.memo, undefined); assert.equal(b.summary, 'AI 요약');
+  assert.equal(put(a, '', { memoSet: true }).summary, '');
+});
+
+test('여러 반 쪽지·통신문·품의 부탁은 평가지 채점으로 가지 않음', async () => {
+  const { routeText } = await import('../../web/core/chat-route.js');
+  for (const t of ['3개 반 수행평가 안내 쪽지 써줘', '여러 반 수행평가 재료 품의 써줘', '수행평가 안내 가정통신문 여러 반에 보낼 거 만들어줘', '여러 반 단원평가 채점']) assert.notEqual(routeText(t).intent, 'gr', t);
+  for (const t of ['전담 모드 켜줘', '여러 반 평어 한꺼번에 써줘', '3개 반 수행평가 채점해줘']) assert.equal(routeText(t).intent, 'gr', t);
+});
+
+test('수준만 넣은 학생은 검토 AI가 다시 채점하지 않음', async () => {
+  const { grReviewNeeded } = await import('../../web/core/ai-review.js');
+  const s = (id, no, o) => ({ id, no, status: 'done', ...o });
+  assert.deepEqual(grReviewNeeded([s('a', 1, { score: 95, level: 'top' }), s('b', 2, { score: null, level: 'high', given: 1 }), s('c', 3, { score: 96, level: 'top' })]), []);
 });
