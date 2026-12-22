@@ -9,12 +9,13 @@ await page.addInitScript(() => { if (!localStorage.getItem('ssam:engine')) local
 // 화면만으로는 안 보이는 상태(올려 둔 쪽·메모)를 보려고 시험에서만 evaluate.js 안쪽을 들여다볼 창을 냄
 await page.route('**/menus/evaluate/evaluate.js*', async r => { const x = await r.fetch(), b = await x.text(), i = b.lastIndexOf('})'); await r.fulfill({ response: x, body: b.slice(0, i) + ';window.__ev = c => eval(c);\n' + b.slice(i) }); });
 
-let fail = false, calls = 0, seq = 0, graded = 0, only = Infinity; // only: 평가지 채점을 이만큼만 답하고 나머지는 기다리게(멈추기 시험)
+let fail = false, py = '', calls = 0, seq = 0, graded = 0, only = Infinity; // only: 평가지 채점을 이만큼만 답하고 나머지는 기다리게(멈추기 시험)
 await mockClaude(page, async ({ prompt }) => {
   calls++;
   if (fail) return { status: 500, text: '' };
   if (prompt.includes('[활동지 채점]')) return JSON.stringify({ items: [{ no: 1, read: '3', mark: 'o', sure: true }, { no: 2, read: '증발', mark: 'o', sure: true }], level: 'ok', good: '잘함', next: '더' });
   if (prompt.includes('점수를 일관되게')) return JSON.stringify([...prompt.matchAll(/^- (\d+)번 \| (\d+)점/gm)].map(m => ({ no: +m[1], score: +m[2] })));
+  if (py && !prompt.includes('- 1번')) return py === 'bad' ? '없음' : py === 'ok' ? Array.from({ length: 60 }, () => { const k = ++seq; return `${'가나다라마바사아자차카타파하'[k % 14]}${k}째 방법으로 물음에 ${['길게', '짧게', '크게'][k % 3]} 대답하며 ${k * 7}가지 낱말을 알맞게 골라 씀.`; }).join('\n') : { status: +py, text: '' };
   if (prompt.includes('교과학습발달상황')) return JSON.stringify([...prompt.matchAll(/^- (\d+)번/gm)].map(m => { const k = ++seq; return { no: +m[1], text: `${'가나다라마바사아자차카타파하'[k % 14]}${k}째 방법으로 물음에 ${['길게', '짧게', '크게'][k % 3]} 대답하며 ${k * 7}가지 낱말을 씀.` }; }));
   if (prompt.includes('수행평가를 채점하는')) { if (++graded > only) while (only !== Infinity) await new Promise(r => setTimeout(r, 50)); return JSON.stringify({ score: 60 + (seq++ % 30), summary: '물음에 맞게 대답함', evidence: ['대답이 맞음'], strengths: '또렷함', improve: '속도', unreadable: false }); }
   if (prompt.includes('단원평가')) return JSON.stringify({ items: Array.from({ length: 30 }, (_, i) => ({ no: i + 1, read: '1', points: 1, sure: true })) });
@@ -142,6 +143,21 @@ await run('fix1224-eval', [
     assert(await page.$('#jdRedo'), '이미 결과가 있는 반이라고 물음'); await page.click('#sheetRoot [data-close]'); await W(200);
     eq([await pages(), await G(() => GR.students.filter(s => s.score != null).length)], [4, 2], '그대로');
   }],
+  ['교과 평어: [다시 만들기]가 키·한도로 실패해도 지난 문장은 그대로, 다시 되면 새 문장으로', async () => {
+    py = 'ok'; await start(); await go('pyeongeo');
+    await page.click('#srcPaste'); await page.fill('#pasteBox', await page.getAttribute('#pasteBox', 'placeholder')); await page.click('#pasteGo'); await page.click('#genBtn'); await page.click('#pickGo');
+    const quiet = () => page.waitForFunction(() => window.__ev('!S.queue.length && !S.running.size'), null, { timeout: 30000 });
+    const sets = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('ssam:sets:'))))).map(x => x.items.map(i => i.t)));
+    await quiet(); await W(400); const was = await sets(); eq(was.map(x => x.length), [50, 50, 50, 50], '만든 문장');
+    py = '401'; await page.click('[data-act="regen"]'); await page.click('#okRegen'); await W(500); await quiet(); eq(await sets(), was, '한 수준 다시 만들기 실패');
+    await page.click('[data-act="regenSubj"]'); await page.click('#regenSubjGo'); await W(700); await quiet(); await W(300); eq(await sets(), was, '과목 모두 다시 만들기 실패');
+    // 알아볼 수 없는 답만 오면 그렇게 알리고, [다시 시도]로 새 문장
+    py = 'bad'; await page.click('[data-act="regen"]'); await page.click('#okRegen'); await W(500); await quiet(); await W(300); eq(await sets(), was);
+    assert((await page.textContent('#pane')).includes('새 문장을 받지 못했어요'), '알림');
+    py = 'ok'; await page.click('[data-act="retry"]'); await W(500); await quiet(); await W(400);
+    const now = await sets(), n = now.filter((x, i) => x.length === 50 && !x.some(s => was[i].includes(s))).length; py = '';
+    assert(n === 1 && now.filter((x, i) => JSON.stringify(x) === JSON.stringify(was[i])).length === 3, '그 수준만 새 문장: ' + n);
+  }],
   ['행특 메모 한꺼번에 넣기: 한 줄의 두 학생을 나누고, 분명하지 않으면 물음', async () => {
     await start({ 'ssam:class': { count: 10, except: [] } }); await go('hk'); await W(300);
     const memos = () => G(() => HK.students.filter(s => s.memo).map(s => [s.no, s.memo]));
@@ -157,6 +173,6 @@ await run('fix1224-eval', [
     await put('3번 5번 청소를 잘함'); await page.click('#hkBulkKeep'); await W(200); eq(await memos(), [[3, '5번 청소를 잘함']]);
     await put('9 성실\n12 배려'); assert((await toast()).includes('12번은 학급 명단에 없는 번호'), await toast());
   }],
-  ['화면 오류 없음', async () => { const l = errors.filter(x => !/status of 500/.test(x)); assert(!l.length, l.join(' | ')); }]
+  ['화면 오류 없음', async () => { const l = errors.filter(x => !/status of (?:500|401)/.test(x)); assert(!l.length, l.join(' | ')); }]
 ]);
 await t.close();
