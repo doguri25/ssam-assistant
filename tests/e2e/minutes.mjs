@@ -271,6 +271,7 @@ await run('minutes', [
     const RD = `${B} [data-mn="read"]`;
     await page.fill(`${B} #mnPaste`, '5학년 학년 협의회\n- 체험학습 장소 과학관으로 정함');
     await page.click(RD);
+    await page.click('#etcReread [data-reread="again"]'); // 이미 정리한 회의록에 다른 메모: 이 회의록을 다시 정리(2026-12-24)
     await until(async () => mins().length === n0 + 1, 'AI를 부르지 않음');
     assert(await page.isDisabled(RD) && (await page.textContent(RD)).includes('정리하는 중'), '정리하는 중');
     // 채팅으로 또 부탁해도 새 회의록을 만들지 않음 — 채팅의 「다른 회의록을 정리하는 중」
