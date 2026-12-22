@@ -494,6 +494,8 @@ await run('chat', [
     const RP = 'section[data-menu="plan"]';
     await page.click('nav.app-side [data-menu-go="plan"]'); await page.click('#menuTabs [data-tab="report"]');
     await page.click(`${RP} [data-rp="new"]`);
+    // 앞 시험이 남긴 쓰지 않은 한 일 메모가 있으면 지우기 전에 물음(2026-12-24)
+    if (await page.$('#sheetRoot #rpAskOk')) await page.click('#sheetRoot #rpAskOk');
     await page.fill(`${RP} #rpMemo`, '체육대회 한 일 메모');
     const n = of('[결과 보고]').length;
     const b = await sendWait('결과 보고 써 줘: 과학의 날 행사를 4월 21일에 했어요');

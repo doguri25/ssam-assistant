@@ -9,6 +9,7 @@ import { GIVEN } from '../../core/chat-names.js';
 import { normRv } from './plan-rv.js';
 import { parseOutline } from './classplan-model.js';
 import { isTotalName } from '../../core/sheet.js';
+import { toWon } from '../purchase/budget-model.js';
 
 const LIST_KEY = 'yearplans', CUR_KEY = 'yearplan:current';
 
@@ -65,7 +66,8 @@ const str = v => (typeof v === 'string' ? v : v == null ? '' : typeof v === 'num
 // AI가 섹션을 목록(배열)으로 주면 줄로 이음
 const text = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).join('\n') : str(v));
 const strs = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : []);
-const num = v => { const n = Number(String(v == null ? '' : v).replace(/[,\s원₩]/g, '')); return Number.isFinite(n) ? Math.round(n) : 0; };
+/* 예산 금액: 「500,000원」, AI·선생님이 쓴 「50만원」「5천원」도(예전에는 0원) */
+export const num = v => { const n = Number(String(v == null ? '' : v).replace(/[,\s원₩]/g, '')); return Number.isFinite(n) ? Math.round(n) : toWon(v); };
 const won = n => Number(n).toLocaleString('ko-KR');
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 

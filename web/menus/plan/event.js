@@ -56,7 +56,7 @@ const qrCache = {}; // 폼 주소 → QR 그림(data URL)
 const refFiles = new Map(); // 참고 자료 id → 넣은 파일(이 화면에서만 — 종류를 「작년·기존 계획서」로 바꾸면 그 서식도 학교 양식으로)
 const TARGETS = [['student', '학생'], ['parent', '학부모'], ['staff', '교직원']];
 const FEW = n => `응답이 적어요(${n}명). 결과를 일반화하기 어려워요.`;
-const blankSurvey = () => ({ target: 'student', items: [], formUrl: '', result: null, textSummary: '', report: '', nextMemo: '' });
+const blankSurvey = () => ({ target: 'student', items: [], formUrl: '', result: null, textSummary: '', report: '', nextMemo: '', edited: false });
 const survey = () => ev.survey || (ev.survey = blankSurvey());
 /* 확정한 행사의 정보·문서를 고치면 다시 「작성 중」, 학사일정에서도 뺌(다시 확정하면 새로 넣음) */
 function unconfirm() {
@@ -434,20 +434,40 @@ async function addCsv(file) {
   try { r = maskResult(summarize(await readTable(file.name, new Uint8Array(await file.arrayBuffer())))); }
   catch (err) { toast('CSV를 읽지 못했어요. 구글 폼 응답의 「CSV 다운로드」 파일인지 확인해 주세요.', 6000); return; }
   if (!r.n || !r.questions.length) { toast('응답을 찾지 못했어요. 첫 줄이 문항 제목인 CSV인지 확인해 주세요.', 6000); return; }
-  apply(id, e => { e.survey = { ...blankSurvey(), ...(e.survey || {}), result: r, textSummary: '', report: r.few ? FEW(r.n) : '', nextMemo: '' }; });
+  // 고쳐 둔 결과 보고서·내년 메모가 있으면 먼저 물음. 글은 새 답을 받은 뒤에만 바꿈(AI가 실패하거나 준비되지 않았으면 쓰던 글 그대로)
+  const was = (getEvent(id) || {}).survey || {};
+  // 앱이 넣은 「응답이 적어요(n명)…」만 있으면 쓴 글이 아님(새 결과에 맞춰 바꿈)
+  const had = !!(String(was.report || '').replace(/^응답이 적어요\(\d+명\)\. 결과를 일반화하기 어려워요\.\s*/, '').trim() || String(was.nextMemo || '').trim());
+  const how = had && was.edited && ai.ready() ? await askSurvey(r.n) : 'new';
+  if (!how) return;
+  apply(id, e => { e.survey = { ...blankSurvey(), ...(e.survey || {}), result: r, textSummary: '', ...(had ? {} : { report: r.few ? FEW(r.n) : '', nextMemo: '' }) }; });
   if (r.excluded.length) toast(`개인정보로 보이는 열 ${r.excluded.length}개(${r.excluded.join(', ')})는 빼고 읽었어요. 저장하지도 AI로 보내지도 않아요.`, 7000);
   if (ev.id === id && visible()) renderMain();
   const target = getEvent(id); // 그사이 다른 행사로 갔어도 프롬프트는 이 행사
-  if (!target) return;
+  if (!target || how === 'keep') return;
   if (!ai.ready()) { errs[id] = '보고서를 쓸 AI를 정하면 결과 보고서 초안도 만들어요. 왼쪽 아래 AI에서 정할 수 있어요.'; if (visible()) renderMain(); return; }
   busy[id] = 'result'; delete errs[id];
   if (visible() && ev.id === id) renderMain();
   try {
     const v = await ai.generateJSON(resultPrompt(target, r), { valid: x => x && typeof x.report === 'string' });
     const t = x => (Array.isArray(x) ? x.filter(y => typeof y === 'string').join('\n') : typeof x === 'string' ? x : '');
-    apply(id, e => { e.survey = { ...e.survey, textSummary: t(v.textSummary), report: (r.few ? FEW(r.n) + '\n\n' : '') + t(v.report), nextMemo: t(v.nextMemo) }; });
-  } catch (err) { errs[id] = ai.errorMessage(err && err.code, err); }
+    apply(id, e => { e.survey = { ...e.survey, textSummary: t(v.textSummary), report: (r.few ? FEW(r.n) + '\n\n' : '') + t(v.report), nextMemo: t(v.nextMemo), edited: false }; });
+  } catch (err) { errs[id] = ai.errorMessage(err && err.code, err) + (had ? ' 결과 보고서와 내년 개선 메모는 전에 쓴 글 그대로예요.' : ''); }
   finish(id, 'result');
+}
+/* 설문 결과를 다시 넣을 때 고친 글을 어떻게 할지 → 'new'(AI로 새로) | 'keep'(결과만 바꿈) | ''(그만둠) */
+function askSurvey(n) {
+  const S = window.SSAM;
+  if (!S || !S.openSheet) return Promise.resolve('keep');
+  return new Promise(res => {
+    let how = '';
+    S.openSheet(`<div id="evSvAsk"><h3>고친 결과 보고서를 새로 쓸까요?</h3><p class="muted" style="margin:0">응답 ${n}명의 결과를 넣어요. 새로 쓰면 결과 보고서와 내년 개선 메모에 손으로 고친 내용은 사라져요.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그만두기</button><button class="btn" type="button" data-sv-ask="keep">글은 그대로 두기</button><button class="btn primary" type="button" data-sv-ask="new">새로 쓰기</button></div></div>`,
+    sh => sh.addEventListener('click', e => { const b = e.target.closest('[data-sv-ask]'); if (b) { how = b.dataset.svAsk; S.closeSheet(); } }));
+    const root = document.getElementById('sheetRoot');
+    const obs = new MutationObserver(() => { if (!root.querySelector('#evSvAsk')) { obs.disconnect(); res(how); } });
+    obs.observe(root, { childList: true, subtree: true });
+  });
 }
 function confirmEvent() {
   const bl = confirmBlockers(ev);
@@ -649,8 +669,8 @@ document.addEventListener('input', e => {
     if (el.dataset.docf === 'letter') { ev.docs.done = false; const b = box.querySelector('#evLetterBox'); if (b) b.innerHTML = letterBoxHTML(letterMissing(el.value)); }
   } else if (el.id === 'evRain') { ev.docs.rain = el.value; if (hasOpen(ev, 'rain')) { ev.rv = dropOpen(ev.rv, 'rain'); updateRv(ev.id); } }
   else if (el.id === 'evForm') { survey().formUrl = el.value; const q = box.querySelector('#evQr'); if (q) q.innerHTML = qrHTML(); }
-  else if (el.id === 'evReport') survey().report = el.value;
-  else if (el.id === 'evNext') survey().nextMemo = el.value;
+  else if (el.id === 'evReport') { survey().report = el.value; survey().edited = true; }
+  else if (el.id === 'evNext') { survey().nextMemo = el.value; survey().edited = true; }
   else return;
   if (el.dataset.docf || el.id === 'evRain') unconfirm();
   persistSoon();

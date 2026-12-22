@@ -23,7 +23,7 @@ const PAGE_W = 59528, PAGE_H = 84186, MARGIN = 5669, TEXT_W = PAGE_W - MARGIN * 
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
   // XML에 쓸 수 없는 제어 문자는 뺌
-  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
 
 const LANGS = ['HANGUL', 'LATIN', 'HANJA', 'JAPANESE', 'OTHER', 'SYMBOL', 'USER'];
 const per = v => LANGS.map(l => `${l.toLowerCase()}="${v}"`).join(' ');

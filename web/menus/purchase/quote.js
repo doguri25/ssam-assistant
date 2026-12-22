@@ -1,4 +1,4 @@
-/* 견적서 읽기: 엑셀·CSV·한글·글은 표에서 품목을 찾고(AI 없음), 사진·글 없는 PDF는 AI가 읽음 → { items, by: 'table'|'ai' }
+/* 견적서 읽기: 엑셀·CSV·한글·글은 표에서 품목을 찾고(AI 없음), 사진·글 없는 PDF는 AI가 읽음 → { items, by: 'table'|'ai', missed(표의 할인·반품 줄) }
    items: [{ name, spec, qty, price }] (수는 숫자). 합계·소계·총계·계·총액·부가세·공급가액 줄은 뺌(core/sheet.js isTotalName) */
 import { readTable, findItems, isTotalName, sumText, SUM_WORD, QTY_CELL } from '../../core/sheet.js';
 import { toWon } from './budget-model.js';
@@ -21,18 +21,19 @@ export function normQuoteItems(v) {
     .map(x => ({ x, unit: String(x.unit || '').trim() || (qtyCell(x.qty) || [])[1] || '' }))
     .map(({ x, unit }) => ({ name: String(x.name).trim(), spec: String(x.spec || '').trim(), ...(unit ? { unit: unit.slice(0, 10) } : {}), qty: num(x.qty) || 1, price: wonText(x.price) || num(x.price), ...(typeof x.basis === 'string' && x.basis.trim() ? { basis: x.basis.trim() } : {}) }));
 }
-const fromRows = rows => normQuoteItems(findItems(rows));
+const fromRows = (rows, off) => normQuoteItems(findItems(rows, off));
 const rowsOf = text => String(text || '').split('\n').map(l => l.split(/\t|\s*\|\s*/));
 
 /* aiRead(images): 사진·글 없는 PDF를 다른 프롬프트로 읽고 싶을 때(아무거나 넣기) */
 export async function readQuote(file, { aiRead } = {}) {
   const name = String(file.name || '');
-  if (/\.(xlsx|csv)$/i.test(name)) return { items: fromRows(await readTable(name, new Uint8Array(await file.arrayBuffer()))), by: 'table' };
+  const missed = [];
+  if (/\.(xlsx|csv)$/i.test(name)) return { items: fromRows(await readTable(name, new Uint8Array(await file.arrayBuffer())), missed), by: 'table', missed };
   if (/\.(hwpx?|txt|pdf)$/i.test(name)) {
     let text = '';
     try { text = await readText(file); } catch (e) { if (!(e && e.code === 'PDF_NO_TEXT')) throw e; }
-    const items = fromRows(rowsOf(text));
-    if (items.length || !/\.pdf$/i.test(name)) return { items, by: 'table' };
+    const items = fromRows(rowsOf(text), missed);
+    if (items.length || !/\.pdf$/i.test(name)) return { items, by: 'table', missed };
   }
   // 사진·글 없는 PDF: AI가 읽음 (키가 없으면 NO_AI)
   if (!ai.ready()) throw { code: 'NO_AI' };

@@ -8,12 +8,13 @@ export const newReportId = () => 'rp' + Date.now().toString(36) + Math.random().
 const strs = (v, n, len) => (Array.isArray(v) ? v : []).slice(0, n).map(x => String(x == null ? '' : x).slice(0, len));
 const normLetter = l => ({ title: String((isObj(l) && l.title) || '').slice(0, 200), body: String((isObj(l) && l.body) || '').slice(0, 8000) });
 
-/* 지금 결과 보고: { id, sources: [{ kind, name, text }], memo, r(칸), letter, letterEdited, captions } */
+/* 지금 결과 보고: { id, sources: [{ kind, name, text }], memo, r(칸), letter, letterEdited, edited, captions }
+   edited: AI가 쓴 뒤 칸·소제목을 손으로 고쳤는지(다시 쓰기 전에 물음). 표시가 없던 때 저장한 것은 고쳤을 수 있어 고친 것으로 봄 */
 function normCur(d) {
   if (!isObj(d) || typeof d.id !== 'string') return null;
   return { id: d.id,
     sources: (Array.isArray(d.sources) ? d.sources : []).filter(isObj).slice(0, 12).map(s => ({ kind: isKind(s.kind) ? s.kind : 'etc', name: String(s.name || '').slice(0, 100), text: String(s.text || '').slice(0, 20000) })),
-    memo: String(d.memo || '').slice(0, 6000), r: isObj(d.r) ? d.r : null, letter: normLetter(d.letter), letterEdited: !!d.letterEdited,
+    memo: String(d.memo || '').slice(0, 6000), r: isObj(d.r) ? d.r : null, letter: normLetter(d.letter), letterEdited: !!d.letterEdited, edited: d.edited == null ? !!isObj(d.r) : !!d.edited,
     captions: strs(d.captions, 12, 120) };
 }
 export const getCurrent = () => normCur(get(CUR, null));

@@ -27,7 +27,7 @@ export function fileName(name, f) {
 }
 
 const xesc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
 const linesOf = t => String(t == null ? '' : t).split('\n');
 const rowsOf = b => (b.rows || []).filter(Array.isArray);
 

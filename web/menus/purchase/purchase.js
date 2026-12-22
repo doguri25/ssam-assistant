@@ -77,7 +77,7 @@ function normDraft(d, form) {
   // rel이 없는 초안: 관련 칸이 차 있으면 사유 첫 줄의 것(칸이 따라 들어가게), 아니면 지금 관련(예전 꼴은 첫 줄이 없음)
   const rel = typeof d.rel === 'string' ? d.rel : (String(f.related || '').trim() && relatedOf(reason)) || relNow(f);
   return { title: d.title, reason, intro: typeof d.intro === 'string' ? d.intro : firstPara(reason), edited: d.intro == null ? true : !!d.edited,
-    tail: typeof d.tail === 'string' ? d.tail : reasonTail(f), rel, ...(normRv(d.rv).length ? { rv: normRv(d.rv) } : {}) };
+    tail: typeof d.tail === 'string' ? d.tail : reasonTail(f), rel, ...(d.hand ? { hand: true } : {}), ...(normRv(d.rv).length ? { rv: normRv(d.rv) } : {}) };
 }
 function load() {
   const v = get(CUR_KEY, null), form = normForm(v && v.form);
@@ -548,7 +548,7 @@ onFlush(() => { if (held) { held = null; clearTimeout(heldT); save(); } });
 
 /* 제목·사유 칸에 친 글 → st(화면은 건드리지 않음 — 조합 중에도 부름) */
 function takeDraft(el) {
-  st.draft[el.dataset.d] = el.value;
+  st.draft[el.dataset.d] = el.value; st.draft.hand = true; // 손댄 초안은 다시 쓰기 전에 물음(askRedraft)
   if (el.dataset.d === 'reason') {
     const intro = firstPara(el.value), rel = relatedOf(el.value);
     // 「1. 관련:」 줄을 고쳤으면(다른 줄과 함께 고쳐도) 관련 칸으로 옮김 — 칸·칩·[사유 다시 맞추기]가 같은 관련을 봄.
@@ -630,6 +630,8 @@ async function makeDraft({ text = '' } = {}) {
     return;
   }
   if (!can) { renderDraft(); toast('초안을 쓸 AI를 먼저 정해 주세요'); if (window.SSAM && window.SSAM.ai) window.SSAM.ai.openSettings(); return; }
+  // 제목·사유를 손으로 고쳤으면 먼저 물음(예전에는 [초안 만들기]를 다시 누르면 묻지 않고 바뀌고, 최근 작성도 같은 자리라 덮였음)
+  if (st.draft && (st.draft.hand || st.draft.edited) && !(await askRedraft())) return;
   busy = true;
   setBusyUI();
   const mine = st; // 쓰는 중에 [새로 쓰기]·불러오기로 바뀌면 초안은 쓰던 품의에 붙여 최근 작성으로
@@ -691,6 +693,21 @@ async function oneshot() {
   if (getPurchaseFlow() === 'ask') { const need = askNeeds(st.form); if (need.length && !(await askMissing(need))) return; }
   await makeDraft({ text });
 }
+/* 가운데 창이 닫힐 때까지 기다림(다른 창으로 바뀌어도 닫힌 것) */
+function sheetGone(id, done) {
+  const root = document.getElementById('sheetRoot');
+  const obs = new MutationObserver(() => { if (!root.querySelector('#' + id)) { obs.disconnect(); done(); } });
+  obs.observe(root, { childList: true, subtree: true });
+}
+function askRedraft() {
+  return new Promise(res => {
+    let ok = false;
+    SS().openSheet(`<div id="pcRedraft"><h3>고친 초안을 새로 쓸까요?</h3><p class="muted" style="margin:0">AI가 제목과 사유를 새로 써요. 손으로 고친 제목·사유는 사라져요. 품목만 바뀌었으면 그만두고 [사유 다시 맞추기]를 눌러도 돼요.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그만두기</button><button class="btn primary" type="button" id="pcRedraftOk">새로 쓰기</button></div></div>`,
+    sh => sh.querySelector('#pcRedraftOk').addEventListener('click', () => { ok = true; SS().closeSheet(); }));
+    sheetGone('pcRedraft', () => res(ok));
+  });
+}
 function askMissing(need) {
   return new Promise(res => {
     let ok = false;
@@ -705,13 +722,12 @@ function askMissing(need) {
           const r = parseLines(itx.value);
           if (!r.items.length) { toast('「품명 수량 금액」처럼 써 주세요. 예) 색종이 10묶음 3,000원', 5000); return; }
           st.form.items = mergeItems(st.form.items, r.items, 'add');
+          if (r.missed.length) toast(`못 읽은 줄 ${r.missed.length}개는 넣지 않았어요: ${r.missed[0].slice(0, 40)}`, 6000);
         }
         ok = true; save(); SS().closeSheet(); render();
       });
     });
-    const root = document.getElementById('sheetRoot');
-    const obs = new MutationObserver(() => { if (!root.querySelector('#pcAsk')) { obs.disconnect(); res(ok); } });
-    obs.observe(root, { childList: true, subtree: true });
+    sheetGone('pcAsk', () => res(ok));
   });
 }
 function setBusyUI() {
@@ -1005,7 +1021,7 @@ export async function addQuote(file, mine = st) {
   st.form.items = mergeItems(st.form.items, r.items, 'add');
   save();
   showRead();
-  toast(`견적서에서 품목 ${r.items.length}개를 넣었어요${r.by === 'ai' ? '(AI가 읽었어요. 금액을 확인해 주세요)' : ''}.`, 6000);
+  toast(`견적서에서 품목 ${r.items.length}개를 넣었어요${r.by === 'ai' ? '(AI가 읽었어요. 금액을 확인해 주세요)' : ''}${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개(할인·반품 등)` : ''}.`, 6000);
   return r.items.length;
 }
 

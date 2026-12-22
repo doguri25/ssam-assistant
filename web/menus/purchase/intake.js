@@ -3,7 +3,7 @@
 import * as ai from '../../core/ai.js';
 import { emptyItem, findPersonal, toNumber, plainItemName, plainOfficial, PER_UNIT } from './rules.js';
 import { readQuote, qtyCell, wonText } from './quote.js';
-import { findItems, isTotalName, totalKey, sumText } from '../../core/sheet.js';
+import { findItems, isTotalName, totalKey, sumText, minusCell } from '../../core/sheet.js';
 import { readText } from '../../core/files.js';
 import { nameCell, staffName, MASK, maskContacts, peopleNames, RRN_RE } from '../../core/privacy.js';
 import { makeRedactor } from '../../core/redact.js';
@@ -184,12 +184,23 @@ const plainAmounts = t => {
   return s;
 };
 const LIST_WON = /(?<![가-힣])(?:정가|원가|소비자가|시중가)\s*:?\s*[\d,]*\d(?:\.\d+)?\s*(?:만\s*)?원\s*(?:→|->|⇒)?/g;
+const PER_EQ = new RegExp(`(?:단가|각|(?:${PER_UNIT})\\s*당|가격|(?<!\\d)1\\s*(?:${UNITS}))\\s*$`);
 // 바로 뒤 금액이 단가인 말(「개당 1,200원」「단가 1,200원」「1개에 1,200원」)
 const PER_WON = new RegExp(`(?:단가|각|(?:${PER_UNIT})\\s*당|(?<!\\d)1\\s*(?:${UNITS})에)\\s*:?\\s*$`);
+/* 빼는 수(「-2개」「-3,000원」「△5,000원」, 표 칸 「-6,000」): 반품·할인이라 품목으로 더하면 합계가 커짐 → 못 읽은 줄로. 띄어 쓴 줄표(「색종이 - 10묶음」)는 아님 */
+const MINUS = /(?:^|[\s(（:：=₩￦])[-−－△▲]\s?(?=[₩￦]?\d)(?<![-−－]\s)/;
+/* 규격 × 수량(「물티슈 100매 x 20개 24,000원」「생수 500ml×40병 8,000원」)에 금액이 하나면 한 개 값인지 모두 합한 값인지 모름 */
+const MEAS = '\\d[\\d,.]*\\s*(?:g|kg|ml|L|m|매|입|줄)', PACKED = `\\d[\\d,]*\\s*(?:${UNITS.split('|').filter(u => !MEASURE.test(u)).join('|')})(?![가-힣A-Za-z])`;
+const SPEC_X = new RegExp(`${MEAS}\\s*[×xX*✕]\\s*${PACKED}|${PACKED}\\s*[×xX*✕]\\s*${MEAS}(?![가-힣A-Za-z])`);
+// 한 개 값이라고 적은 말(「개당」「각」「@1,200」「1,200원씩」「1,200원짜리」), 금액에 바로 곱한 것(「× 1,200원」「1,200원 ×」)
+const UNIT_PRICE = /@|원\s*(?:씩|짜리)|[×xX*✕]\s*[\d,.]+\s*(?:만\s*)?원|원\s*[×xX*✕]/;
+// 모두 합한 값으로 보면 하나에 100원도 안 되는 금액은 한 개 값(「우유 200ml x 25개 1,000원」)
+const CHEAP = 100;
 function parseLine(raw) {
   // 줄 머리: 「-」「1.」「1)」「(1)」, 계획·공문에서 옮긴 「가.」「나)」「(다)」「①」(뒤에 빈칸이 올 때만 — 「가위」「나무」는 이름). 「1.5V 건전지」의 「1.」은 번호가 아님
   let s = dropContext(String(raw).replace(/^\s*(?:[-•·*▪◦]|\d+[).](?!\d)|\(\d+\)|[가-하][.)](?=\s)|\([가-하]\)|[①-⑳])\s*/, '').trim());
-  if (!s) return null;
+  if (!s || MINUS.test(s)) return null;
+  const unitSaid = UNIT_PRICE.test(s), specX = SPEC_X.test(s.replace(PAREN, ' '));
   let dims = '';
   const dm = DIM.exec(s);
   if (dm) { dims = dm[0].replace(/\s+/g, '').replace(/[xX*✕]/g, '×'); s = `${s.slice(0, dm.index)} ${s.slice(dm.index + dm[0].length)}`; }
@@ -202,6 +213,9 @@ function parseLine(raw) {
   if (sale.search(WON) >= 0) s = sale;
   // 금액 뒤 「20,000원(총액)」「(합계)」 → 「총 20,000원」
   s = s.replace(AFTER_TOT, ' 총 $1$2원 ');
+  // 「색종이 10묶음 = 30,000원」: 금액이 그것 하나면 「=」 뒤는 모두 합한 값(예전에는 10묶음 × 30,000원). 「단가 = 3,000원」「1묶음 = 3,000원」은 한 개 값
+  const eqAt = /=\s*(?=[\d,.]+\s*(?:만\s*)?원)/.exec(s);
+  if (eqAt && [...s.matchAll(WON)].length === 1 && !BARE_PQ.test(s) && !PER_EQ.test(s.slice(0, eqAt.index))) s = `${s.slice(0, eqAt.index)} 총 ${s.slice(eqAt.index + eqAt[0].length)}`;
   let price = null, total = null, bareP = null;
   const wf = wonFirst(s);
   if (wf !== s && chainOf(wf)) s = wf;
@@ -274,6 +288,22 @@ function parseLine(raw) {
       inner = [inner, g.slice(1, -1).trim()].filter(Boolean).join(' '); return ' ';
     });
   }
+  // 괄호 안에만 수량이 둘 넘게 있음(「간식(과자 25개, 음료 25개) 75,000원」): 예전에는 마지막 「25개」만 수량으로 읽어 25 × 75,000원, 품명은 「간식(과자 25개, 음료 )」.
+  // 적은 금액으로 수량을 알 수 있을 때만 그 수량, 총액이면 1 × 총액(총액만 맞게), 모르면 못 읽은 줄
+  let mixed = null;
+  if (!outQ.length && !chain && !(times0 > 0)) {
+    const inQ = (s.match(PAREN) || []).flatMap(g => [...g.matchAll(QTY)]).filter(m => !MEASURE.test(m[2]));
+    if (inQ.length >= 2) {
+      const ns = inQ.map(m => toNumber(m[1])), same = inQ.every(m => m[2] === inQ[0][2]), even = ns.every(n => n === ns[0]), add = ns.reduce((a, b) => a + b, 0);
+      const two = amounts && new Set(amounts).size === 2 ? [Math.min(...amounts), Math.max(...amounts)] : null;
+      const by = two && [...(same ? [add] : []), ...(even ? [ns[0]] : [])].find(n => near(two[0] * n, two[1]));
+      if (total != null) mixed = { qty: 1, unit: '' };
+      else if (by) mixed = { qty: by, unit: by === add && same ? inQ[0][2] : '' };
+      else if (same && !two && price > 0 && (perWon != null || (!even && price / add < CHEAP))) mixed = { qty: add, unit: inQ[0][2] };
+      else return null;
+      s = s.replace(PAREN, g => { if (!new RegExp(QTY.source).test(g)) return g; inner = [inner, g.slice(1, -1).trim()].filter(Boolean).join(' '); return ' '; });
+    }
+  }
   const qs = [...s.matchAll(QTY)];
   const pack = qs.filter(m => !MEASURE.test(m[2]));
   const q = (pack.length ? pack : qs).at(-1);
@@ -289,6 +319,7 @@ function parseLine(raw) {
     if (pack.length) spec = qs.filter(m => MEASURE.test(m[2])).map(m => m[0].replace(/\s+/g, '')).join(' ');
     for (const m of [...qs].reverse()) if (m === q || (pack.length && MEASURE.test(m[2]))) s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length);
   }
+  if (mixed) { qty = mixed.qty; unit = mixed.unit; }
   if (inner) spec = [spec, inner].filter(Boolean).join(' ');
   if (dims) spec = [dims, spec].filter(Boolean).join(' ');
   if (price == null && total == null) {
@@ -296,6 +327,8 @@ function parseLine(raw) {
     if (bare) { price = money(bare[1]); s = s.slice(0, bare.index); }
   }
   if (all && total == null && amounts && amounts.length === 1) total = amounts[0];
+  // 규격 × 수량에 금액 하나(한 개 값·합한 값이라는 말이 없음): 어느 쪽인지 몰라 못 읽은 줄로(예전에는 늘 한 개 값으로 읽어 24,000원이 480,000원이 됐음)
+  if (specX && !unitSaid && total == null && perWon == null && amounts && new Set(amounts).size === 1 && qty > 1 && amounts[0] / qty >= CHEAP) return null;
   if (total != null) price = Math.round(total / (qty || 1));
   // 「1,200원 = 12,000원」처럼 단가와 금액이 같이 있으면 단가
   if (amounts && new Set(amounts).size >= 2) {
@@ -310,7 +343,7 @@ function parseLine(raw) {
   if (!unit && per && !chain) unit = per[1] === '인' ? '명' : per[1];
   // 「내가 필요한 책」·「A4 용지 사주세요」 같은 1인칭·구어는 품명에서 뺌, 금액 뒤 「짜리」(「5천원짜리 공책」)도
   // 기호를 먼저 지우고 빈 괄호를 지움(한 번에 하면 「( × )」가 「( )」로 품명에 남았음)
-  const name = plainItemName(s.replace(/[=@×*✕]/g, ' ').replace(/(^|\s)[/／](?=\s|$)/g, ' ').replace(/(^|\s)(?:x|X|각|개당|(?:단가|금액|가격)\s*[:：]?|씩|짜리|권(?=\s|$))(?=\s|$)/g, ' ').replace(/\(\s*\)|（\s*）|\[\s*\]/g, ' ')
+  const name = plainItemName(s.replace(/[=@×*✕]/g, ' ').replace(/(^|\s)[/／](?=\s|$)/g, ' ').replace(/(^|\s)(?:x|X|각|개당|(?:단가|금액|가격)\s*[:：]?|씩|짜리|권(?=\s|$))(?=\s|$)/g, ' ').replace(/\(\s*\)|（\s*）|\[\s*\]/g, ' ').replace(/\s+(?=[)）])/g, '')
     .replace(/(^|\s)[,，;]+(?=\s|$)/g, ' ').replace(/(?:[,:\-–·]+\s*)+$/, '').replace(/\s+/g, ' ').trim()).replace(/(\S)\s+(?:할인|견적|판매|구매|구입)가$/, '$1');
   if (!name || price == null || !Number.isFinite(price)) return null;
   // 「단가: 3,000원」「수량: 10」처럼 칸 이름만 있는 줄은 품목이 아님(품명이 다른 줄·조각에 있음)
@@ -346,6 +379,17 @@ function sumLine(line) {
     : /공급|세액|부가세|부가가치세|VAT|소계/i.test(k) && !/포함|총계|총액|결제|합계금액/.test(k) ? 'part' : 'total';
   return { kind, amount: money(m[4], m[5]) };
 }
+/* 한 줄 끝에 적은 모두 합한 금액(「A4용지 5박스 20,000원, 배송비 3,000원, 총 103,000원」): 앞의 품목·배송비를 더한 값과 같으면 떼고 앞의 품목들로 읽음.
+   예전에는 합계를 수량으로 나눠 단가가 20,600원이 되고 배송비 줄이 사라졌음 */
+const END_SUM = new RegExp(`(?:=|(?<![가-힣])${TOT_WORD})\\s*:?\\s*([\\d,]*\\d(?:\\.\\d+)?)\\s*(만)?\\s*원?\\s*[.。]?\\s*$`);
+function withSum(line) {
+  const m = END_SUM.exec(line);
+  if (!m) return null;
+  const r = parseLines(line.slice(0, m.index).replace(/[\s,，/]+$/, ''));
+  return r.items.length >= 2 && !r.missed.length && r.fields.total == null && near(r.items.reduce((n, it) => n + Math.round(toNumber(it.qty) * toNumber(it.price)), 0), money(m[1], m[2])) ? r.items : null;
+}
+// 붙여 쓴 「100매x20개」: 단위 뒤 x를 곱하기로(예전에는 100매를 못 읽어 품명이 「물티슈 100매x」)
+const UNIT_X = new RegExp(`(\\d\\s*(?:${UNITS}))[xX](?=\\s*\\d)`, 'g');
 export function parseLines(text) {
   const items = [], missed = [];
   let said = null, sum = 0, inexact = false;
@@ -353,8 +397,10 @@ export function parseLines(text) {
     if (!raw.trim()) continue;
     // 「₩3,000」「￦3,000」은 「3,000원」으로
     // 빈칸은 하나로: 빈칸으로 칸을 맞춘 줄(「색종이          10          3,000」)에서 SUM_LINE이 빈칸 수만큼 되짚어 20칸이면 6초, 30칸이면 화면이 멈췄음
-    const whole = koWon(raw.replace(/\s+/g, ' ').replace(/[₩￦]\s*(\d[\d,]*(?:\.\d+)?)/g, '$1원')), t = sumLine(whole);
+    const whole = koWon(raw.replace(/\s+/g, ' ').replace(/[₩￦]\s*(\d[\d,]*(?:\.\d+)?)/g, '$1원').replace(UNIT_X, '$1 × ')), t = sumLine(whole);
     if (t) { if (t.kind === 'total') said = t.amount; else if (t.kind === 'off') missed.push(raw.trim()); continue; }
+    const many = withSum(whole);
+    if (many) { for (const it of many) { items.push(it); sum += Math.round(toNumber(it.qty) * toNumber(it.price)); } continue; }
     for (const line of splitShip(whole)) {
       const b = basisItems(line);
       if (b) { for (const it of b) { if (findPersonal(it.name)) { missed.push(raw.trim()); continue; } items.push(it); sum += Math.round(toNumber(it.qty) * toNumber(it.price)); } continue; }
@@ -411,11 +457,12 @@ function rowItem(cells) {
 }
 export function tableItems(text) {
   const rows = String(text || '').split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t').map(c => c.trim()));
-  const head = findItems(rows);
-  if (head.length) return { items: splitBasis(head.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), basis: it.basis }))), fields: {}, missed: [] };
+  const off = [], head = findItems(rows, off);
+  if (head.length) return { items: splitBasis(head.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), basis: it.basis }))), fields: {}, missed: off };
   const items = [], missed = [];
   for (const cells of rows) {
-    const it = rowItem(cells);
+    // 수량·금액이 빼는 수인 줄(반품·할인)은 품목이 아니라 못 읽은 줄로
+    const it = cells.some(minusCell) ? null : rowItem(cells);
     if (it && (TOTAL.test(sumText(it.name).trim()) || isTotalName(it.name))) continue;
     // 금액이 없는 줄(계획서 본문·날짜·제목·머리줄)은 품목을 못 읽은 줄로 세지 않음 — 계획서를 넣으면 「못 읽은 줄 44개」가 떴음
     if (it) items.push(it); else if (cells.some(c => /\d\s*원|\d,\d{3}/.test(c))) missed.push(cells.filter(Boolean).join(' '));
@@ -430,7 +477,8 @@ export function intakePrompt(kind, text = '') {
     '- name: 상품 이름만 짧게(「내가 필요한」「제가 쓸」「사 주세요」 같은 1인칭·구어는 빼기), spec: 옵션·규격, unit: 수량 단위(개·박스·세트 등), qty: 수량(숫자), price: 1개를 실제로 결제하는 단가(할인 뒤, 숫자·쉼표 없이)',
     '- vendor: 판매처(쇼핑몰·업체 이름). 모르면 빈 글.',
     '- 배송비는 품목에 넣지 말고 shipping에 판매처별로 넣습니다(무료면 0).',
-    '- 합계·소계·부가세·공급가액·할인 줄은 품목이 아닙니다.',
+    '- 합계·소계·부가세·공급가액·할인 줄, 반품·환불처럼 빼는(음수) 줄은 품목이 아닙니다.',
+    '- 「물티슈 100매 x 20개 24,000원」처럼 규격과 포장 수를 곱으로 적고 금액이 하나인데 1개 값인지 전체 값인지 모르면 전체 값으로 봅니다(qty 1, spec에 「100매 x 20개」).',
     '- fields: 글에 있을 때만 related(관련)·project(사업명)·purpose(목적)·target(대상)·date(일시)·place(장소)·budget(예산 과목). 없으면 빼고, 지어내지 않습니다.',
     '- 계획서 예산 표의 산출 근거(「인화지 37,000원*8개=296,000원 전시 용품 11,000원*31학급=341,000원」)는 그 안의 품목마다 한 줄씩(name은 그 품목, unit은 「개·학급·식」, qty·price는 숫자). 표의 「항목」 이름(행사·활동 이름)은 품명으로 쓰지 않습니다.',
     '- related(관련): 넣은 것이 계획서·공문이면 그 문서 제목을 그대로(예: 2026학년도 학교폭력 예방 캠페인 운영 계획). purpose(목적)는 계획서면 그 「목적」 항목의 내용을 짧게 쓰고, 계획서 제목을 옮기지 않습니다.',
@@ -472,6 +520,7 @@ const listOf = (v, k) => (v && Array.isArray(v[k]) ? v[k] : []);
    캡처(kind 'image')의 장소는 받는 곳 주소일 수 있어 받지 않음 */
 export function normIntake(v, kind = 'text') {
   let dropped = 0;
+  const off = []; // 빼는 줄(수량·금액이 음수 — 반품): 예전에는 더하기로 들어갔음
   const bad = t => findPersonal(t) || hasContact(t);
   const items = [];
   // AI가 계획서 표를 「항목 = 품명, 산출 근거 = 규격」으로 읽어 와도 산출 근거 안의 품목들로(splitBasis)
@@ -480,6 +529,7 @@ export function normIntake(v, kind = 'text') {
     // AI가 수량을 「10개」, 금액을 「1만원」처럼 줘도(예전에는 수량 1·단가 0원으로 들어갔음)
     const qc = qtyCell(x.qty), qn = qc ? qc[0] : toNumber(x.qty);
     const it = { name: plainItemName(str(x.name, 120)), spec: str(x.spec, 80), unit: str(x.unit, 10) || (qc ? qc[1] : ''), qty: String(qn > 0 ? qn : 1), price: String(Math.max(0, Math.round(wonText(x.price) || toNumber(x.price)))), vendor: str(x.vendor, 40) };
+    if (qn < 0 || toNumber(x.price) < 0) { off.push(it.name); continue; }
     if (bad(it.name) || ['spec', 'unit', 'vendor'].some(k => findPersonal(it[k]))) { dropped++; continue; }
     for (const k of ['spec', 'unit', 'vendor']) if (hasContact(it[k])) { it[k] = ''; dropped++; }
     items.push(it);
@@ -500,7 +550,7 @@ export function normIntake(v, kind = 'text') {
     if (bad(t)) { dropped++; continue; }
     fields[k] = k === 'project' || k === 'purpose' ? plainOfficial(t) : t;
   }
-  return { items, shipping, fields, ...(dropped ? { dropped } : {}) };
+  return { items, shipping, fields, ...(dropped ? { dropped } : {}), ...(off.length ? { off } : {}) };
 }
 
 /* 배송비 → 품목 줄(0원·무료는 빼고) */
@@ -605,7 +655,7 @@ const IMAGE = /\.(png|jpe?g|webp|gif|bmp)$/i;
 async function aiRead(kind, { images, text } = {}) {
   const v = await ai.generateJSON(intakePrompt(kind, text), { images, task: 'purchase', valid: x => normIntake(x, kind).items.length > 0 });
   const r = normIntake(v, kind);
-  return { items: [...r.items, ...shippingItems(r.shipping)], fields: r.fields, by: 'ai', missed: [], dropped: r.dropped || 0 };
+  return { items: [...r.items, ...shippingItems(r.shipping)], fields: r.fields, by: 'ai', missed: r.off || [], dropped: r.dropped || 0 };
 }
 /* 세로줄(「색종이 | 10 | 3,000」)이나 넓은 빈칸으로 칸을 맞춘 표(채팅·문서·메모장에서 옮긴 표)를 탭으로. 예전에는 줄글로 읽어 수량 1·품명 「색종이 | 10 |」.
    수가 있는 줄이 모두 그런 꼴일 때만(줄글이 섞이면 줄글 규칙으로) */
@@ -635,7 +685,7 @@ export async function readIntake({ text, file, noAI = false } = {}) {
     if (!q.items.length && /\.(hwpx?|xlsx|csv)$/i.test(String(file.name || ''))) return readIntake({ text: (await readText(file)).replace(/[ \t]*\|[ \t]*/g, '\t'), noAI: true });
     // 한글·PDF 계획서를 넣으면 표의 품목과 함께 계획서 제목(관련)·목적(planHead)
     const head = /\.(hwpx?|pdf)$/i.test(String(file.name || '')) ? await readText(file).then(planHead, () => ({})) : {};
-    return { items: splitBasis(q.items.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), vendor: it.vendor || '', basis: it.basis }))), fields: { ...(q.fields || {}), ...head }, by: q.by, missed: [] };
+    return { items: splitBasis(q.items.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), vendor: it.vendor || '', basis: it.basis }))), fields: { ...(q.fields || {}), ...head }, by: q.by, missed: q.missed || [] };
   }
   // 주민번호·계좌 모양이 있는 줄은 읽지 않고(AI로도 보내지 않음) 수만 알려 줌
   const lines = String(text || '').split(/\r?\n/);

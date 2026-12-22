@@ -29,7 +29,7 @@ const MAX_PHOTOS = 12;
 export const R = { photos: [], scans: [], busy: false, msg: '', adding: 0 };
 let box = null, cur = null, curTab = '';
 
-const blank = () => ({ id: newReportId(), sources: [], memo: '', r: null, letter: { title: '', body: '' }, letterEdited: false, captions: [] });
+const blank = () => ({ id: newReportId(), sources: [], memo: '', r: null, letter: { title: '', body: '' }, letterEdited: false, edited: false, captions: [] });
 const c = () => (cur || (cur = getCurrent() || blank()));
 const year = () => currentYear(); // 지금 자료의 학년도(설정 › 학년도). 계획 학년도(학교 정보, 1월부터 다음 해)가 아님
 /* 최근 결과 보고에 넣기는 칸·메모를 고칠 때마다 하지 않고 잠깐 뒤에 한 번(다른 보고로 옮기거나 앱을 닫을 때는 바로) */
@@ -140,7 +140,7 @@ async function writeJob(x, scans) {
     // 사진 설명: 선생님이 쓴 것은 그대로, 빈 것만 그 사진의 AI 설명 (그새 다른 결과 보고로 옮겼으면 보낸 차례대로)
     const now = here ? R.photos : shots;
     x.captions = now.map((p, i) => { const k = shots.indexOf(p), own = here ? String(x.captions[i] || '') : ''; return own.trim() ? own : (k >= 0 ? x.r.photos[k] || '' : ''); });
-    recompose(true, x);
+    recompose(true, x); x.edited = false;
     save(x, { now: true });
     toast(here ? '결과 보고 공문과 보고서를 썼어요. 내용을 확인해 주세요. 숫자·성과는 꼭 확인해 주세요.'
       : `「${reportTitle(x.r)}」를 다 써서 최근 결과 보고에 넣었어요.`, 5000);
@@ -317,6 +317,26 @@ export function putReportSources({ sources = [], memo = '' } = {}) {
   return 'new';
 }
 
+/* ---------- 묻기: 손으로 고친 글·아직 쓰지 않은 메모를 말없이 바꾸지 않게 ---------- */
+function ask(title, text, ok, fn) {
+  if (!SS().openSheet) { if (confirm(`${title}\n${text}`)) fn(); return; }
+  SS().openSheet(`<div id="rpAsk"><h3>${title}</h3><p class="muted" style="margin:0">${text}</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그만두기</button><button class="btn primary" type="button" id="rpAskOk">${ok}</button></div></div>`,
+  sh => sh.querySelector('#rpAskOk').addEventListener('click', () => { SS().closeSheet(); fn(); }));
+}
+/* [결과 보고 다시 쓰기]: 칸·소제목·공문을 고쳤으면 먼저 물음(고친 글은 되돌릴 수 없음). AI를 부를 수 없을 때는 묻지 않고 알림만 */
+function askWrite() {
+  const x = c();
+  if (!R.busy && x.r && (x.edited || x.letterEdited) && ai.ready()) ask('고친 글을 새로 쓸까요?', '지금 있는 결과 보고 공문과 보고서를 AI가 새로 쓴 글로 바꿔요. 손으로 고친 내용은 사라져요. 한 일 메모와 넣은 자료는 그대로예요.', '다시 쓰기', () => write());
+  else write();
+}
+/* 다른 결과 보고로 가기 전: 아직 쓰지 않은 것(한 일 메모·자료·사진)은 최근 결과 보고에 없어서 사라짐 → 먼저 물음 */
+function askLeave(ok, fn) {
+  const x = c();
+  if (!x.r && !R.busy && (x.memo.trim() || x.sources.length || R.photos.length)) ask('쓰던 결과 보고를 지울까요?', '아직 [결과 보고 쓰기]를 누르지 않아서 한 일 메모와 넣은 자료·사진이 사라져요.', ok, fn);
+  else fn();
+}
+
 /* ---------- 누르기·입력 ---------- */
 const mine = e => box && !box.hidden && box.contains(e.target);
 document.addEventListener('click', e => {
@@ -334,23 +354,27 @@ document.addEventListener('click', e => {
     save(); render(); return;
   }
   const rd = e.target.closest('[data-rs-del]');
-  if (rd && x.r) { x.r.sections.splice(+rd.dataset.rsDel, 1); save(); render(); return; }
+  if (rd && x.r) { x.r.sections.splice(+rd.dataset.rsDel, 1); x.edited = true; save(); render(); return; }
   const op = e.target.closest('[data-rp-open]');
   if (op) {
     const r = listReports().find(y => y.id === op.dataset.rpOpen);
     if (!r) return;
-    leave();
-    cur = { id: r.id, sources: r.sources, memo: r.memo, r: r.r, letter: r.letter, letterEdited: r.letterEdited, captions: r.captions };
-    saveCurrent(cur); render(); return;
+    askLeave('지우고 열기', () => {
+      leave();
+      const y = listReports().find(z => z.id === r.id) || r; // 미뤄 둔 저장까지 마친 것
+      cur = { id: y.id, sources: y.sources, memo: y.memo, r: y.r, letter: y.letter, letterEdited: y.letterEdited, edited: y.edited, captions: y.captions };
+      saveCurrent(cur); render();
+    });
+    return;
   }
   const b = e.target.closest('[data-rp]');
   if (!b) return;
   const a = b.dataset.rp;
   if (a === 'pick') box.querySelector('#rpFile').click();
-  else if (a === 'write') write();
-  else if (a === 'new') { leave(); cur = blank(); clearCurrent(); render(); }
+  else if (a === 'write') askWrite();
+  else if (a === 'new') askLeave('지우고 새로 쓰기', () => { leave(); cur = blank(); clearCurrent(); render(); });
   else if (a === 'resync') { recompose(true); save(); refreshLetter(); }
-  else if (a === 'addSec' && x.r) { x.r.sections.push({ h: '새 소제목', lines: [] }); save(); render(); }
+  else if (a === 'addSec' && x.r) { x.r.sections.push({ h: '새 소제목', lines: [] }); x.edited = true; save(); render(); }
   else if (a === 'copyTitle' || a === 'copyBody' || a === 'copyAll') {
     const t = a === 'copyTitle' ? x.letter.title : a === 'copyBody' ? x.letter.body : `${x.letter.title}\n\n${x.letter.body}`;
     copyText(t).then(ok => toast(ok ? '복사했어요. 에듀파인 기안에 붙여 넣으세요' : '복사하지 못했어요'));
@@ -389,10 +413,10 @@ document.addEventListener('input', e => {
     const k = el.dataset.rf;
     if (R_KEYS[k]) x.r[k] = el.value;
     else x.r.period = { ...x.r.period, [k]: el.value };
-    recompose(); save(); refreshLetter(); return;
+    x.edited = true; recompose(); save(); refreshLetter(); return;
   }
-  if (el.dataset.rsH != null) { const s = x.r.sections[+el.dataset.rsH]; if (s) { s.h = el.value; save(); } return; }
-  if (el.dataset.rsL != null) { const s = x.r.sections[+el.dataset.rsL]; if (s) { s.lines = el.value.split('\n').map(l => l.trim()).filter(Boolean); save(); } }
+  if (el.dataset.rsH != null) { const s = x.r.sections[+el.dataset.rsH]; if (s) { s.h = el.value; x.edited = true; save(); } return; }
+  if (el.dataset.rsL != null) { const s = x.r.sections[+el.dataset.rsL]; if (s) { s.lines = el.value.split('\n').map(l => l.trim()).filter(Boolean); x.edited = true; save(); } }
 });
 document.addEventListener('dragover', e => { const z = box && e.target.closest && e.target.closest('[data-rp-drop]'); if (z && box.contains(z)) { e.preventDefault(); z.classList.add('over'); } });
 document.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('[data-rp-drop]'); if (z) z.classList.remove('over'); });
