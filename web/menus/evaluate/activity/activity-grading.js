@@ -238,7 +238,9 @@ async function gradeOne(id, i, meter) {
     for (const f of ['good', 'next']) if (!(s[f + 'Manual'] && s[f])) { s[f] = r[f]; delete s[f + 'Manual']; }
     if (!s.levelManual) { s.level = r.level; s.levelWhy = r.levelWhy; }
     s.status = 'done'; s.stale = false; s.err = ''; delete s.rvErr;
-    commitAct(a); refresh(id);
+    // 저장 공간이 꽉 차면 남은 학생은 부르지 않음(AI를 불러도 결과를 버리게 되므로 — 단원평가와 같게)
+    if (!commitAct(a) && G.run && G.run.id === id) { G.run.stop = true; G.run.queue = []; return; }
+    refresh(id);
     await reviewOne(id, i, no, images, ctrl.signal, meter);
   } catch (e) {
     if (ctrl.signal.aborted) return;
@@ -246,7 +248,8 @@ async function gradeOne(id, i, meter) {
     if (e && e.code === 'rate_limited' && G.run && G.run.id === id && !G.run.stop) return e.retryAfter > 0 ? { rate: e.retryAfter * 1000 } : 'rate'; // AI가 알려 준 기다릴 시간(초)
     const a = getActivity(id), s = a && a.students[i];
     const why = e && e.code === 'no_scan' ? '스캔이 없어요. 3단계에서 다시 올려 주세요' : e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요' : ai.errorMessage(e && e.code, e);
-    if (s && s.no === no) { s.status = 'error'; s.err = why; commitAct(a); }
+    // 이미 채점한 학생을 다시 채점하다 실패하면 지난 표시는 그대로 두고 「다시 채점」과 까닭만(표시가 모두 사라지던 것)
+    if (s && s.no === no) { if (s.status === 'done') s.stale = true; else s.status = 'error'; s.err = why; commitAct(a); }
     if (e && STOP.includes(e.code) && G.run && G.run.id === id && !G.run.stop) {
       G.run.stop = true; G.run.queue = [];
       toast(`채점을 멈췄어요. ${why} 남은 학생은 [채점 시작]으로 이어서 해요.`, 9000);
@@ -311,7 +314,7 @@ function step4HTML(a) {
   const done = a.students.filter(s => s.status === 'done').length, todo = a.students.filter(s => !s.skip && (s.status !== 'done' || s.stale)).length;
   const chk = a.students.reduce((n, s) => n + Object.values(s.marks || {}).filter(c => c.chk).length, 0);
   const rows = a.students.filter(s => !s.skip).map(s => {
-    const i = a.students.indexOf(s), st = G.running.has(i) && busy(a.id) ? '<span class="spin"></span>' : s.status === 'error' ? `<span class="act-warn">${esc(s.err)}</span>` : '';
+    const i = a.students.indexOf(s), st = G.running.has(i) && busy(a.id) ? '<span class="spin"></span>' : s.err ? `<span class="act-warn">${esc(s.err)}</span>` : '';
     return `<tr data-row="${s.no}"${A.focusNo === s.no ? ' class="ac-row-on"' : ''}><td class="ac-no">${s.no}번${s.stale ? ' <span class="chip ac-stale">다시 채점</span>' : ''}${st}${s.rvErr ? `<span class="rv-fail">${REVIEW_FAIL}</span>` : ''}</td>${a.items.map(it => cellBtn(s, it)).join('')}
       <td><select class="field" data-level="${s.no}" aria-label="${s.no}번 수준"><option value="">-</option>${Object.entries(LEVEL).map(([k, l]) => `<option value="${k}"${s.level === k ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
       <td><input class="field" data-good="${s.no}" value="${esc(s.good)}" aria-label="${s.no}번 잘한 점"></td><td><input class="field" data-next="${s.no}" value="${esc(s.next)}" aria-label="${s.no}번 더 해 볼 점"></td></tr>`;

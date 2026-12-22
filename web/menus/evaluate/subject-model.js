@@ -218,7 +218,10 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
     // 학년이 따로 적힌 줄(「4학년 1반 5 상」): 학년과 반을 합침. 반 없이 학년만이면 고른 반이 그 학년일 때만 그 반
     if (g && ban) { if (!ban.includes('-') && !(byBan.has(ban) && !/^\d+$/.test(ban))) ban = `${g}-${ban}`; }
     else if (!ban) ban = !g || !banGrade(home) || banGrade(home) === +g ? home : '';
-    put(line, ban, no, wordOf(r[li]), null, r.slice(li + 1).filter(Boolean).join(' '));
+    // 한 줄에 두 학생(「5번 상 성실 8번 중 차분」): 메모 안에 더 큰 「번호 수준」이 또 나오면 거기서 나눔. 「8번 중 2번 성공」「8번 상 받음」은 횟수라 메모 그대로
+    const rest = r.slice(li + 1).filter(Boolean), k = rest.findIndex((c, i) => /^\d{1,2}\s*번$/.test(c) && parseInt(c, 10) > no && wordOf(rest[i + 1] || '') && !/^(?:\d|받|탔|탐|탄)/.test(rest[i + 2] || ''));
+    put(line, ban, no, wordOf(r[li]), null, (k < 0 ? rest : rest.slice(0, k)).join(' '));
+    if (k >= 0) readLine(line, rest.slice(k), ban || home);
   };
   /* 머리 없이 두세 단으로 늘어놓은 줄(「1 김하늘 상 14 이바다 중」): 같은 칸 자리에서 번호·(이름)·수준이 되풀이되는 줄이 둘 이상이고 절반이 넘으면 그 자리에서 나눔 */
   const again = r => {

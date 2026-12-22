@@ -133,9 +133,12 @@ async function placeRaw(t0, id, per, r, say, before = G.msg) {
   apply();
   return true;
 }
+/* 채점하지 못한 까닭: 처음 채점이면 「오류」, 지난 결과가 있으면 「다시 채점 못 함」(점수는 지난 결과) */
+const errChip = s => (s.status === 'error' ? `<span class="chip err" title="${esc(s.err || '')}">오류</span>`
+  : s.status === 'done' && s.err ? `<span class="chip err" title="${esc(`${s.err} · 점수는 지난 채점 그대로예요`)}">다시 채점 못 함</span>` : '');
 function stuRow(t, s, i) {
   const pg = pagesOf(t.id, i), p0 = pg.length ? G.pages[pg[0]] : null;
-  const chip = s.skip ? '<span class="chip">채점 안 함</span>' : s.status === 'done' ? '<span class="chip ok">채점함</span>' : s.status === 'error' ? '<span class="chip err">오류</span>' : '';
+  const chip = s.skip ? '<span class="chip">채점 안 함</span>' : s.status === 'done' ? `<span class="chip ok">채점함</span>${errChip(s)}` : errChip(s);
   return `<li class="un-stu" data-st="${s.no}">
     ${p0 ? `<img class="un-thumb" src="${p0.thumb || p0.url}" alt="${s.no}번 첫 쪽" loading="lazy">` : '<span class="un-thumb none" aria-hidden="true"></span>'}
     <label class="cls-inline">번호 <input class="field num" type="number" min="1" max="99" data-stno="${i}" value="${s.no}"></label>
@@ -295,7 +298,8 @@ async function gradeOne(id, i, meter) {
     if (e && e.code === 'rate_limited' && G.run && G.run.id === id && !G.run.stop) return e.retryAfter > 0 ? { rate: e.retryAfter * 1000 } : 'rate'; // AI가 알려 준 기다릴 시간(초)
     const t = getTest(id), st = t && t.students[i];
     const why = e && e.code === 'no_scan' ? '스캔이 없어요. 학생 문제지를 다시 넣어 주세요' : e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요' : ai.errorMessage(e && e.code, e);
-    if (st && st.no === no) { st.status = 'error'; st.err = why; saveOrWarn(t); }
+    // 이미 채점한 학생을 다시 채점하다 실패하면 지난 결과는 그대로 두고 까닭만 표시(점수가 표·결과·피드백에서 사라지던 것)
+    if (st && st.no === no) { if (st.status !== 'done') st.status = 'error'; st.err = why; saveOrWarn(t); }
     // 키가 틀리거나 한도에 걸리면 남은 학생도 똑같이 실패하므로 멈추고 까닭을 한 번 알림
     if (e && ['auth', 'quota'].includes(e.code) && G.run && G.run.id === id && !G.run.stop) {
       G.run.stop = true; G.run.queue = [];
@@ -405,7 +409,7 @@ function heatHTML(t, run) {
   const head = `<tr><th scope="col" class="un-hn">번호</th>${items.map(it => `<th scope="col"><button class="un-ih hh${low(it.no) ? ' low' : ''}" type="button" data-item="${it.no}" title="${esc(it.content)}" aria-label="${it.no}번 문항 ${TYPE[it.type] || ''}${rate[it.no] != null ? ` · 정답률 ${rateText(rate[it.no])}` : ''} — 반 전체 답 보기">${it.no}<small>${TYPE[it.type] || ''}</small></button></th>`).join('')}<th scope="col">점수</th></tr>`;
   const rows = t.students.map((s, i) => {
     if (s.skip) return '';
-    const st = (run && G.running.has(i) ? '<span class="spin" aria-label="채점 중"></span>' : s.status === 'error' ? `<span class="chip err" title="${esc(s.err || '')}">오류</span>` : '')
+    const st = (run && G.running.has(i) ? '<span class="spin" aria-label="채점 중"></span>' : errChip(s))
       + (s.status === 'done' && s.rvErr ? `<span class="chip warn" title="검토 AI를 부르지 못했어요. 메인 AI의 채점은 그대로예요.">${esc(s.rvErr)}</span>` : '');
     const cells = items.map(it => {
       const c = s.status === 'done' ? s.items[it.no] : null, tone = heatTone(it, c), chk = needsCheck(c), rv = openRv(c);
