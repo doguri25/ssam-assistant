@@ -3,7 +3,7 @@
 .pc-hint{margin:10px 0 0}
 .pc-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start;margin-top:18px}
 .pc-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);padding:20px 22px;display:flex;flex-direction:column;gap:14px;min-width:0}
-.pc-card h3{margin:0;font:700 16px/1.3 var(--f-display)}
+.pc-card h3{margin:0;font:700 var(--fs-5)/1.3 var(--f-display)}
 .pc-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .pc-f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .pc-f.wide{grid-column:1/-1}
@@ -23,15 +23,15 @@
 .pc-irow [data-f="price"],.pc-irow [data-h="price"]{grid-area:price}.pc-irow [data-f="vendor"],.pc-irow [data-h="vendor"]{grid-area:vendor}
 .pc-irow .pc-amt,.pc-irow [data-h="amt"]{grid-area:amt}.pc-irow .pc-del,.pc-irow [data-h="del"]{grid-area:del}
 .pc-ihead{border-bottom:0;padding-bottom:0}
-.pc-irow.new .field{background:#fff8d9;border-color:#e0b400;transition:background .6s}
-.pc-intake{display:flex;flex-direction:column;gap:6px;border:1.5px dashed var(--line);border-radius:12px;padding:10px 12px;margin-bottom:14px;background:var(--surface2)}
+.pc-irow.new .field{background:var(--mark);border-color:var(--mark-line);transition:background .6s}
+.pc-intake{display:flex;flex-direction:column;gap:6px;border:1.5px dashed var(--line);border-radius:var(--r-m);padding:10px 12px;margin-bottom:14px;background:var(--surface2)}
 .pc-intake.over{border-color:var(--accent);background:var(--accent-soft)}
 .pc-intake .field{width:100%;box-sizing:border-box;resize:vertical}
 .pc-intake .row{margin:0}.pc-intake-note{margin:0}
 .pc-irow .field{min-width:0;width:100%;box-sizing:border-box;padding-left:8px;padding-right:8px}
-.pc-ihead span{font-size:12.5px;color:var(--ink3);font-weight:600}
-.pc-amt{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:14px}
-.pc-del{width:36px;height:36px;font-size:18px}
+.pc-ihead span{font-size:var(--fs-2);color:var(--ink3);font-weight:600}
+.pc-amt{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2);font-size:var(--fs-3)}
+.pc-del{width:36px;height:36px;font-size:var(--fs-5)}
 .pc-iact{align-items:center;flex-wrap:wrap;gap:8px}
 .pc-sum{font-variant-numeric:tabular-nums}
 .pc-go{justify-content:flex-end}
@@ -40,15 +40,15 @@
 .pc-out textarea{min-height:190px;resize:vertical;line-height:1.6}
 .pc-copy{min-height:32px;padding:0 10px}
 .pc-calc-wrap{overflow-x:auto}
-.pc-calc{width:100%;border-collapse:collapse;font-size:13.5px}
+.pc-calc{width:100%;border-collapse:collapse;font-size:var(--fs-3)}
 .pc-calc th,.pc-calc td{border:1px solid var(--line);padding:6px 8px;text-align:left}
 .pc-calc th{background:var(--surface2);font-weight:600}
 .pc-calc td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pc-calc tfoot td{font-weight:700}
 .pc-empty{margin:0;display:flex;gap:8px;align-items:center}
-.pc-checks-h{margin:4px 0 0;font:700 14px/1.3 var(--f-display)}
+.pc-checks-h{margin:4px 0 0;font:700 var(--fs-3)/1.3 var(--f-display)}
 .pc-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.pc-checks li{padding:8px 12px;border-radius:var(--r-s);font-size:14px;line-height:1.5}
+.pc-checks li{padding:8px 12px;border-radius:var(--r-s);font-size:var(--fs-3);line-height:1.5}
 .pc-checks li.ok{background:var(--ok-soft);color:var(--ok)}
 .pc-checks li.warn{background:var(--warn-soft);color:var(--warn)}
 .pc-checks li.err{background:var(--err-soft);color:var(--err);font-weight:600}
@@ -66,20 +66,20 @@
   .pc-irow .pc-amt:not(:empty)::before{content:'금액 '}
 }
 .pc-intake textarea.field{min-height:76px;height:76px}
-.pc-helper{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--surface2)}
+.pc-helper{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px;padding:8px 10px;border-radius:var(--r-s);background:var(--surface2)}
 .pc-helper .pc-f{max-width:260px}.pc-qnote{margin:0}
-.pc-wh{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.pc-wh{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:var(--fs-2)}
 .pc-meet{flex-wrap:wrap;gap:6px;align-items:center}.pc-meet .field.num{width:90px}
 .pc-hints{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
-.pc-hint-chip{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:999px;min-height:32px;padding:4px 12px;font-size:12.5px}
+.pc-hint-chip{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-pill);min-height:32px;padding:4px 12px;font-size:var(--fs-2)}
 .pc-hint-chip:hover{border-color:var(--accent);color:var(--accent-ink)}
 .pc-attach{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:12px 0}
-.pc-attach .lab{width:100%}.pc-chk{display:inline-flex;gap:6px;align-items:center;font-size:14px}
+.pc-attach .lab{width:100%}.pc-chk{display:inline-flex;gap:6px;align-items:center;font-size:var(--fs-3)}
 .pc-attach-add{width:100%;margin:0}.pc-attach-add .field{flex:1;min-width:0}
-.pc-basis{margin:6px 0 0;font-size:12.5px}.pc-resync{margin:4px 0 0}
+.pc-basis{margin:6px 0 0;font-size:var(--fs-2)}.pc-resync{margin:4px 0 0}
 .pc-head-act{margin:0}
 .pc-lib-list{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
-.pc-lib-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.pc-lib-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface)}
 .pc-lib-row .grow{display:flex;flex-direction:column;gap:2px;min-width:0}.pc-lib-row .row{margin:0}
 
 /* 한 칸 → 바로 초안: [자세히 고치기]·확인할 것 칩 */
@@ -90,7 +90,7 @@
 .pc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .pc-chips:empty { display: none; }
 .pc-chip { cursor: pointer; }
-.pc-chip.warn { background: var(--warn-bg, #fff4d6); color: var(--warn-fg, #7a5a00); border-color: transparent; }
+.pc-chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .pc-chip.info { opacity: .85; }
 /* 종류(물품 구입 …)와 [템플릿으로 저장]·[새로 쓰기]를 한 줄로 */
 .pc-type-row{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
@@ -102,16 +102,16 @@
 .bd-head .bd-pact{margin-left:auto}
 .bd-due .hot,.bd-nums .over{color:var(--err)}
 .bd-nums{margin:0;display:flex;flex-wrap:wrap;gap:2px 6px}
-.bd-bar{position:relative;display:flex;height:10px;border-radius:6px;background:var(--line);overflow:hidden}
-.bd-bar .bd-spent{background:var(--accent,#3b6ef5)}
-.bd-bar .bd-plan{background:var(--accent,#3b6ef5);opacity:.4}
+.bd-bar{position:relative;display:flex;height:10px;border-radius:var(--r-xs);background:var(--line);overflow:hidden}
+.bd-bar .bd-spent{background:var(--accent)}
+.bd-bar .bd-plan{background:var(--accent);opacity:.4}
 .bd-rate,.bd-none{margin:0}
 .bd-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.bd-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.bd-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface)}
 .bd-line .bd-lt{overflow-wrap:anywhere}
 .bd-line .bd-lact,.bd-line .bd-now{grid-column:1 / -1;flex-wrap:wrap;margin:0}
 .bd-line .bd-move{width:auto;max-width:100%;min-width:0}
-.bd-line.posted .bd-ls{color:var(--ok,#1a7f37);font-weight:600}
+.bd-line.posted .bd-ls{color:var(--ok);font-weight:600}
 @media (max-width:600px){.bd-line{grid-template-columns:auto minmax(0,1fr) auto}.bd-line .bd-ls{grid-column:3}}
 /* 새 품의의 사업 칸 */
 .pc-project{display:flex;flex-direction:column;gap:4px}

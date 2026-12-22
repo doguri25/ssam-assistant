@@ -38,7 +38,7 @@ function slotHTML(s, ro) {
   else {
     const l = s.lesson, pos = unitPos(s.sub, s.index);
     body = `${l.unit ? `<span class="muted cls-l-unit">${esc(l.unit)}</span>` : ''}<span class="cls-l-n">${pos.n}/${pos.of}차시</span>
-      <span class="cls-l-t">${esc(l.title)}</span>${l.pages ? `<span class="muted">${esc(pagesText(l.pages))}</span>` : ''}${l.memo ? `<span class="cls-tag">${esc(l.memo)}</span>` : ''}`;
+      <span class="cls-l-row"><span class="cls-l-t">${esc(l.title)}</span>${l.pages ? ` <span class="muted cls-l-pg">${esc(pagesText(l.pages))}</span>` : ''}${l.memo ? ` <span class="cls-tag">${esc(l.memo)}</span>` : ''}</span>`;
   }
   const swap = s.swap ? `<span class="cls-tag cls-swap">${s.planned ? `교체 · 시간표는 ${esc(s.planned)}` : '보강'}</span>` : '';
   const last = s.last ? `<span class="cls-last">지난 시간: ${esc(s.last)}</span>` : '';
@@ -51,7 +51,7 @@ function slotHTML(s, ro) {
     + `<button class="btn text" type="button" data-memo-open="${s.period}" aria-expanded="${memoAt === s.period}">${s.memo ? '메모 고치기' : '메모'}</button></div>`;
   return `<li class="cls-lesson${s.status ? ' marked' : ''}" data-p="${s.period}" data-kind="${s.kind}"${s.index != null ? ` data-index="${s.index}"` : ''}>
     <span class="cls-l-p">${s.period}교시</span>
-    <div class="cls-l-main"><b class="cls-l-s">${esc(s.subject)}</b>${swap}${body}${last}${memo}${tools}</div>${marks}</li>`;
+    <div class="cls-l-main"><b class="cls-l-s">${esc(s.subject)}</b>${swap}${body}${last}${memo}</div>${tools}${marks}</li>`;
 }
 /* 하루 한꺼번에: 학사일정이 있는 날은 [이 날 모두 못 함]을 칩 옆에(eventsHTML), 앞날은 안내만 */
 function dayActsHTML(ctx, v, withEvents) {

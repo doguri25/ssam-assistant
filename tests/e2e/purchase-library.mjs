@@ -80,7 +80,7 @@ await run('purchase-library', [
     await page.waitForSelector('#sheetRoot #pcTplDelOk');
     await page.click('#sheetRoot #pcTplDelOk');
     await page.waitForFunction(s => !document.querySelector(`${s} [data-tpl-load]`), P);
-    assert((await page.textContent(`${P} .pc-lib`)).includes('아직 없어요'), '빈 안내');
+    assert((await page.textContent(`${P} .pc-lib`)).includes('없어요'), '빈 안내');
   }],
   ['페이지 오류 없음', async () => { assert(errors.length === 0, errors.join(' | ')); }]
 ]);

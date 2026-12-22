@@ -6,13 +6,13 @@
 .cp-outline li.l2{padding-left:24px}
 .cp-outline li input[data-ot]{flex:1;min-width:0}
 .cp-outline li.l1 input[data-ot]{font-weight:700}
-.cp-role{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--surface-2,#eef);white-space:nowrap}
+.cp-role{font-size:var(--fs-1);padding:2px 8px;border-radius:var(--r-pill);background:var(--surface2);white-space:nowrap}
 .cp-attach{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .cp-attach li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .cp-attach li b{overflow-wrap:anywhere}
 .cp-sec h4{margin:12px 0 6px}
-.cp-sec-l1{margin:16px 0 4px;font-size:15px}
-.cp-guide-sec{font-size:12px}
+.cp-sec-l1{margin:16px 0 4px;font-size:var(--fs-4)}
+.cp-guide-sec{font-size:var(--fs-1)}
 .cp-attach li select{width:auto}
 .yp-tbl.cp-eval{min-width:680px}
 .cp-eval th:nth-child(3){width:38%}

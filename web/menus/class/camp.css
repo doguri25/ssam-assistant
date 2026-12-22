@@ -8,11 +8,11 @@
 .cp-steps li{flex:1 0 148px;display:flex;min-width:0}
 .cp-step{flex:1;display:flex;align-items:flex-start;gap:10px;min-width:0;min-height:60px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);color:var(--ink2);text-align:left;font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
 .cp-step:hover{border-color:var(--accent)}
-.cp-step-n{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface2);color:var(--ink2);font:700 13px/1 var(--f-body)}
+.cp-step-n{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface2);color:var(--ink2);font:700 var(--fs-2)/1 var(--f-body)}
 .cp-step.done .cp-step-n{background:var(--ok-soft);color:var(--ok)}
 .cp-step-t{display:flex;flex-direction:column;gap:2px;min-width:0}
-.cp-step-name{font:700 14px/1.3 var(--f-body);color:var(--ink)}
-.cp-step-line{font-size:12.5px;line-height:1.35;color:var(--ink3);overflow-wrap:anywhere}
+.cp-step-name{font:700 var(--fs-3)/1.3 var(--f-body);color:var(--ink)}
+.cp-step-line{font-size:var(--fs-2);line-height:1.35;color:var(--ink3);overflow-wrap:anywhere}
 .cp-step[aria-current="step"]{background:var(--accent);border-color:var(--accent)}
 .cp-step[aria-current="step"] .cp-step-name,.cp-step[aria-current="step"] .cp-step-line{color:var(--on-accent)}
 .cp-step[aria-current="step"] .cp-step-n{background:var(--on-accent);color:var(--accent)}
@@ -20,19 +20,19 @@
 .cp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 14px}
 .cp-grid .yp-f.wide{grid-column:1/-1}
 .cp-grid .field{min-width:0}
-.cp-count{font:500 13px/1.3 var(--f-body);margin-left:6px}
+.cp-count{font:500 var(--fs-2)/1.3 var(--f-body);margin-left:6px}
 .cp-ai textarea.field{min-height:72px}
 /* 표 */
 .cp-tbl-wrap{position:relative;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
 .cp-tbl{border-collapse:collapse;width:100%}
 .cp-tbl th,.cp-tbl td{padding:3px;text-align:left;vertical-align:middle}
-.cp-tbl thead th{font-size:12.5px;color:var(--ink3);font-weight:600;padding:4px 6px;white-space:nowrap}
-.cp-tbl .field{min-width:0;width:100%;box-sizing:border-box;padding:7px 8px;font-size:13.5px}
+.cp-tbl thead th{font-size:var(--fs-2);color:var(--ink3);font-weight:600;padding:4px 6px;white-space:nowrap}
+.cp-tbl .field{min-width:0;width:100%;box-sizing:border-box;padding:7px 8px;font-size:var(--fs-3)}
 .cp-tbl td.num,.cp-tbl .muted.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .cp-students{min-width:0}
 .cp-students .field.num{width:48px;padding:7px 4px;text-align:center}
 .cp-students td:nth-child(5) .field{min-width:84px}
-.cp-students td:first-child{font-size:12.5px;white-space:nowrap;padding-right:8px}
+.cp-students td:first-child{font-size:var(--fs-2);white-space:nowrap;padding-right:8px}
 .cp-sched{min-width:760px}
 .cp-sched input[type="date"]{width:150px}
 .cp-sched input[type="time"]{width:104px}
@@ -44,29 +44,29 @@
 .cp-att-main{display:flex;flex-direction:column;gap:16px;min-width:0}
 /* 날짜 칩 줄 */
 .cp-day-nav{display:flex;align-items:center;gap:4px;min-width:0}
-.cp-day-arrow{flex:none;width:44px;height:44px;font-size:22px;line-height:1}
+.cp-day-arrow{flex:none;width:44px;height:44px;font-size:var(--fs-6);line-height:1}
 .cp-day-arrow:disabled{opacity:.35;cursor:default}
 .cp-days{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;padding:4px;position:relative;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
-.cp-day{flex:none;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:var(--r-pill,999px);background:var(--surface);color:var(--ink2);font:500 13.5px/1.2 var(--f-body);white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.cp-day{flex:none;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--ink2);font:500 var(--fs-3)/1.2 var(--f-body);white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
 .cp-day:hover{border-color:var(--accent)}
 .cp-day.done{color:var(--ok);font-weight:600}
 .cp-day[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
 .cp-att-bar{align-items:center;gap:6px 8px}
 .cp-att-bar .btn{min-height:44px}
-.cp-att-day{font:700 16px/1.3 var(--f-display)}
-.cp-legend{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:12.5px}
+.cp-att-day{font:700 var(--fs-5)/1.3 var(--f-display)}
+.cp-legend{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:var(--fs-2)}
 .cp-key-i{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.cp-key{display:inline-grid;place-items:center;width:30px;height:22px;border-radius:6px;font:700 14px/1 var(--f-body);box-sizing:border-box}
+.cp-key{display:inline-grid;place-items:center;width:30px;height:22px;border-radius:var(--r-xs);font:700 var(--fs-3)/1 var(--f-body);box-sizing:border-box}
 /* 출석 칸 64×48: ○ 출석(진한 채움) · / 결석(주황 테두리·연한 바탕·굵게) · — 체크 안 함(점선) */
 .cp-att th,.cp-att td{border-bottom:1px solid var(--line);padding:6px;white-space:nowrap}
-.cp-att tbody th{font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums}
+.cp-att tbody th{font-weight:600;font-size:var(--fs-3);font-variant-numeric:tabular-nums}
 .cp-att thead th:nth-child(n+3){text-align:center;min-width:76px}
 .cp-att td{text-align:center}
 .cp-att td:nth-child(2){text-align:left}
-.cp-mark{width:64px;height:48px;border-radius:10px;font:700 22px/1 var(--f-body);cursor:pointer;box-sizing:border-box;transition:box-shadow .15s}
+.cp-mark{width:64px;height:48px;border-radius:var(--r-s);font:700 var(--fs-6)/1 var(--f-body);cursor:pointer;box-sizing:border-box;transition:box-shadow .15s}
 .cp-mark:hover{box-shadow:0 0 0 3px var(--accent-soft)}
 .cp-mark.m-O,.cp-key.m-O{background:var(--accent);border:1.5px solid var(--accent);color:var(--on-accent)}
-.cp-mark.m-O{font-size:28px}
+.cp-mark.m-O{font-size:var(--fs-8)}
 .cp-mark.m-X,.cp-key.m-X{background:var(--warn-soft);border:2px solid var(--warn);color:var(--warn);font-weight:800}
 .cp-mark.m-none,.cp-key.m-none{background:var(--surface);border:1.5px dashed var(--ink3);color:var(--ink3)}
 .cp-mark.m-none::before,.cp-key.m-none::before{content:'—';font-weight:500}
@@ -75,13 +75,13 @@
 .cp-rd-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .cp-rd{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid var(--line2)}
 .cp-rd:first-child{border-top:0}
-.cp-dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;font:800 11px/1 var(--f-body)}
+.cp-dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;font:800 var(--fs-1)/1 var(--f-body)}
 .cp-rd.ready .cp-dot{background:var(--ok);color:var(--surface)}
 .cp-rd.todo .cp-dot{background:var(--warn)}
 .cp-rd.none .cp-dot{border:2px solid var(--ink3);background:transparent}
 .cp-rd-t{display:flex;flex-direction:column;min-width:0}
-.cp-rd-t b{font-size:13.5px;line-height:1.35;color:var(--ink)}
-.cp-rd-s{font-size:12.5px;line-height:1.4;color:var(--ink3)}
+.cp-rd-t b{font-size:var(--fs-3);line-height:1.35;color:var(--ink)}
+.cp-rd-s{font-size:var(--fs-2);line-height:1.4;color:var(--ink3)}
 .cp-rd.ready .cp-rd-s{color:var(--ok);font-weight:600}
 .cp-rd.todo .cp-rd-s{color:var(--warn);font-weight:600}
 .cp-rd-go{min-height:44px;padding:6px 8px}
@@ -97,17 +97,17 @@
 .cp-ob{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .cp-ob:first-child{border-top:0;padding-top:0}
 .cp-ob-h{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
-.cp-ob textarea.field{min-height:0;font-size:13.5px}
+.cp-ob textarea.field{min-height:0;font-size:var(--fs-3)}
 /* 사전·사후 점수(결과 보고서 단계 위): 넓으면 표, 좁으면 학생마다 두 줄(칸 이름은 data-lab). 변화는 ▲·▼ 글자와 색 함께 */
 .cp-growth-t th,.cp-growth-t td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:top}
-.cp-growth-t tbody th{font-weight:600;font-size:13.5px;white-space:nowrap;padding-top:12px}
-.cp-gr-lab{display:block;font-size:12px;font-weight:400}
+.cp-growth-t tbody th{font-weight:600;font-size:var(--fs-3);white-space:nowrap;padding-top:12px}
+.cp-gr-lab{display:block;font-size:var(--fs-1);font-weight:400}
 .cp-growth-t .field{min-height:44px}
 .cp-gr-what{display:flex;gap:6px;min-width:0}
 .cp-gr-what .cp-gr-sub{flex:0 0 76px}
 .cp-gr-what .cp-gr-area{flex:1 1 130px;min-width:96px}
 .cp-growth-t .field.num{width:76px;text-align:right;font-variant-numeric:tabular-nums}
-.cp-gr-note{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:var(--ink3);max-width:15em;overflow-wrap:anywhere}
+.cp-gr-note{display:block;margin-top:3px;font-size:var(--fs-1);line-height:1.35;color:var(--ink3);max-width:15em;overflow-wrap:anywhere}
 .cp-growth-t td.cp-gr-chg{white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums;padding-top:14px}
 .cp-gr-chg.up{color:var(--ok)}
 .cp-gr-chg.down{color:var(--warn)}
@@ -117,7 +117,7 @@
   .cp-growth-t tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
   .cp-growth-t tbody th,.cp-growth-t td[data-lab="교과·영역"]{grid-column:1/-1}
   .cp-growth-t tbody th,.cp-growth-t td{border-bottom:0;padding:0}
-  .cp-growth-t td[data-lab]::before{content:attr(data-lab);display:block;margin-bottom:2px;font-size:12px;color:var(--ink3);font-weight:400}
+  .cp-growth-t td[data-lab]::before{content:attr(data-lab);display:block;margin-bottom:2px;font-size:var(--fs-1);color:var(--ink3);font-weight:400}
   .cp-growth-t .field.num{width:100%}
   .cp-growth-t td.cp-gr-chg{padding-top:0;display:flex;flex-direction:column;justify-content:flex-start}
 }
@@ -128,8 +128,8 @@
 /* 문서 내보내기 */
 .cp-form-tip{margin:0}
 .cp-doc-row .field{flex:1 1 200px;min-width:0;max-width:340px}
-.cp-form-note{font-size:12.5px}
-.cp-prev summary{cursor:pointer;color:var(--accent);font-size:13.5px;font-weight:500}
+.cp-form-note{font-size:var(--fs-2)}
+.cp-prev summary{cursor:pointer;color:var(--accent);font-size:var(--fs-3);font-weight:500}
 .cp-prev-doc{margin-top:8px;max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-s);padding:14px 16px;background:var(--surface);color:var(--ink);font-size:12px;line-height:1.55;word-break:keep-all}
 .cp-prev-doc h1{margin:0 0 10px;font-size:15px;text-align:center}
 .cp-prev-doc h2{margin:12px 0 4px;font-size:13px}
@@ -155,27 +155,27 @@
 /* [차시 수로 날짜 만들기] 요일과 한 차시 시간 */
 .sheet:has(.cp-cdays){width:min(780px,100%)}
 .cp-cgrid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.cp-cdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:2px 16px;margin:0;padding:8px 12px 10px;border:1px solid var(--line);border-radius:var(--r-m,10px)}
+.cp-cdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:2px 16px;margin:0;padding:8px 12px 10px;border:1px solid var(--line);border-radius:var(--r-m)}
 .cp-cdays legend{padding:0 4px}
 .cp-cday{gap:8px;flex-wrap:nowrap;align-items:center}
 .cp-cday .cls-inline{display:inline-flex;align-items:center;gap:6px;min-width:52px;min-height:44px}
 .cp-cday .field{flex:1 1 0;width:auto;min-width:0}
 
 /* 출석 보기 「하루씩 · 한눈에」 */
-.cp-view{display:inline-flex;align-self:flex-start;padding:3px;gap:2px;border:1px solid var(--line);border-radius:var(--r-pill,999px);background:var(--surface2)}
-.cp-view-b{min-height:40px;min-width:76px;padding:0 16px;border:0;border-radius:var(--r-pill,999px);background:transparent;color:var(--ink2);font:600 13.5px/1 var(--f-body);cursor:pointer}
+.cp-view{display:inline-flex;align-self:flex-start;padding:3px;gap:2px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface2)}
+.cp-view-b{min-height:40px;min-width:76px;padding:0 16px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--ink2);font:600 var(--fs-3)/1 var(--f-body);cursor:pointer}
 .cp-view-b[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .cp-view-b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* 한눈에 표: 이름 칸은 왼쪽에 붙고, 칸은 44×44, 오늘 열은 연한 강조색 */
 .cp-all-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .cp-all{border-collapse:separate;border-spacing:0}
 .cp-all th,.cp-all td{border-bottom:1px solid var(--line);padding:4px;text-align:center;white-space:nowrap}
-.cp-all thead th{font:600 12.5px/1.25 var(--f-body);color:var(--ink2);font-variant-numeric:tabular-nums;vertical-align:bottom}
-.cp-all thead th small{display:block;font-weight:500;color:var(--ink3);font-size:11.5px}
+.cp-all thead th{font:600 var(--fs-2)/1.25 var(--f-body);color:var(--ink2);font-variant-numeric:tabular-nums;vertical-align:bottom}
+.cp-all thead th small{display:block;font-weight:500;color:var(--ink3);font-size:var(--fs-1)}
 .cp-all .cp-all-name{position:sticky;left:0;z-index:2;background:var(--surface);text-align:left;padding:4px 10px 4px 4px;font-weight:600;max-width:9em;overflow:hidden;text-overflow:ellipsis;box-shadow:1px 0 0 var(--line)}
 .cp-all .cp-all-sum{font-weight:700;padding:4px 8px;font-variant-numeric:tabular-nums}
 .cp-all .cp-all-d.done{color:var(--ok)}
 .cp-all th.today,.cp-all td.today{background:var(--accent-soft)}
 .cp-all th.today{color:var(--accent-ink);font-weight:800}
-.cp-mark.sm{width:44px;height:44px;font-size:18px;border-radius:8px}
-.cp-mark.sm.m-O{font-size:22px}
+.cp-mark.sm{width:44px;height:44px;font-size:var(--fs-5);border-radius:var(--r-s)}
+.cp-mark.sm.m-O{font-size:var(--fs-6)}

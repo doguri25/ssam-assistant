@@ -57,7 +57,7 @@ export function renderBudget(el) {
   box.innerHTML = `<div class="m-page pc-lib bd-page"><div class="m-head m-head-row"><div><h2>예산 <span class="muted">(${year}학년도)</span></h2>
       ${introHTML('pc-budget', '사업마다 예산·집행·남은 돈을 봐요. 품의 초안 카드에서 [에듀파인에 올렸어요]를 누른 품의가 집행, 누르지 않은 초안은 예정이에요. 앱 밖에서 쓴 돈은 [+ 직접 더하기]로 적어요.')}</div>
       <div class="m-head-act"><button class="btn primary" type="button" data-bd="add">+ 사업 더하기</button></div></div>
-    ${sum.length ? sum.map(s => cardHTML(s, projects, recentIds)).join('') : '<div class="empty"><h3>아직 사업이 없어요</h3><p>계획서를 넣거나 행사계획에서 넘어오면 사업으로 등록할지 물어봐요. [+ 사업 더하기]로 직접 적어도 돼요.</p></div>'}
+    ${sum.length ? sum.map(s => cardHTML(s, projects, recentIds)).join('') : '<div class="empty"><h3>아직 사업이 없어요</h3><p>계획서를 넣거나 행사계획에서 넘어오면 사업으로 등록할지 물어봐요. <span class="nb">[+ 사업 더하기]</span>로 직접 적어도 돼요.</p></div>'}
   </div>`;
 }
 

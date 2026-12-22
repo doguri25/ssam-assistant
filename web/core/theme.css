@@ -1,5 +1,27 @@
 /* 테마 5개. 틀 값(--frame…)은 core/shell.css가, 평가 화면 값(--accent·--surface…)은 menus/evaluate/evaluate.css가 씀.
    html[data-theme]가 :root보다 우선하므로 여기 값이 기본값을 덮음 */
+/* 한 벌 단계(스펙 2026-12-22-ui-system-design) — 다른 CSS는 여기 이름만 씀. 숫자·색을 직접 쓰면 tests/unit/fix1224-ui.test.mjs가 막음.
+   글자: 1 표 속·꼬리표 · 2 도움말·이름표 · 3 본문 · 4 읽는 글·머리 탭 · 5 카드 제목 · 6 구역 제목 · 7 화면 제목 · 8 큰 숫자
+   모서리: xs 꼬리표·칸 안 · s 입력 칸·줄 · m 카드 · l 큰 카드·창 · pill 단추·칩 */
+:root{
+  --fs-1:12px; --fs-2:13px; --fs-3:14px; --fs-4:15px; --fs-5:17px; --fs-6:20px; --fs-7:24px; --fs-8:28px;
+  --r-xs:6px;
+  /* 입력 칸 테두리는 카드 선(--line)보다 진하게(바탕과 3:1) */
+  --field-line:color-mix(in srgb,var(--ink3) 71%,var(--surface));
+  /* 짙은 바탕(--ink) 위 글자 · 노란 표시(살펴볼 곳) · 종이 · 달력의 빨간 날 파란 날 */
+  --on-ink:#ffffff; --on-ink2:#c9ced6; --on-ink3:#6b7180; --on-ink-accent:#aab6ff;
+  --mark:#fff4c2; --mark-line:#c79a00; --mark-ink:#5c4700;
+  --paper:#ffffff; --paper-ink:#000000; --red-day:#c2410c; --blue-day:#1d4ed8;
+  /* 달력 갈래 */
+  --k-school:#4f46e5; --k-gongmun:#b45309; --k-training:#0f766e; --k-budget:#7e22ce; --k-camp:#0369a1; --k-message:#be185d; --k-minutes:#566173;
+  /* 상태: 올림 6% · 누름 12% · 못 누름 — 단추·칩·줄이 같이 씀 */
+  --btn-line:color-mix(in srgb,var(--ink3) 36%,var(--surface));
+  --hover:color-mix(in srgb,var(--ink) 5%,var(--surface)); --press:color-mix(in srgb,var(--ink) 11%,var(--surface));
+  --accent-hover:color-mix(in srgb,var(--ink) 16%,var(--accent)); --accent-press:color-mix(in srgb,var(--ink) 28%,var(--accent));
+  --off:color-mix(in srgb,var(--ink) 7%,var(--surface)); --off-ink:color-mix(in srgb,var(--ink) 48%,var(--surface));
+  /* 움직임: 나타남은 .2s, 사라짐은 짧게 */
+  --ease:cubic-bezier(.2,0,0,1);
+}
 html[data-theme="dark-nav"]{
   --frame:#15171c; --frame-line:#262932; --frame-ink:#c3c7d0; --frame-ink2:#9ea3ad; --frame-strong:#ffffff;
   --frame-active:#2a2d36; --frame-active-ink:#ffffff; --frame-icon-active:#a5b4fc; --frame-box:#1f2229;
@@ -16,6 +38,7 @@ html[data-theme="mono"]{
   --bg:#fafafa; --surface:#ffffff; --surface2:#f4f4f4; --surface3:#ebebeb;
   --ink:#111111; --ink2:#444444; --ink3:#666666; --line:#e3e3e3; --line2:#f0f0f0;
   --accent:#111111; --accent-soft:#eeeeee; --on-accent:#ffffff; --accent-ink:#111111;
+  --accent-hover:#333333; --accent-press:#4a4a4a;
   --f-display:'IBM Plex Sans KR','Malgun Gothic',sans-serif; --f-body:'IBM Plex Sans KR','Malgun Gothic',sans-serif;
 }
 html[data-theme="soft"]{
@@ -26,7 +49,7 @@ html[data-theme="soft"]{
   --ink:#191f28; --ink2:#333d4b; --ink3:#4e5968; --line:#e5e8eb; --line2:#f2f4f6;
   --accent:#2563eb; --accent-soft:#e8efff; --on-accent:#ffffff; --accent-ink:#1d4ed8;
   --f-display:'Noto Sans KR','Malgun Gothic',sans-serif; --f-body:'Noto Sans KR','Malgun Gothic',sans-serif;
-  --r-s:10px; --r-m:16px; --r-l:22px;
+  --r-xs:8px; --r-s:10px; --r-m:16px; --r-l:22px;
 }
 html[data-theme="paper"]{
   --frame:#efebe2; --frame-line:#ddd7ca; --frame-ink:#4f4b43; --frame-ink2:#4f4b43; --frame-strong:#1c1b19;
@@ -36,7 +59,7 @@ html[data-theme="paper"]{
   --ink:#1c1b19; --ink2:#3d3a34; --ink3:#5f5a50; --line:#e2ded3; --line2:#ece8de;
   --accent:#1f3a5f; --accent-soft:#e4e9f0; --on-accent:#ffffff; --accent-ink:#1f3a5f;
   --f-display:'Noto Serif KR','Malgun Gothic',serif; --f-body:'Noto Sans KR','Malgun Gothic',sans-serif;
-  --r-s:4px; --r-m:6px; --r-l:8px;
+  --r-xs:3px; --r-s:4px; --r-m:6px; --r-l:8px;
 }
 html[data-theme="rail"]{
   --frame:#eef3f2; --frame-line:#dde5e3; --frame-ink:#3c4744; --frame-ink2:#4a5653; --frame-strong:#17201e;
@@ -54,7 +77,7 @@ html[data-theme="rail"]{
   html[data-theme="rail"] .logo-mark{width:48px;height:48px}
   html[data-theme="rail"] .logo-text{display:none}
   html[data-theme="rail"] .side-menus,html[data-theme="rail"] .side-foot{padding-left:10px;padding-right:10px}
-  html[data-theme="rail"] .side-btn{flex-direction:column;justify-content:center;gap:5px;min-height:64px;padding:6px 2px;font-size:12.5px;text-align:center}
+  html[data-theme="rail"] .side-btn{flex-direction:column;justify-content:center;gap:5px;min-height:64px;padding:6px 2px;font-size:var(--fs-2);text-align:center}
   html[data-theme="rail"] .side-ai{display:none}
 }
 

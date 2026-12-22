@@ -145,7 +145,7 @@ export function render() {
     <div class="m-head m-head-row"><div><h2>공문 처리</h2>${introHTML('gongmun', '공문을 넣으면 제출 기한과 할 일을 뽑아 기한 차례로 보여 줘요.')}</div>
       <div class="m-head-act">${aiRowHTML('gongmun')}</div></div>
     <section class="pc-card"><div class="msg-drop" data-gm-drop><p class="muted" style="margin:0">공문 파일(한글·PDF·워드·글)을 끌어 놓아도 돼요. 파일마다 하나씩 넣어요.</p>
-        <div class="row"><button class="btn text" type="button" data-gm="pick">${pickHTML()}</button><input type="file" id="gmFile" multiple hidden accept=".hwp,.hwpx,.pdf,.docx,.txt"></div></div>
+        <div class="row"><button class="btn" type="button" data-gm="pick">${pickHTML()}</button><input type="file" id="gmFile" multiple hidden accept=".hwp,.hwpx,.pdf,.docx,.txt"></div></div>
       <label class="yp-f"><span class="lab">또는 공문 글 붙여 넣기</span><textarea class="field" id="gmPaste" rows="3" placeholder="공문 본문을 붙여 넣고 [넣기]">${esc(S.paste)}</textarea></label>
       <div class="row"><button class="btn primary" type="button" data-gm="paste">넣기</button></div>
       ${aiNoteHTML('공문 글을 보내요. 명단·전화번호가 적힌 줄은 빼고 보내요. 원본 파일은 저장하지 않아요.')}</section>

@@ -488,7 +488,7 @@ function pageHTML() {
       <section class="pc-card"><h3>양식</h3>${formsHTML()}${mapHTML()}
         <h3>넣기</h3>
         <div class="msg-drop" data-lf-drop><p class="muted" style="margin:0">상위기관 공문·계획(한글·PDF·워드·글)을 끌어 놓아도 돼요.</p>
-          <div class="row"><button class="btn text" type="button" data-lf="pick">파일 고르기</button><input type="file" id="lfFile" multiple hidden accept=".hwp,.hwpx,.pdf,.docx,.txt"></div></div>
+          <div class="row"><button class="btn" type="button" data-lf="pick">파일 고르기</button><input type="file" id="lfFile" multiple hidden accept=".hwp,.hwpx,.pdf,.docx,.txt"></div></div>
         ${srcHTML(x)}
         <label class="yp-f"><span class="lab">넣을 내용</span><textarea class="field" id="lfMemo" rows="7" placeholder="예) 11월 12일(목) 3학년 국립중앙과학관 현장체험학습. 9시 출발 15시 도착. 도시락·물·편한 옷. 참가 동의서 11월 7일까지.">${esc(x.memo)}</textarea></label>
         <div class="row"><button class="btn primary" type="button" data-lf="write"${F.busy ? ' disabled' : ''}>${F.busy ? '<span class="spin"></span>쓰는 중…' : x.out ? '가정통신문 다시 쓰기' : '가정통신문 쓰기'}</button></div>

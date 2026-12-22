@@ -185,7 +185,7 @@ function boardPendHTML(b) {
 function renderBoard() {
   const t = today(), b = T.getBoard(), y = currentYear(t);
   const head = `<div class="m-head m-head-row"><div><h2>연수 현황판 <span class="muted">(${y}학년도)</span></h2>
-    ${introHTML('training-board', '연수 담당 선생님이 교직원 이수증을 모아요. 받은 이수증을 한꺼번에 끌어 놓으면 이름과 연수를 찾아 「제출」로 체크해요.', ['메신저로 받은 이수증(구글 드라이브 ZIP도)은 이수번호만 남기고 파일은 보관하지 않아요.', '구글 폼으로 받았으면 이수번호가 든 응답 엑셀·CSV를 [구글 폼 응답 넣기]로 넣어요.', '종이·사진은 칸이나 연수 이름을 눌러 이수번호를 넣어요.', '다 모으면 아래 「수합 마무리」에서 결과 보고·교육청 실적 표·엑셀 명단표를 만들어요.', '명단과 이수번호는 이 컴퓨터에만 두고 AI로 보내지 않아요.'])}</div>
+    ${introHTML('training-board', '연수 담당 선생님이 교직원 이수증을 모아요. 받은 이수증을 한꺼번에 끌어 놓으면 이름과 연수를 찾아 체크해요.', ['메신저로 받은 이수증(구글 드라이브 ZIP도)은 이수번호만 남기고 파일은 보관하지 않아요.', '구글 폼으로 받았으면 이수번호가 든 응답 엑셀·CSV를 [구글 폼 응답 넣기]로 넣어요.', '종이·사진은 칸이나 연수 이름을 눌러 이수번호를 넣어요.', '다 모으면 아래 「수합 마무리」에서 결과 보고·교육청 실적 표·엑셀 명단표를 만들어요.', '명단과 이수번호는 이 컴퓨터에만 두고 AI로 보내지 않아요.'])}</div>
     <div class="m-head-act"><button class="btn" type="button" data-tr="staff">명단 ${b.staff.length ? `고치기 (${b.staff.length}명)` : '넣기'}</button><button class="btn" type="button" data-tr="addCourse">+ 연수 더하기</button>
       ${b.staff.length && b.courses.length ? `<button class="btn text" type="button" data-tr="formGuide">구글 폼 만들기 안내</button><button class="btn" type="button" data-tr="form" data-drop-pick>구글 폼 응답 넣기</button>
       <button class="btn primary" type="button" data-tr="bcerts" data-drop-pick${busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>읽는 중…' : '이수증 한꺼번에 넣기'}</button>` : ''}

@@ -42,7 +42,7 @@
 <script>/* 테마·글꼴을 먼저 정해 깜빡임을 막고, 그 글꼴만 화면을 막지 않게 부름 (core/font.js의 FONTS·fontLinks와 같은 규칙 — tests/unit/font.test.mjs가 봄) */try{var t=JSON.parse(localStorage.getItem('ssam:theme'))}catch(e){}t=['dark-nav','mono','soft','paper','rail'].indexOf(t)>=0?t:'dark-nav';try{var f=JSON.parse(localStorage.getItem('ssam:font'))}catch(e){}f=['pretendard','suit','noto','nanum','gowun','batang','malgun','theme'].indexOf(f)>=0?f:'pretendard';try{var z=JSON.parse(localStorage.getItem('ssam:size'))}catch(e){}if(z==='big'||z==='xl')document.documentElement.dataset.size=z;document.documentElement.dataset.theme=t;document.documentElement.dataset.font=f;(function(){var T={'dark-nav':'Gothic+A1:wght@400;500;600;700;800','mono':'IBM+Plex+Sans+KR:wght@400;500;600;700','soft':'Noto+Sans+KR:wght@400;500;700','paper':'Noto+Serif+KR:wght@600;700&family=Noto+Sans+KR:wght@400;500;700','rail':'Noto+Sans+KR:wght@400;500;700'};var C={'pretendard':'fonts/pretendard/pretendard.css','suit':'fonts/suit/suit.css'};var G={'noto':'Noto+Sans+KR:wght@400;500;700;800','nanum':'Nanum+Gothic:wght@400;700;800','gowun':'Gowun+Dodum','batang':'Gowun+Batang:wght@400;700'};var fam=f==='theme'?T[t]:[G[f],t==='paper'?'Noto+Serif+KR:wght@600;700':''].filter(Boolean).join('&family=');var hs=(C[f]?[C[f]]:[]).concat(['https://fonts.googleapis.com/css2?family='+(fam?fam+'&family=':'')+'Roboto+Mono:wght@400;500&display=swap']);hs.forEach(function(h){var l=document.createElement('link');l.rel='stylesheet';l.media='print';l.onload=function(){l.media='all'};l.dataset.font='1';l.href=h;document.head.appendChild(l)})})();</script>
 </head>
 <body>
-
+<a class="skip" href="#app" id="skipLink">본문으로 건너뛰기</a>
 
 <div class="app-shell">
   <nav class="app-side" aria-label="주 메뉴">
@@ -93,7 +93,7 @@
     <div class="menu-ver" id="menuVer" hidden></div>
   </div>
     </header>
-    <main id="app">
+    <main id="app" tabindex="-1">
       <section data-menu="home" hidden></section>
       <section data-menu="evaluate">
         <p class="sr-only" id="planTitle"></p>

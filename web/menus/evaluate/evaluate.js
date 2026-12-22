@@ -4666,7 +4666,7 @@ function openCritDoc(i) {
   const locked = grBusy();
   openSheet(`<h3>정답표 · ${esc(d.name)}</h3>
     <p class="muted" style="margin:0">한글 파일에서 읽은 내용이에요. 채점할 때 이 글을 기준으로 봐요. 잘못 읽힌 곳은 고칠 수 있어요.</p>
-    <textarea class="field mono" id="critDocText" rows="14" style="font-size:13px;line-height:1.55" ${locked ? 'disabled' : ''}>${esc(d.text)}</textarea>
+    <textarea class="field mono" id="critDocText" rows="14" style="font-size:var(--fs-2);line-height:1.55" ${locked ? 'disabled' : ''}>${esc(d.text)}</textarea>
     <div class="row" style="justify-content:space-between"><button class="btn" type="button" id="critDocDel" ${locked ? 'disabled' : ''}>빼기</button><span class="row"><button class="btn" type="button" data-close>닫기</button><button class="btn primary" type="button" id="critDocSave" ${locked ? 'disabled' : ''}>저장</button></span></div>`,
     sh => {
       sh.querySelector('#critDocSave').addEventListener('click', () => { d.text = sh.querySelector('#critDocText').value.slice(0, CRIT_DOC_MAX); GRStore.save(); closeSheet(); renderGRSetup(); toast('정답표를 고쳤어요'); });
@@ -7463,7 +7463,7 @@ async function openPronounSheet(auto) {
     <ul class="pron-n">${nS ? `<li>교과 평어 <b class="num">${nS}</b>문장</li>` : ''}${nG ? `<li>평가지 채점 평어 <b class="num">${nG}</b>명</li>` : ''}${nH ? `<li>행동특성 및 종합의견 <b class="num">${nH}</b>개</li>` : ''}</ul>
     <div id="pronProg" hidden><p class="muted" id="pronTxt" style="margin:0"></p><div class="meter big"><i id="pronBar" style="width:0%"></i></div></div>
     <div class="row" style="justify-content:flex-end" id="pronActs"><button class="btn" type="button" data-close>나중에</button><button class="btn primary" type="button" id="pronGo">다시 쓰기</button></div>
-    <p class="muted" style="margin:0;font-size:12px">평어를 만들 때처럼 AI 사용량이 조금 들어요. 나중에 오른쪽 위 메뉴(⋮) → 「대명사 줄이기」로 할 수 있어요.</p>`, sh => {
+    <p class="muted" style="margin:0;font-size:var(--fs-1)">평어를 만들 때처럼 AI 사용량이 조금 들어요. 나중에 오른쪽 위 메뉴(⋮) → 「대명사 줄이기」로 할 수 있어요.</p>`, sh => {
     sh.querySelector('#pronGo').addEventListener('click', async () => {
       const prog = sh.querySelector('#pronProg'), acts = sh.querySelector('#pronActs');
       prog.hidden = false;

@@ -214,12 +214,12 @@ export function opinionHTML({ title, main, alt, why, use, keep, useLabel = '검�
 }
 export const reviewBar = (n, nextAttr) => (n > 0 ? `<div class="rv-bar" role="status"><b>검토 의견 ${n}개</b><button class="btn text" type="button" ${nextAttr}>다음 의견</button></div>` : '');
 
-const CSS = `.rv-op{display:flex;flex-direction:column;gap:8px;border:1px solid #e0b400;background:#fffbe8;border-radius:10px;padding:10px 12px;margin:6px 0}
-.rv-h{margin:0;display:flex;gap:6px;align-items:center}.rv-tag{background:#fff4c2;color:#5c4700;border:1px solid #e0b400;border-radius:999px;font-size:12px;padding:1px 8px;font-weight:600}
-.rv-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rv-col{background:var(--surface,#fff);border:1px solid var(--line,#e4e6eb);border-radius:8px;padding:8px}.rv-col p{margin:4px 0 0;white-space:pre-wrap}
-.rv-col.alt{border-color:#e0b400}.rv-why{margin:0}.rv-acts{margin:0}
-.rv-bar{display:flex;align-items:center;gap:8px;background:#fff4c2;color:#5c4700;border:1px solid #e0b400;border-radius:8px;padding:6px 10px;margin:6px 0}
-.rv-mark{background:#fff4c2 !important;border-color:#e0b400 !important}.rv-fail{color:var(--warn,#8c4a00);font-size:12.5px}
+const CSS = `.rv-op{display:flex;flex-direction:column;gap:8px;border:1px solid var(--mark-line);background:color-mix(in srgb,var(--mark) 45%,var(--surface));border-radius:var(--r-s);padding:10px 12px;margin:6px 0}
+.rv-h{margin:0;display:flex;gap:6px;align-items:center}.rv-tag{background:var(--mark);color:var(--mark-ink);border:1px solid var(--mark-line);border-radius:var(--r-pill);font-size:var(--fs-1);padding:1px 8px;font-weight:600}
+.rv-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rv-col{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-s);padding:8px}.rv-col p{margin:4px 0 0;white-space:pre-wrap}
+.rv-col.alt{border-color:var(--mark-line)}.rv-why{margin:0}.rv-acts{margin:0}
+.rv-bar{display:flex;align-items:center;gap:8px;background:var(--mark);color:var(--mark-ink);border:1px solid var(--mark-line);border-radius:var(--r-s);padding:6px 10px;margin:6px 0}
+.rv-mark{background:var(--mark) !important;border-color:var(--mark-line) !important}.rv-fail{color:var(--warn);font-size:var(--fs-2)}
 @media (max-width:640px){.rv-two{grid-template-columns:1fr}}`;
 
 if (globalThis.window && globalThis.document) {

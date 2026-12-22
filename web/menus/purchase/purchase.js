@@ -1082,7 +1082,7 @@ function renderOther(tab) {
         <span class="row"><button class="btn primary" type="button" data-recent-open="${esc(r.id)}">열기</button><button class="btn text" type="button" data-recent-del="${esc(r.id)}">지우기</button></span></li>`);
   box.innerHTML = `<div class="m-page pc-lib"><div class="m-head"><h2>${tpl ? '저장한 템플릿' : '최근 작성'}</h2>
       ${tpl ? introHTML('pc-templates', '자주 쓰는 품의를 저장해 두고 불러와요. 새 학년도에도 가져가요.') : introHTML('pc-recent', '초안을 만든 품의가 최근 20개까지 남아요(구입처별로 나눈 것도).')}</div>
-    ${rows.length ? `<ul class="pc-lib-list">${rows.join('')}</ul>` : `<div class="empty"><h3>아직 없어요</h3><p>${tpl ? '새 품의에서 [템플릿으로 저장]을 누르면 여기에 남아요.' : '새 품의에서 [초안 만들기]를 누르면 여기에 남아요.'}</p></div>`}</div>`;
+    ${rows.length ? `<ul class="pc-lib-list">${rows.join('')}</ul>` : `<div class="empty"><h3>${tpl ? '저장한 템플릿이 없어요' : '아직 만든 품의가 없어요'}</h3><p>${tpl ? '새 품의에서 <span class="nb">[템플릿으로 저장]</span>을 누르면 여기에 남아요.' : '새 품의에서 <span class="nb">[초안 만들기]</span>를 누르면 여기에 남아요.'}</p></div>`}</div>`;
 }
 document.addEventListener('click', e => {
   if (!box || !box.contains(e.target) || curTab === 'new') return;
