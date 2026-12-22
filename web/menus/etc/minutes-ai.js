@@ -8,6 +8,7 @@ import { schoolDate, normDate, fmtDay } from './message-ai.js';
 export const KINDS = [['grade', '학년 협의회'], ['subject', '교과 협의회'], ['dept', '부서 협의회'], ['council', '학교운영위원회'], ['etc', '기타']];
 const KIND_IDS = KINDS.map(k => k[0]);
 export const kindLabel = id => (KINDS.find(k => k[0] === id) || KINDS[KINDS.length - 1])[1];
+// MAX_TEXT: AI로 보내는 메모 글자 수(넘으면 화면이 알림 — 뒤쪽 결정·할 일이 말없이 빠지지 않게)
 export const MAX_TEXT = 12000, MAX_AGENDA = 12, MAX_LINES = 12, MAX_TODOS = 20;
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);

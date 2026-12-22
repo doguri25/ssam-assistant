@@ -52,6 +52,8 @@ function fromText(x, year) {
   return normDate(x, year) ? { date: x, time: afterDate(x) } : { note: x };
 }
 
+/* AI로 보내는 공문·계획 글자 수(넘으면 화면이 알림) */
+export const MAX_TEXT = 12000;
 export function messagePrompt(text, { nImages = 0 } = {}) {
   return ['[쪽지 안내]',
     `아래 글(공문·계획서)을 읽고 선생님들께 보낼 안내 쪽지에 쓸 내용을 뽑습니다.${nImages ? ` 첨부한 그림 ${nImages}장도 같은 공문·계획서의 쪽입니다.` : ''}`,
@@ -61,7 +63,7 @@ export function messagePrompt(text, { nImages = 0 } = {}) {
     '- place: 장소, target: 대상, apply: {"due":"YYYY-MM-DD"(신청·회신·제출 기한), "how":"방법(예: 이음 쪽지로 회신)"}',
     '- bring: 준비물, notes: 유의 사항 한 개(짧게), points: 주요 내용 최대 3줄(한 줄 20자 안쪽)',
     '- 글에 없는 것은 빈 글로 둡니다. 지어내지 않습니다. 사람 이름·전화번호·이메일은 쓰지 않습니다.',
-    '', '[글]', String(text || '').slice(0, 12000),
+    '', '[글]', String(text || '').slice(0, MAX_TEXT),
     '', '[출력] JSON 하나만 출력합니다.',
     '{"kind":"training","title":"…","when":[{"date":"2026-11-12","time":"15:00~16:30","note":""}],"place":"","target":"","apply":{"due":"","how":""},"bring":"","notes":"","points":["…"]}'].join('\n');
 }

@@ -1,6 +1,6 @@
 /* 기타 › 가정통신문 번역본 (스펙 2026-11-06 K): 다문화 가정에 보낼 번역본 — 베트남어·중국어(간체)·러시아어·영어.
    원문(제목·본문 줄·회신서·알림 글)을 조각으로 나눠 AI로 보냄: 전화번호·날짜·숫자만 있는 줄·칸은 보내지 않고 그대로,
-   줄 머리(「1.」「  가.」「□」)·표 짜임(「| 시간 | 내용 |」)은 앱이 지키고, 전화번호·이메일은 {{1}}로, 이름(학생·교직원)은 ○○○로 가려 보냄(명단 줄은 보내지 않음).
+   줄 머리(「1.」「  가.」「□」)·표 짜임(「| 시간 | 내용 |」)은 앱이 지키고, 전화번호·이메일은 {{1}}로, 이름(학생·교직원)은 ○○○로(한 조각에 둘이 넘으면 이름마다 {{n}}) 가려 보냄(명단 줄은 보내지 않음).
    번역은 원문 글을 열쇠로 가정통신문마다·언어마다 저장(원문을 고치면 그 줄만 다시). 문서는 원문과 나란히(문단마다 한국어 뒤에 번역).
    화면 없이 돌아감(시험) */
 import { isTableLine, splitCells } from '../../core/body-table.js';
@@ -71,27 +71,30 @@ export function shape(ko) {
 /* ---------- 개인정보 ---------- */
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function restore(t, keep, names) {
-  let s = String(t == null ? '' : t), k = 0;
-  if (names.length) s = s.replace(new RegExp(MASK, 'g'), m => (k < names.length ? names[k++] : m));
+  let s = String(t == null ? '' : t);
+  // 이름이 하나면 ○○○(번역이 두 번 써도 같은 이름), 둘이 넘으면 {{번호}}(keep 다음 번호)
+  if (names.length === 1) s = s.replace(new RegExp(MASK, 'g'), () => names[0]);
   const used = new Set();
-  s = s.replace(/\{\{\s*(\d+)\s*\}\}/g, (m, n) => { const v = keep[+n - 1]; if (v == null) return ''; used.add(+n); return v; });
+  s = s.replace(/\{\{\s*(\d+)\s*\}\}/g, (m, n) => { const v = keep[+n - 1] ?? (names.length > 1 ? names[+n - 1 - keep.length] : null); if (v == null) return ''; used.add(+n); return v; });
   const left = keep.filter((v, i) => !used.has(i + 1));
   return left.length ? `${s} ${left.join(' ')}`.trim() : s;
 }
 /* 보낼 조각 → { text(AI로 보낼 글), back(번역 → 가린 것을 되돌린 글) }. 명단·주민번호처럼 뺄 줄이거나 이름을 되돌릴 수 없으면 null(보내지 않음).
    전화번호·이메일은 {{n}}, 이름은 ○○○: activity-read의 cleanSheet 규칙에 더해 직함 앞뒤 교직원 이름(「교무부장 박영희 선생님」「강사: 최하은」
-   「3학년 부장 김솔」)과 조사가 붙은 이름(「김민수의 보호자님께」) — core/privacy.js maskStaff·maskJosaNames. 문서에는 원래 이름을 되돌려 넣음 */
+   「3학년 부장 김솔」)과 조사가 붙은 이름(「김민수의 보호자님께」) — core/privacy.js maskStaff·maskJosaNames. 문서에는 원래 이름을 되돌려 넣음.
+   한 조각에 다른 이름이 둘 넘게 있으면 이름마다 {{n}} — 번역이 말 차례를 바꾸면(「○○○ 학생의 담임 ○○○ 선생님」) 나온 차례로 되돌릴 때 이름이 서로 바뀌었음 */
 export function guard(text) {
   const keep = [];
   const s = String(text == null ? '' : text).trim().replace(SECRET, m => { keep.push(m); return `{{${keep.length}}}`; });
   const cl = cleanSheet(s);
   if (cl.lines) return null;
-  const st = maskStaff(cl.text), jn = maskJosaNames(st.text), out = jn.text;
-  let names = [];
+  const st = maskStaff(cl.text), jn = maskJosaNames(st.text);
+  let out = jn.text, names = [];
   if (cl.names || st.masked || jn.masked) {
     const m = new RegExp(`^${out.split(MASK).map(reEsc).join('(.+?)')}$`, 's').exec(s);
     if (!m || m.length < 2) return null;
-    names = m.slice(1);
+    names = [...new Set(m.slice(1))];
+    if (names.length > 1) { let k = 0; out = out.replace(new RegExp(MASK, 'g'), () => `{{${keep.length + names.indexOf(m[++k]) + 1}}}`); }
   }
   return { text: out, back: t => restore(t, keep, names) };
 }

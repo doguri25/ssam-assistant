@@ -16,7 +16,7 @@ import { schoolYearOf } from '../../core/calendar.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { formSlotHTML, registerFormDoc } from '../../core/school-form.js';
 import { normDate, fmtDay } from './message-ai.js';
-import { KINDS, kindLabel, redactInput, minutesPrompt, validMinutes, backAll, normMinutes, keepFields, keptKeys, minutesText, minutesDoc, docName, MAX_AGENDA, MAX_LINES, MAX_TODOS } from './minutes-ai.js';
+import { KINDS, kindLabel, redactInput, minutesPrompt, validMinutes, backAll, normMinutes, keepFields, keptKeys, minutesText, minutesDoc, docName, MAX_TEXT, MAX_AGENDA, MAX_LINES, MAX_TODOS } from './minutes-ai.js';
 import { blankMinutes, hasContent, listMinutes, getMinutes, saveMinutes, removeMinutes, currentId, setCurrent, MAX_MINUTES } from './minutes-model.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -202,8 +202,9 @@ async function readJob(x, r, files) {
     if (!here()) { if (hasContent(x) && !gone.has(x.id)) toast(`「${x.title || '회의록'}」 회의록을 정리해 최근 회의록에 넣었어요.`, 5000); refreshRecent(); return; }
     M.busy = false; M.msg = '';
     const cut = [r.dropped ? `명단·주민번호가 적힌 줄 ${r.dropped}곳은 보내지 않았어요` : '', r.masked ? `이름·연락처 ${r.masked}개는 가려 보내고 되돌려 넣었어요` : ''].filter(Boolean).join(' · ');
+    const long = r.text.length > MAX_TEXT ? ` · 메모가 길어 앞 ${MAX_TEXT.toLocaleString('ko-KR')}자까지만 정리했어요. 나머지는 [새 회의록]에 따로 넣어 주세요` : '';
     const img = images.length ? ` · 사진·스캔 ${images.length}쪽은 그림 그대로 AI로 보냈어요` : '';
-    toast(`회의록을 정리했어요${cut ? ` · ${cut}` : ''}${img}${kept ? ' · 고치신 칸은 그대로 두었어요' : ''}. 안건·할 일을 확인해 주세요.`, cut || img ? 7000 : 5000);
+    toast(`회의록을 정리했어요${cut ? ` · ${cut}` : ''}${img}${long}${kept ? ' · 고치신 칸은 그대로 두었어요' : ''}. 안건·할 일을 확인해 주세요.`, long ? 10000 : cut || img ? 7000 : 5000);
   } catch (e) {
     if (!here()) return;
     M.busy = false; M.msg = '';
@@ -325,11 +326,13 @@ document.addEventListener('input', e => {
   } else return;
   persist(x); refreshRecent();
 });
-document.addEventListener('dragover', e => { const z = box && e.target.closest && e.target.closest('[data-mn-drop]'); if (z && box.contains(z)) { e.preventDefault(); z.classList.add('over'); } });
+// 넣기 칸 안에서 글을 끌어 옮기거나 칸 위에 글을 놓는 것은 브라우저가 하던 대로(놓은 자리에 들어감)
+const textDrop = e => e.target.id === 'mnPaste' && !(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+document.addEventListener('dragover', e => { const z = box && e.target.closest && e.target.closest('[data-mn-drop]'); if (z && box.contains(z) && !textDrop(e)) { e.preventDefault(); z.classList.add('over'); } });
 document.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('[data-mn-drop]'); if (z) z.classList.remove('over'); });
 document.addEventListener('drop', e => {
   const z = box && e.target.closest && e.target.closest('[data-mn-drop]');
-  if (!z || !box.contains(z)) return;
+  if (!z || !box.contains(z) || textDrop(e)) return;
   e.preventDefault(); z.classList.remove('over');
   const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])];
   if (fs.length) { addFiles(fs); return; }

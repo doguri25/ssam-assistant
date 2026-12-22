@@ -34,7 +34,9 @@ export const isAccount = () => !!(A() && A().current && A().current().engine ===
 export const providerName = () => (A() && A().providerName()) || '';
 export const errorMessage = (code, e) => (A() ? A().errMsg(code, e) : 'AI를 부르지 못했어요.');
 
-/* AI 답에서 JSON 꺼내기: ```json 울타리를 벗기고, 앞뒤 설명이 있으면 첫 { 또는 [ 부터 짝이 되는 끝까지. 못 읽으면 null */
+/* AI 답에서 JSON 꺼내기: ```json 울타리를 벗기고, 앞뒤 설명이 있으면 첫 { 또는 [ 부터 짝이 되는 끝까지. 못 읽으면 null.
+   답이 길이 한도에서 잘려 바깥 괄호가 닫히지 않았거나 깨졌으면 그 안의 조각을 답으로 읽지 않음(회의록 안건 하나가 회의록 전체가 되고 나머지가 사라졌음) */
+const JSON_HEAD = /^(?:\{\s*"(?:[^"\\]|\\.)*"\s*:|\[\s*(?:\{\s*"|\[\s*[[{"]))/;
 export function parseJSON(text) {
   const s = String(text == null ? '' : text).trim();
   if (!s) return null;
@@ -44,7 +46,9 @@ export function parseJSON(text) {
   // 여는 괄호마다 따옴표 안은 건너뛰며 짝이 되는 닫는 괄호를 찾아 읽어 봄(처음 읽히는 것) — 예전에는 마지막 닫는 괄호까지 잘라
   // 뒤 설명의 「{{1}}」·앞 머리 「[출력]」이 있으면 못 읽었음
   const open = from => { const m = body.slice(from).search(/[{[]/); return m < 0 ? -1 : from + m; };
-  for (let i = open(0), tries = 0; i >= 0 && tries < 40; i = open(i + 1), tries++) {
+  for (let i = open(0), next, tries = 0; i >= 0 && tries < 40; i = open(next), tries++) {
+    next = i + 1;
+    const head = JSON_HEAD.test(body.slice(i));
     let depth = 0, q = false, j = -1;
     for (let k = i; k < body.length; k++) {
       const ch = body[k];
@@ -53,8 +57,8 @@ export function parseJSON(text) {
       else if (ch === '{' || ch === '[') depth++;
       else if (ch === '}' || ch === ']') { if (!--depth) { j = k; break; } }
     }
-    if (j < 0) continue;
-    try { return JSON.parse(body.slice(i, j + 1)); } catch (e) {}
+    if (j < 0) { if (head) return null; continue; }
+    try { return JSON.parse(body.slice(i, j + 1)); } catch (e) { if (head) next = j + 1; }
   }
   return null;
 }

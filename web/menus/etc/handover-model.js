@@ -50,12 +50,17 @@ export function lecturerNames(v) {
 }
 
 /* 사람 이름으로 쓴 칸(담당자·행사 교직원·역할 분담)에서 가릴 이름들: 칸 전체와 그 안의 이름 모양 낱말 */
+// 직함·맡은 업무만 적은 칸(「보건교사」「과학정보」「교감」「미정」)은 사람 이름이 아님 — 이름으로 보면 문서 곳곳의 그 낱말이 ○○○이 됐음
+const DUTY = '교무|기획|연구|정보|생활|안전|체육|방송|과학|학년|업무|교육|상담|보건|영양|사서|돌봄|전담|담임|담당자?|교장|교감|교사|강사|직원|실장|요원|지도사|전문가';
+const DUTY_ONLY = new RegExp(`^(?:${DUTY}|선생님|주무관|실무사|학생|학부모|전체|모두|공동|미정|없음)$`), DUTY_TAIL = new RegExp(`^([가-힣]{2,}?)(${DUTY})$`);
+// 이름을 붙여 쓴 칸(「이바다담당」「김솔교사」)은 예전처럼 이름으로 봄
+const dutyWord = w => { if (DUTY_ONLY.test(w)) return true; const m = DUTY_TAIL.exec(w); return !!m && !nameCell(m[1]) && !(m[1].length === 2 && /^(?:담당자?|교사|강사)$/.test(m[2]) && staffName(m[1])); };
 export function nameTokens(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) return [];
   const out = new Set();
   // 부서·직함만 적은 칸(「독서교육부」「정보부」「교무부장」 — 연간계획 담당자 칸 예시가 「독서교육부 ○○○」)은 사람 이름이 아님
-  const dept = w => /(?:[부실과팀반]|부장)$/.test(w);
+  const dept = w => /(?:[부실과팀반]|부장)$/.test(w) || dutyWord(w);
   if (/^[가-힣]{2,5}$/.test(s) && !dept(s)) out.add(s);
   for (const w of s.split(/[\s,·/()]+/)) if (/^[가-힣]{2,4}$/.test(w) && !dept(w) && (nameCell(w) || looksLikeName(w))) out.add(w);
   return [...out];

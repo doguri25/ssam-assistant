@@ -11,7 +11,7 @@ import { aiRowHTML } from '../../core/ai-roles.js';
 import { keepFiles } from '../../core/keep-files.js';
 import { schoolYearOf } from '../../core/calendar.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
-import { KINDS, messagePrompt, normMessage, composeMessage, keepFields, moveStart } from './message-ai.js';
+import { KINDS, MAX_TEXT, messagePrompt, normMessage, composeMessage, keepFields, moveStart } from './message-ai.js';
 import { getSender, setSender, getDraft, saveDraft, clearDraft, listMessages, pushMessage, removeMessage, newMessageId, MAX_MESSAGES, placeFiles, readsAfterAdd, aiFilled } from './message-model.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -253,8 +253,10 @@ async function readJob(x, tok, paste, files) {
     const cut = [c.lines ? `명단·전화번호가 적힌 줄 ${c.lines}곳은 뺐어요` : '', c.names ? `이름 ${c.names}개는 가렸어요` : ''].filter(Boolean).join(' · ');
     // 스캔·사진은 가릴 수 없어 그림 그대로 보냄(넣기 칸에도 알림)
     const img = images.length ? ` · 스캔·사진 ${images.length}쪽은 그림 그대로 AI로 보냈어요` : '';
-    if (cut) toast(`쪽지를 썼어요 · ${cut}(AI로 보내지 않았어요)${img}${kept}`, 6000);
-    else toast(`쪽지를 썼어요. 칸과 본문을 확인해 주세요${img}${kept}`, img ? 6000 : 4000);
+    // 여러 파일을 넣어 글이 길면 뒤쪽은 읽지 않음 — 말없이 빠지지 않게
+    const long = c.text.length > MAX_TEXT ? ` · 글이 길어 앞 ${MAX_TEXT.toLocaleString('ko-KR')}자까지만 읽었어요` : '';
+    if (cut) toast(`쪽지를 썼어요 · ${cut}(AI로 보내지 않았어요)${img}${long}${kept}`, 6000);
+    else toast(`쪽지를 썼어요. 칸과 본문을 확인해 주세요${img}${long}${kept}`, img || long ? 6000 : 4000);
   } catch (e) {
     if (!here()) return;
     M.busy = false; M.msg = '';
@@ -371,17 +373,20 @@ document.addEventListener('mouseout', e => {
   const h = e.target.closest && e.target.closest('[data-msg-drag]');
   if (h && hoverT && !(e.relatedTarget && h.contains(e.relatedTarget))) { clearTimeout(hoverT); hoverT = null; }
 });
-document.addEventListener('dragover', e => { const z = box && e.target.closest && e.target.closest('[data-msg-drop]'); if (z && box.contains(z)) { e.preventDefault(); z.classList.add('over'); } });
+// 넣기 칸 안에서 글을 끌어 옮기거나 칸 위에 글을 놓는 것은 브라우저가 하던 대로(놓은 자리에 들어감)
+const textDrop = e => e.target.id === 'msgPaste' && !(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+document.addEventListener('dragover', e => { const z = box && e.target.closest && e.target.closest('[data-msg-drop]'); if (z && box.contains(z) && !textDrop(e)) { e.preventDefault(); z.classList.add('over'); } });
 document.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('[data-msg-drop]'); if (z) z.classList.remove('over'); });
 document.addEventListener('drop', e => {
   const z = box && e.target.closest && e.target.closest('[data-msg-drop]');
-  if (!z || !box.contains(z)) return;
+  if (!z || !box.contains(z) || textDrop(e)) return;
   e.preventDefault(); z.classList.remove('over');
   const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])];
   // 방금 이 화면에서 끌어 낸 붙임을 도로 놓았으면 넣지 않음(한 번만 거름 — 다시 놓으면 넣음)
   if (M.dragOut && Date.now() - M.dragOut < 60000 && fs.length && saved && fs.every(f => saved.paths.some(p => p.split(/[\\/]/).pop() === f.name))) { M.dragOut = 0; return; }
   if (fs.length) putFiles(fs);
-  else { const t = e.dataTransfer && e.dataTransfer.getData('text/plain'); if (t) { M.paste = t; const p = box.querySelector('#msgPaste'); if (p) p.value = t; } }
+  // 써 둔 글은 두고 끝에 더함(회의록과 같게)
+  else { const t = e.dataTransfer && e.dataTransfer.getData('text/plain'); if (t) { M.paste = [M.paste.trim(), t.trim()].filter(Boolean).join('\n\n'); const p = box.querySelector('#msgPaste'); if (p) p.value = M.paste; } }
 });
 
 onEnter('etc', (tab, section) => {
