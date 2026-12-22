@@ -1,8 +1,9 @@
-/* 2026-12-24 버그 찾기(문서·소통, 채팅, 공통) — 부서 이름 뒤 이름 가리기. 예시 이름은 모두 지어낸 것 */
+/* 2026-12-24 버그 찾기(문서·소통, 채팅, 공통) — 부서 이름 뒤 이름 가리기, 지난 회의록·쪽지를 덮지 않기. 예시 이름은 모두 지어낸 것 */
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as store from '../../web/core/store.js';
 import { safeText, handoffText } from '../../web/core/chat-route.js';
+import { sameText } from '../../web/menus/etc/reread.js';
 import { cleanSheet } from '../../web/menus/evaluate/activity/activity-read.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
@@ -22,4 +23,14 @@ test('채팅: 부서의 일·물건을 적은 말은 그대로', () => {
     '연구부 안건, 정보부 예산', '교무부 정리해 주세요', '교무부는 정리해 주세요', '연구부 설정은 그대로', '교육부 지정 연구학교', '일부 이미지', '출석부 정리', '3학년 한국사, 4학년 세계사', '3학년 한라산, 5학년 지리산', '방송부 이어폰 구입']) {
     assert.equal(safeText(t), t); assert.equal(handoffText(t), t);
   }
+});
+
+test('쪽지·회의록: 같은 메모를 고쳐 다시 읽는 것과 다른 메모를 가려냄(다른 메모이면 새것으로 할지 물음)', () => {
+  const a = '3학년 협의회 12월 15일 체험학습 과학관으로 정함 버스 예약 12월 24일까지';
+  assert.ok(sameText(a, a + '\n간식은 학년비로'), '뒤에 더 적음');
+  assert.ok(sameText(a, a.slice(0, 20)), '일부를 지움');
+  assert.ok(sameText(a, a.replace('과학관', '박물관').replace('24일', '26일')), '몇 군데 고침');
+  assert.ok(!sameText(a, '학년말 협의회 12월 22일 졸업식 1월 8일로 정함. 송사 쓰기'), '다른 회의');
+  assert.ok(!sameText('연수 이수증을 12월 24일까지 교무실로 제출해 주세요.', '방학 중 근무는 1월 4일부터 본관 1층에서 합니다. 근무표를 확인해 주세요.'));
+  assert.ok(!sameText('', a) && !sameText(a, ''), '앱을 다시 켜 앞 글을 모르면 다른 메모로 봄');
 });

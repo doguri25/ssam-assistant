@@ -17,6 +17,7 @@ import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { formSlotHTML, registerFormDoc } from '../../core/school-form.js';
 import { normDate, fmtDay } from './message-ai.js';
 import { KINDS, kindLabel, redactInput, minutesPrompt, validMinutes, backAll, normMinutes, keepFields, keptKeys, minutesText, minutesDoc, docName, MAX_TEXT, MAX_AGENDA, MAX_LINES, MAX_TODOS } from './minutes-ai.js';
+import { sameText, askReread } from './reread.js';
 import { blankMinutes, hasContent, listMinutes, getMinutes, saveMinutes, removeMinutes, currentId, setCurrent, MAX_MINUTES } from './minutes-model.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +34,8 @@ export const M = { paste: '', images: [], busy: false, msg: '' };
 let box = null, d = null;
 const gone = new Set(); // [삭제]한 회의록 id(읽던 AI가 끝나도 다시 넣지 않게)
 const cur = () => (d || (d = getMinutes(currentId()) || blankMinutes()));
+// 회의록마다 정리한 메모 글·사진(이 화면에만): 다른 메모로 덮는지 볼 때 씀. 없으면(앱을 다시 켬) 모르는 것
+const src = new Map();
 // 정리하는 중인 일 { x(그 회의록) }: 한 번에 하나 — 다른 회의록으로 옮겨도 그대로(switchTo가 지우지 않음). 그동안 [정리하기]·채팅은 'busy'
 let job = null;
 /* 보는 회의록 바꾸기: 정리하는 중인 회의록을 다시 열면 저장된 옛 사본이 아니라 그 회의록 그대로(「정리하는 중」 → 결과 — 옛 사본을 고쳐 결과를 덮어쓰지 않게) */
@@ -170,20 +173,28 @@ export async function addFiles(files) {
 }
 
 /* [정리하기]: 넣기 칸 글(가린 것)·사진 → AI 한 번 → 칸. 바로 상태를 돌려주고 정리는 이어서
-   → 'started' | 'busy' | 'empty'(넣은 것이 없거나 명단·주민번호 줄을 빼니 남은 글이 없음) | 'no-ai' */
-export function readMinutes() {
+   이미 정리한 회의록에 다른 메모를 넣었으면 새 회의록으로 할지 먼저 물음(sure: 물었음)
+   → 'started' | 'busy' | 'empty'(넣은 것이 없거나 명단·주민번호 줄을 빼니 남은 글이 없음) | 'no-ai' | 'ask' */
+export function readMinutes({ sure = false } = {}) {
   if (job) { if (job.x !== cur()) toast('다른 회의록을 정리하는 중이에요. 다 되면 [정리하기]를 다시 눌러 주세요.', 5000); return 'busy'; }
   const x = cur(), images = M.images.slice();
   if (!M.paste.trim() && !images.length) { toast('회의 메모를 붙여 넣거나 파일을 넣어 주세요.', 5000); return 'empty'; }
   if (!ai.ready()) { toast('설정 › AI에서 키를 넣어 주세요. 안건·할 일은 [안건 더하기]·[할 일 더하기]로 직접 써도 돼요.', 6000); return 'no-ai'; }
   const r = redactInput(M.paste, x);
   if (!r.text.trim() && !images.length) { toast('명단·주민번호가 적힌 줄을 빼니 남은 글이 없어요. 회의 메모를 붙여 넣어 주세요.', 6000); return 'empty'; }
+  const s = src.get(x.id);
+  if (!sure && x.read && !(s && (sameText(s.text, M.paste) || images.some(f => s.images.includes(f))))) {
+    askReread({ title: '다른 회의 메모인가요?', note: `지금 열린 「${x.title || '제목 없는 회의록'}」 회의록은 이미 정리했어요. 다른 회의이면 새 회의록으로 정리해 주세요(이 회의록은 최근 회의록에 그대로 있어요). 다시 정리하면 고치신 칸만 남고 안건·할 일이 새 메모로 바뀌어요.`,
+      againLabel: '이 회의록을 다시 정리', freshLabel: '새 회의록으로 정리',
+      again: () => { if (cur() === x) readMinutes({ sure: true }); }, fresh: () => { if (job || cur() !== x) return; switchTo(blankMinutes()); render(); readMinutes(); } });
+    return 'ask';
+  }
   job = { x };
   M.busy = true; M.msg = '정리하는 중…'; setBusy();
-  readJob(x, r, images);
+  readJob(x, r, images, M.paste);
   return 'started';
 }
-async function readJob(x, r, files) {
+async function readJob(x, r, files, paste) {
   const here = () => cur() === x; // 지금 이 회의록을 보고 있나(옮겼다 다시 열어도 같은 회의록 — switchTo)
   try {
     const images = [];
@@ -198,6 +209,7 @@ async function readJob(x, r, files) {
     const touched = (x.touched || []).slice();
     const kept = keptKeys(x, touched).length > 0;
     Object.assign(x, keepFields(normMinutes(backAll(v, r.back), { year, today: t }), x, touched), { read: true });
+    src.set(x.id, { text: paste, images: files });
     persist(x);
     if (!here()) { if (hasContent(x) && !gone.has(x.id)) toast(`「${x.title || '회의록'}」 회의록을 정리해 최근 회의록에 넣었어요.`, 5000); refreshRecent(); return; }
     M.busy = false; M.msg = '';

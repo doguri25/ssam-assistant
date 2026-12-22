@@ -12,6 +12,7 @@ import { keepFiles } from '../../core/keep-files.js';
 import { schoolYearOf } from '../../core/calendar.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 import { KINDS, MAX_TEXT, messagePrompt, normMessage, composeMessage, keepFields, moveStart } from './message-ai.js';
+import { sameText, askReread } from './reread.js';
 import { getSender, setSender, getDraft, saveDraft, clearDraft, listMessages, pushMessage, removeMessage, newMessageId, MAX_MESSAGES, placeFiles, readsAfterAdd, aiFilled } from './message-model.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,7 +26,11 @@ let box = null, d = null;
 const gone = new Set(); // 최근 쪽지에서 [삭제]한 쪽지 id(읽던 AI가 끝나도 다시 넣지 않게)
 
 const blankDraft = () => ({ id: newMessageId(), m: normMessage(null), len: 'base', attach: [], edited: false, body: '', title: '', again: false, touched: [] });
-const cur = () => (d || (d = getDraft() || blankDraft()));
+const cur = () => (d || (d = opened(getDraft() || blankDraft())));
+// 쪽지마다 읽은 글·파일(이 화면에만): 다른 글로 덮는지 볼 때 씀. 앱을 다시 켜거나 최근 쪽지를 열면 붙임 이름만 앎(names)
+const src = new Map();
+const fileKey = f => `${f.name}|${f.size}|${f.lastModified}`;
+function opened(x) { if (!src.has(x.id)) src.set(x.id, { text: '', files: [], names: x.attach.map(a => a.name) }); return x; }
 const hasContent = x => !!(x.m.title || (x.m.when || []).length || x.m.place || x.m.target);
 /* 칸·길이·붙임·보내는 사람이 바뀌면 다시 맞춤(본문을 손으로 고쳤으면 그대로 두고 [다시 맞추기]). x: 맞출 쪽지(읽는 동안 다른 쪽지로 옮겼으면 읽던 쪽지) */
 function compose(force = false, x = cur()) {
@@ -212,13 +217,27 @@ function putFiles(fs) {
 let readTok = 0;
 function switchDraft(next) { d = next; readTok++; M.busy = false; M.msg = ''; }
 /* 넣은 파일·붙여 넣은 글을 읽어 AI 한 번 → 칸 → 쪽지. 바로 상태를 돌려주고(쌤 채팅이 맞는 말을 하게) 읽기는 이어서
-   → 'started' | 'busy'(읽는 중) | 'empty'(넣은 것이 없거나 명단·전화번호 줄을 빼니 남은 글이 없음) | 'no-ai' */
-export function readAll() {
+   이미 쓴 쪽지에 다른 글·파일을 넣었으면 새 쪽지로 할지 먼저 물음(sure: 물었음, [다시 안내]는 사본이라 묻지 않음)
+   → 'started' | 'busy'(읽는 중) | 'empty'(넣은 것이 없거나 명단·전화번호 줄을 빼니 남은 글이 없음) | 'no-ai' | 'ask' */
+export function readAll({ sure = false } = {}) {
   if (M.busy) return 'busy';
   const x = cur(), paste = M.paste, files = M.files.filter(Boolean);
   if (!files.length && !paste.trim()) { toast('공문·계획 파일을 넣거나 글을 붙여 넣어 주세요.', 5000); return 'empty'; }
   if (!files.length && !cleanSheet(paste).text.trim()) { toast('명단·전화번호가 적힌 줄을 빼니 남은 글이 없어요. 안내할 내용을 붙여 넣어 주세요.', 6000); return 'empty'; }
   if (!ai.ready()) { toast('설정 › AI에서 키를 넣어 주세요', 5000); return 'no-ai'; }
+  const s = src.get(x.id) || { text: '', files: [], names: [] };
+  if (!sure && !x.again && aiFilled(x.m, x.touched || []) && !sameText(s.text, paste) && !files.some(f => s.files.includes(fileKey(f)) || s.names.includes(baseName(f.name)))) {
+    askReread({ title: '다른 안내인가요?', note: `지금 열린 「${x.m.title || '제목 없는 쪽지'}」 쪽지는 이미 썼어요. 다른 안내이면 새 쪽지로 써 주세요(이 쪽지는 최근 쪽지에 그대로 있어요). 이 쪽지를 다시 쓰면 고치신 칸만 남고 나머지가 새 글로 바뀌어요.`,
+      againLabel: '이 쪽지를 다시 쓰기', freshLabel: '새 쪽지로 쓰기',
+      again: () => { if (cur() === x) readAll({ sure: true }); },
+      fresh: () => {
+        if (cur() !== x) return;
+        // 이번에 넣은 파일만 새 쪽지의 붙임으로
+        const n = blankDraft(), at = x.attach.map((a, i) => [a, M.files[i]]).filter(p => p[1]);
+        n.attach = at.map(p => ({ ...p[0] })); switchDraft(n); M.files = at.map(p => p[1]); saveDraft(d); render(); readAll();
+      } });
+    return 'ask';
+  }
   const tok = ++readTok;
   M.busy = true; M.msg = '읽는 중…'; live();
   readJob(x, tok, paste, files);
@@ -244,7 +263,7 @@ async function readJob(x, tok, paste, files) {
     const touched = x.touched || [];
     // 연도 없는 날: 오늘이 든 학년도(1·2월은 다음 해, 공문 처리와 같은 규칙). 설정의 계획 학년도는 1월부터 다음 해라 쓰지 않음
     x.m = keepFields(normMessage(v, { year: schoolYearOf(today()), today: today() }), x.m, touched);
-    x.again = false;
+    x.again = false; src.set(x.id, { text: paste, files: files.map(fileKey), names: [] });
     compose(false, x); persist(x);
     // 기다리는 동안 다른 쪽지로 옮겼으면 그 쪽지는 건드리지 않고, 쓴 쪽지는 최근 쪽지에 넣음(가정통신문과 같게)
     if (!here()) { if (hasContent(x) && !gone.has(x.id)) toast(`「${x.title}」 쪽지를 다 써서 최근 쪽지에 넣었어요.`, 5000); live(); return; }
@@ -305,7 +324,7 @@ document.addEventListener('click', e => {
     M.files = []; M.paste = ''; // 넣기 칸의 글은 앞 쪽지 것(다시 읽을 때 연 쪽지를 그 글로 덮지 않게)
     switchDraft({ id: again ? newMessageId() : r.id, m: r.m, len: r.len, attach: r.attach.map(a => ({ ...a })), edited: false, body: '', title: '', again: again || r.again, touched: [...(r.touched || [])] });
     if (!again && r.edited && r.body) { d.body = r.body; d.title = r.title; d.edited = true; } else compose(true);
-    persist(); render(); return;
+    opened(d); persist(); render(); return;
   }
   const b = e.target.closest('[data-msg]');
   if (!b) return;

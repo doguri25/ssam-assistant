@@ -53,6 +53,7 @@ await run('fix1223-etc', [
   ['회의록: 아주 긴 메모는 어디까지 정리했는지 알림', async () => {
     await page.fill('#mnPaste', '그 부분은 조금 더 이야기해 보기로 했습니다.\n'.repeat(700));
     await page.click(`${P} [data-mn="read"]`);
+    await page.click('#etcReread [data-reread="again"]'); // 이미 정리한 회의록에 다른 메모라 물음(2026-12-24)
     await toastHas('메모가 길어 앞 12,000자까지만 정리했어요');
   }],
   ['회의록 넣기 칸: 칸 안에서 낱말을 끌어 옮기면 옮겨지기만 하고(끝에 또 붙지 않음), 바깥 글은 끝에 더함', async () => {
