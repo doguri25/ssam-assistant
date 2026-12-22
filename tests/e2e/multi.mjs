@@ -202,7 +202,7 @@ await run('multi', [
     await page.waitForSelector(`${P} .mv-item[data-item="${w}"] .mv-evchip`);
     assert(await page.inputValue(`${P} [data-mv-note="${w}"]`) === '• 2026학년도 학교 교육과정 운영 계획 [12, 2026.08.01.]');
     const del = `${P} .mv-item[data-item="${w}"] [data-mv-evdel]`;
-    assert(await page.getAttribute(del, 'aria-label') === '행사 계획.hwpx 빼기' && (await page.textContent(del)).trim() === '×');
+    assert(await page.getAttribute(del, 'aria-label') === '행사 계획.hwpx 빼기' && await page.locator(del).locator('svg').count() === 1);
     const sz = await page.$eval(del, e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
     assert(sz[0] >= 40 && sz[1] >= 44, '× 누르는 칸: ' + sz);
     await page.click(del);
