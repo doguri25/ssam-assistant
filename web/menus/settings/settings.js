@@ -205,7 +205,7 @@ const VIEWS = {
           <input class="field" type="date" data-break="${i}" data-f="to" value="${esc(b.to)}" aria-label="끝일">
           <button class="btn text" type="button" data-set="delBreak" data-i="${i}">빼기</button></div>`).join('') || '<p class="muted">아직 없어요.</p>'}</div>
         <div class="row"><button class="btn text" type="button" data-set="addBreak">+ 더하기</button></div>`) +
-      `${msg ? `<p class="set-msg err" role="alert">${esc(msg)}</p>` : ''}<div class="row"><button class="btn primary" type="button" data-set="saveSchool">저장</button></div>`);
+      `${msg ? `<p class="set-msg err" role="alert">${esc(msg)}</p>` : ''}<div class="row"><button class="btn primary" type="button" data-set="saveSchool">저장</button><span class="muted" data-unsaved="school" role="status"${typed.school == null ? ' hidden' : ''}>아직 저장하지 않았어요</span></div>`);
   },
   years: () => {
     const cur = curYear(), demo = inDemo(), from = (demoOf(safeLS()) || {}).from;
@@ -235,15 +235,15 @@ const VIEWS = {
         <label class="switch"><input type="radio" name="pcFlow" value="oneshot"${getPurchaseFlow() === 'oneshot' ? ' checked' : ''}>바로 초안 (기본) <span class="muted">넣기 칸에 넣고 [초안 만들기]를 누르면 빈 칸은 AI가 채워 바로 초안을 써요</span></label>
         <label class="switch"><input type="radio" name="pcFlow" value="ask"${getPurchaseFlow() === 'ask' ? ' checked' : ''}>빠진 것만 물어보기 <span class="muted">목적·품목이 없으면 초안 전에 그것만 물어봐요</span></label></div>`)
     + card('계약 기준 금액', `<label class="set-f"><span class="lab">원 (합계가 이 금액을 넘으면 「별도 계약 절차 확인 필요」라고 알려요)</span>
-        <input class="field" id="limitWon" type="number" min="1" step="10000" value="${getPurchaseLimit()}"></label>
+        <input class="field" id="limitWon" type="number" min="1" step="10000" value="${esc(typed.limit == null ? getPurchaseLimit() : typed.limit)}"></label>
       <p class="muted">지금: ${won(getPurchaseLimit())}원 · 학교마다 다를 수 있어요. 행정실에 확인해 주세요.</p>
       ${msg ? `<p class="set-msg err" role="alert">${esc(msg)}</p>` : ''}
-      <div class="row"><button class="btn primary" type="button" data-set="saveLimit">저장</button></div>`)
+      <div class="row"><button class="btn primary" type="button" data-set="saveLimit">저장</button><span class="muted" data-unsaved="limit" role="status"${typed.limit == null ? ' hidden' : ''}>아직 저장하지 않았어요</span></div>`)
     + card('협의회 1인 상한', `<label class="set-f"><span class="lab">원 (협의회 품의에서 1인 단가가 이보다 크면 확인 목록에 알려요)</span>
-        <input class="field" id="meetCap" type="number" min="1" step="1000" value="${getMeetCap()}"></label>
+        <input class="field" id="meetCap" type="number" min="1" step="1000" value="${esc(typed.cap == null ? getMeetCap() : typed.cap)}"></label>
       <p class="muted">지금: ${won(getMeetCap())}원 · 교육청·학교마다 달라요(대체로 3만~4만 원). 행정실에 확인해 주세요.</p>
       ${capMsg ? `<p class="set-msg err" role="alert">${esc(capMsg)}</p>` : ''}
-      <div class="row"><button class="btn primary" type="button" data-set="saveMeetCap">저장</button></div>`)),
+      <div class="row"><button class="btn primary" type="button" data-set="saveMeetCap">저장</button><span class="muted" data-unsaved="cap" role="status"${typed.cap == null ? ' hidden' : ''}>아직 저장하지 않았어요</span></div>`)),
   about: () => {
     if (!appVer && window.__TAURI__ && window.__TAURI__.core) window.__TAURI__.core.invoke('app_version').then(v => { appVer = String(v || ''); if (curTab === 'about') again(); }).catch(() => {});
     return page('정보', '쌤비서의 버전과 라이선스, 함께 쓴 공개 소프트웨어예요.',
@@ -278,9 +278,11 @@ async function toggleLic(k) {
   if (curTab === 'about') again();
 }
 
+/* 저장하지 않은 값: 다른 칸을 저장하거나 다른 탭에 다녀와도 치던 값이 그대로(저장하면 지움). school은 학교 정보 칸 전체(위 school에 담음) */
+const typed = { limit: null, cap: null, school: null };
 let curTab = 'roster';
 function render(tab, section) {
-  if (tab !== curTab) { msg = ''; capMsg = ''; school = null; aiMsg = null; }
+  if (tab !== curTab) { msg = ''; capMsg = ''; if (!typed.school) school = null; aiMsg = null; }
   const entering = tab === 'years' && (curTab !== 'years' || yrList === null);
   curTab = tab;
   if (entering) loadYears();
@@ -502,8 +504,8 @@ document.addEventListener('click', e => {
     else if (a === 'goYear') askGo(+b.dataset.y);
     else if (a === 'delYear') askDel(+b.dataset.y);
     else if (a === 'handover') goMenu('etc', 'handover'); // 문서·소통 › 인수인계서
-    else if (a === 'addBreak') { school = { ...readSchool(), breaks: [...readBreaks(), { label: '', from: '', to: '' }] }; again(); }
-    else if (a === 'delBreak') { const br = readBreaks(); br.splice(+b.dataset.i, 1); school = { ...readSchool(), breaks: br }; again(); }
+    else if (a === 'addBreak') { school = { ...readSchool(), breaks: [...readBreaks(), { label: '', from: '', to: '' }] }; typed.school = 1; again(); }
+    else if (a === 'delBreak') { const br = readBreaks(); br.splice(+b.dataset.i, 1); school = { ...readSchool(), breaks: br }; typed.school = 1; again(); }
     else if (a === 'saveSchool') {
       const s = readSchool();
       const bad = s.breaks.find(x => x.from && x.to && x.from > x.to);
@@ -512,18 +514,18 @@ document.addEventListener('click', e => {
       if (empty) { msg = `「${empty.label || '이름 없는 기간'}」의 시작일과 끝일을 모두 넣어 주세요.`; school = s; again(); return; }
       const saved = setSchool({ ...s, year: pickYear(s.year) });
       if (!saved) { msg = FULL; school = s; again(); return; }
-      msg = ''; school = saved; again(); toast('학교 정보를 저장했어요');
+      msg = ''; school = saved; typed.school = null; again(); toast('학교 정보를 저장했어요');
     } else if (a === 'saveMeetCap') {
       const r = setMeetCap(box.querySelector('#meetCap').value);
       if (r === 'full') { capMsg = FULL; again(); return; }
       if (!r) { capMsg = '1인 상한은 1원 이상으로 넣어 주세요.'; again(); return; }
-      capMsg = ''; again(); toast(`협의회 1인 상한을 ${won(getMeetCap())}원으로 정했어요`);
+      capMsg = ''; typed.cap = null; again(); toast(`협의회 1인 상한을 ${won(getMeetCap())}원으로 정했어요`);
     } else if (a === 'saveLimit') {
       const v = box.querySelector('#limitWon').value;
       const r = setPurchaseLimit(v);
       if (r === 'full') { msg = FULL; again(); return; }
       if (!r) { msg = '기준 금액은 1원 이상으로 넣어 주세요.'; again(); return; }
-      msg = ''; again(); toast(`계약 기준 금액을 ${won(getPurchaseLimit())}원으로 정했어요`);
+      msg = ''; typed.limit = null; again(); toast(`계약 기준 금액을 ${won(getPurchaseLimit())}원으로 정했어요`);
     }
     return;
   }
@@ -545,6 +547,14 @@ document.addEventListener('click', e => {
     box.querySelectorAll('[data-theme-pick] input').forEach(i => { i.checked = i.value === pick.dataset.themePick; });
     themeFont(id);
   }
+});
+
+document.addEventListener('input', e => {
+  if (!box || !box.contains(e.target)) return;
+  const t = e.target, k = t.id === 'limitWon' ? 'limit' : t.id === 'meetCap' ? 'cap' : curTab === 'school' && (/^sch/.test(t.id) || t.dataset.break) ? 'school' : '';
+  if (!k) return;
+  if (k === 'school') { school = readSchool(); typed.school = 1; } else typed[k] = t.value;
+  const n = box.querySelector(`[data-unsaved="${k}"]`); if (n) n.hidden = false;
 });
 
 document.addEventListener('change', e => {

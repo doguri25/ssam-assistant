@@ -101,6 +101,21 @@ await run('fix1224-ui', [
     const c = await page.evaluate(() => { const b = document.createElement('button'); b.className = 'btn primary'; b.textContent = '만들기'; const box = document.querySelector('section[data-menu="etc"]'); box.append(b); const on = getComputedStyle(b).backgroundColor; b.disabled = true; b.style.transition = 'none'; const off = getComputedStyle(b).backgroundColor; b.remove(); return [on, off]; });
     assert(c[0] !== c[1], c.join());
   }],
+  ['설정: 저장하지 않은 값은 옆 칸을 저장하거나 다른 탭에 다녀와도 그대로, 저장하면 표시가 사라짐', async () => {
+    const note = k => page.isVisible(`[data-unsaved="${k}"]`);
+    await go('settings', 'purchase');
+    await page.fill('#limitWon', '3000000'); await page.fill('#meetCap', '45000');
+    assert(await note('limit') && await note('cap'), '표시 없음');
+    await page.click('[data-set="saveLimit"]');
+    assert(await page.inputValue('#meetCap') === '45000' && !(await note('limit')) && await note('cap'), '옆 칸 값이 사라짐');
+    await go('settings', 'school'); await page.fill('#schName', '새싹초등학교');
+    await go('settings', 'purchase');
+    assert(await page.inputValue('#meetCap') === '45000', '다른 탭에 다녀오니 사라짐');
+    await page.click('[data-set="saveMeetCap"]'); assert(!(await note('cap')), '저장했는데 표시가 남음');
+    await go('settings', 'school');
+    assert(await page.inputValue('#schName') === '새싹초등학교' && await note('school'), '학교 이름이 사라짐');
+    await page.click('[data-set="saveSchool"]'); assert(!(await note('school')), '저장했는데 표시가 남음(학교)');
+  }],
   ['페이지 오류 없음', async () => assert(!errors.length, errors.join(' | '))],
 ]);
 await close();
