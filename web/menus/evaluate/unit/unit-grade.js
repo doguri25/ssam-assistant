@@ -41,8 +41,9 @@ function norm(s, list = false) {
 export const normShort = s => norm(s);
 // 큰 수로 읽은 것과 목록으로 읽은 것(「1,500」 → 1500 · 1,500): 둘 중 하나라도 같으면 같은 답
 const readings = s => [...new Set([norm(s), norm(s, true)])];
+// 끝의 「등」은 띄어 썼거나 문장 부호 뒤일 때만 뗌(「평등」·「일등」의 끝 글자는 답).
 // 「/」는 「또는」으로 나눔. 단 양쪽이 수(3/4)면 분수 하나
-const splitShort = answer => String(answer || '').replace(/^\s*\(\s*예\s*\)\s*/, '').replace(/\s*등\s*$/, '').split(/\s*(?<!\d\s*)\/\s*|\s*\/(?!\s*\d)\s*|\s+또는\s+/);
+const splitShort = answer => String(answer || '').replace(/^\s*\(\s*예\s*\)\s*/, '').replace(/[\s.,·]+등\s*$/, '').split(/\s*(?<!\d\s*)\/\s*|\s*\/(?!\s*\d)\s*|\s+또는\s+/);
 export const shortAnswers = answer => splitShort(answer).map(normShort).filter(Boolean);
 function sameShort(answer, read) {
   const got = new Set(readings(read).filter(Boolean));

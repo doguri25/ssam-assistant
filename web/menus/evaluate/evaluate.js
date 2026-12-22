@@ -2172,7 +2172,7 @@ function renderAll() {
    처음 보는 화면: 평가계획(문장 모음)을 쓰는 중이면 문장 모음, 아니면 학생별 글이 있을 때 학생별. 고른 화면은 이번 실행 동안 그대로 */
 // 글 쓰기 틀 조각(record/record.js → window.SSAM.record) — 아래 행특 「생활기록부 글 쓰기 틀」 설명
 const REC = () => (window.SSAM && window.SSAM.record) || null;
-const PYR = { view: '', sub: null, sel: 0, pick: {}, recs: null, loading: false, busyRow: null, edit: false };
+const PYR = { view: '', sub: null, sel: 0, pick: {}, recs: null, loading: false, busyRow: null, edit: false, markQ: Promise.resolve() };
 function pyRecView() {
   let v = $('#pyRecView');
   if (!v) { v = document.createElement('section'); v.id = 'pyRecView'; v.className = 'pyrec'; v.hidden = true; $('#planView').after(v); }
@@ -2287,7 +2287,7 @@ function renderPyRec() {
 }
 /* 고친 글을 그 자리에: 단원평가 평어 → unit:pyeongeo:<교과>, 평가지 채점 → 그 기록(연 기록이면 화면의 학생). AI가 바꾼 채점 글은 사용함 표시를 지움.
    sub·no: 그 글의 교과·번호(AI가 쓰는 동안 다른 학생·교과로 옮겨도 처음 학생 칸에 쓰게 — 없으면 지금 고른 학생) */
-async function pySave(x, text, ev, { ai = false, mark = false, sub = PYR.sub, no = PYR.sel } = {}) {
+async function pySave(x, text, ev, { ai = false, sub = PYR.sub, no = PYR.sel } = {}) {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
   if (x.src === 'unit') { if (!REC().pyUnitSave(sub, Number(no), { text: t, ev })) return false; }
   else {
@@ -2295,7 +2295,7 @@ async function pySave(x, text, ev, { ai = false, mark = false, sub = PYR.sub, no
     if (!s) { b = await GRStore.get(x.gid); s = b && (b.students || []).find(y => y.id === x.sid); }
     if (!s || s.writing) return false;
     if (s.text !== t) delete s.trv;
-    s.text = t; if (ev && t) s.ev = ev; else delete s.ev; if (ai) s.d = 0; if (mark) s.d = 1;
+    s.text = t; if (ev && t) s.ev = ev; else delete s.ev; if (ai) s.d = 0;
     if (b) { if (Store.mode === 'db') writeDoc(Store.base() + '/g_' + x.gid, b); else if (Store.mode === 'local' && !Store.lsSet('ssam:gr:' + x.gid, b)) return false; }
     else { GRStore.save(); if (S.mode === 'gr') renderGRResults(); }
     if (b) jdSync(x.gid, b);
@@ -2336,10 +2336,27 @@ function pyNeisNos(nos) {
   return Array.from({ length: max }, (_, i) => i + 1).filter(n => !ex.has(n));
 }
 function pyNeisSrc(map) {
+  const marks = [];
   return { key: 'py', what: '교과 평어', field: '교과 학습 발달 상황', title: pySubName(PYR.sub),
     text: id => { const x = pyCur(map, +id); return x ? x.text.trim() : ''; }, no: id => +id,
-    mark: id => { const x = pyCur(map, +id); if (x && x.src === 'gr' && x.text.trim()) pySave(x, x.text, x.ev, { mark: true }); },
-    saved: () => { if (GR.id) GRStore.save(); if (S.mode === 'pyeongeo') renderPyRec(); } };
+    mark: id => { const x = pyCur(map, +id); if (x && x.src === 'gr' && x.text.trim()) marks.push(x); },
+    saved: () => { const xs = marks.splice(0); PYR.markQ = PYR.markQ.then(() => pyMarkUsed(xs)).catch(() => {}).then(() => { if (S.mode === 'pyeongeo' && !PYR.edit) renderPyRec(); }); } };
+}
+/* 나이스에 넣은 채점 평어에 사용함 표시: 기록마다 한 번 읽고 한 번 씀(학생마다 따로 쓰면 마지막 학생만 남음). 그새 글이 바뀐 학생은 표시하지 않음 */
+async function pyMarkUsed(xs) {
+  const flat = v => String(v || '').replace(/\s+/g, ' ').trim(), same = (s, x) => s && !s.writing && flat(s.text) === flat(x.text);
+  for (const gid of new Set(xs.map(x => x.gid))) {
+    const mine = xs.filter(x => x.gid === gid), b = gid === GR.id ? null : await GRStore.get(gid), open = gid === GR.id;
+    const rows = open ? GR.students : (b && b.students) || [], hit = [];
+    for (const x of mine) { const s = rows.find(y => y.id === x.sid); if (same(s, x)) { s.d = 1; hit.push(x); } }
+    if (!hit.length) continue;
+    if (open) { GRStore.save(); if (S.mode === 'gr') renderGRResults(); }
+    else {
+      if (Store.mode === 'db') writeDoc(Store.base() + '/g_' + gid, b); else if (Store.mode === 'local' && !Store.lsSet('ssam:gr:' + gid, b)) continue;
+      jdSync(gid, b);
+    }
+    for (const x of hit) { const c = pyGrStu(x); if (same(c, x)) c.d = 1; }
+  }
 }
 document.addEventListener('click', async e => {
   const t = e.target; if (!t || !t.closest) return;
@@ -2368,7 +2385,9 @@ document.addEventListener('click', async e => {
   else if (a === 'neis') neisCopyAll(pyNeisSrc(map), pyNeisNos(nos).map(String));
   else if (a === 'redo' && x) {
     if (x.src === 'unit') { R.pyOpenUnit(PYR.sub, PYR.sel); toast('단원평가 결과에서 [평어 쓰기]로 다시 써요', 4000); }
-    else { if (x.gid !== GR.id) await grOpenHistory(x.gid); setMode('gr'); const s = grStudent(x.sid); if (s) { if (s.level && s.status === 'done' && !grBusy()) { s.stale = true; grWrite([s.id]); toast(`${s.no}번 평어를 다시 써요`); } } }
+    // 채점·평어를 쓰는 중이면 열지도 옮겨 가지도 않음(하던 채점과 올린 평가지가 그대로 남게)
+    else if (grBusy()) toast('평가지 채점이 하던 일을 마친 뒤에 다시 눌러 주세요', 4000);
+    else { if (x.gid !== GR.id) await grOpenHistory(x.gid); if (GR.id !== x.gid) return; setMode('gr'); const s = grStudent(x.sid); if (s) { if (s.level && s.status === 'done' && !grBusy()) { s.stale = true; grWrite([s.id]); toast(`${s.no}번 평어를 다시 써요`); } } }
   }
 });
 document.addEventListener('change', e => {
@@ -3329,12 +3348,14 @@ function hkEvMerged(s, r) {
   const fresh = hkEvList(s).filter(e => !base.some(b => b.label === e.label)).map(e => ({ ...e, id: 'm' + ++n }));
   return [...base, ...fresh];
 }
+/* 고른 글(다 씀)은 하나만: 다른 후보를 다시 고르면 앞서 고른 표시는 지움 */
+const hkUse = (s, r) => { s.results.forEach(x => { x.d = x === r ? 1 : 0; }); s.done = 1; s.err = ''; };
 /* 나이스 차례로 복사: 학생마다 지금 글(고른 후보, 없으면 가운데 후보) — 넣은 글은 고른 글(다 씀)로 */
 const HK_NEIS_SRC = {
   key: 'hk', what: '행특', field: '행동특성 및 종합의견', title: '행동특성',
   text: id => { const s = hkStudent(id), r = s && hkCurRes(s); return r ? r.t : ''; },
   no: id => { const s = hkStudent(id); return s ? s.no : 0; },
-  mark: id => { const s = hkStudent(id), r = s && hkCurRes(s); if (r && r.t) { r.d = 1; s.done = 1; } },
+  mark: id => { const s = hkStudent(id), r = s && hkCurRes(s); if (r && r.t) hkUse(s, r); },
   saved: () => { HKStore.save(); if (S.mode === 'hk') { renderHKList(); renderHKEditor(); } }
 };
 /* [고치기]: 고칠 문장 하나를 근거로 다시 씀(AI 한 문장, 이름은 가려 보냄) · [이 근거로 문장 더하기]: 근거 하나로 끝에 한 문장.
@@ -3474,9 +3495,9 @@ async function hkRun(id) {
   if (S.mode === 'hk') { renderHKList(); hkEditorSoft(id); }
   try {
     const want = HK.settings.variants;
-    const keep = (s.results || []).filter(r => r.d);
+    const was = new Map((s.results || []).map(r => [r, r.t])), used = (s.results || []).filter(r => r.d);
     const list = hkEvList(s); // 근거: 메모 조각(이 목록을 후보마다 함께 저장)
-    const text = await hkCall(hkPrompt(s, want, keep.map(r => r.t), list), ctl.signal);
+    const text = await hkCall(hkPrompt(s, want, used.map(r => r.t), list), ctl.signal);
     let outs = hkParse(text, list).slice(0, want);
     if (!outs.length) throw { code: 'empty_completion' };
     // 범위 밖이면 두 번까지 고쳐 쓰기
@@ -3489,6 +3510,9 @@ async function hkRun(id) {
       }
       fixed.push(hkOut(o, list, true));
     }
+    // 고른 글(복사함)은 두고 나머지 후보는 새 글로 바꿈. 쓰는 동안 고치거나 고치는 중인 후보가 있으면 모두 두고 새 글을 뒤에 더함
+    const old = s.results || [], touched = old.some(r => r.edit || r.busy || was.get(r) !== r.t), keep = touched ? old.slice() : old.filter(r => r.d);
+    if (!touched) delete HK.cand[id];
     s.results = [...keep, ...fixed.map(o => ({ t: o.t, d: 0, ...(o.ev ? { ev: o.ev } : {}) }))];
     s.rl = 0; concOk();
     // 검토 AI: 새 후보만 (메인 결과는 먼저 보여 줌)
@@ -3733,7 +3757,7 @@ document.addEventListener('click', e => {
     const s = hkStudent(HK.sel); const r = s && s.results[+pick.dataset.pick]; if (!r) return;
     copyText(r.t).then(ok => {
       if (!ok) { selectText(pick); toast('자동 복사가 막혔어요. 선택된 글을 Ctrl+C로 복사해 주세요.', 4000); return; }
-      const was = r.d; r.d = 1; s.done = 1; HKStore.save(); renderHKEditor(); renderHKList();
+      const was = r.d; hkUse(s, r); HKStore.save(); renderHKEditor(); renderHKList();
       toast(was ? '다시 복사했어요' : `${s.no}번 행특을 복사했어요 · 완료로 표시했어요`);
     });
     return;
@@ -3789,7 +3813,7 @@ document.addEventListener('click', e => {
     const s = hkStudent(HK.sel); if (!s) return;
     if (!s.memo || !s.memo.trim()) { toast('메모를 먼저 넣어 주세요'); $('#hkMemo') && $('#hkMemo').focus(); return; }
     if (!engineReady()) { openSettings(); return; }
-    s.results = (s.results || []).filter(r => r.d); HK.err = '';
+    HK.err = ''; // 있던 후보는 새 글을 받은 뒤에 바꿈(hkRun) — AI가 실패하면 그대로 남게
     hkEnqueue(s.id, true);
   }
   else if (act === 'all') {
@@ -3864,12 +3888,15 @@ function openHKBulk() {
       const over = sh.querySelector('#hkBulkOver').checked;
       // 엑셀에서 번호·이름·메모 칸을 함께 복사했으면 이름 칸은 빼고 메모만 (학생 이름은 저장하지도 AI로 보내지도 않음)
       const { rows, names } = hkMemoRows(sh.querySelector('#hkBulkBox').value);
-      let next = 1, n = 0;
+      let next = 1, n = 0, out = 0;
       const put = [];
       for (const r of rows) {
+        // 번호 없는 줄은 화면 목록 차례대로: 결번은 건너뜀
+        if (!r.no) while (CLASS.except.includes(next)) next++;
         const no = r.no || next, memo = r.memo;
         next = no + 1;
         if (!memo) continue; // 메모 칸이 빈 학생: 있던 메모는 그대로(자리만 셈)
+        if (!r.no && no > 60) { out++; continue; }
         let s = HK.students.find(x => x.no === no);
         if (!s) { s = { id: hkId(), no, label: '', memo: '', results: [], done: 0 }; HK.students.push(s); }
         s.memo = over || !s.memo ? memo : s.memo + ', ' + memo; n++; put.push(no);
@@ -3877,7 +3904,7 @@ function openHKBulk() {
       HK.students.sort((a, b) => a.no - b.no);
       if (!HK.sel && HK.students[0]) HK.sel = HK.students[0].id;
       // 넣은 번호도 보여 줌(차례가 밀렸는지 바로 알 수 있게)
-      HKStore.save(); closeSheet(); renderHK(); toast(`${n}명의 메모를 넣었어요${n ? `(${nosText(put)})` : ''}${names ? ` · 이름 칸 ${names}개는 빼고 넣었어요` : ''}`, names || n ? 5000 : undefined);
+      HKStore.save(); closeSheet(); renderHK(); toast(`${n}명의 메모를 넣었어요${n ? `(${nosText(put)})` : ''}${names ? ` · 이름 칸 ${names}개는 빼고 넣었어요` : ''}${out ? ` · 60번을 넘는 ${out}줄은 넣지 않았어요` : ''}`, names || n ? 5000 : undefined);
     }));
 }
 
@@ -5023,6 +5050,8 @@ function grWritePrompt(lv, group, avoid, lists) {
 }
 
 /* ---------- 채점 ---------- */
+// AI가 준 점수: 수가 아니면(null·빈 글 등) NaN — Number(null)은 0이라 0점으로 읽히지 않게
+const grNum = v => (typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Math.round(Number(v)) : NaN);
 const FATAL = ['not_granted', 'sampling_disabled', 'auth', 'bad_model', 'blocked', 'no_engine', 'quota', 'session_expired', 'images_unavailable', 'ocr_failed'];
 async function grGrade(st) {
   const ctl = new AbortController();
@@ -5036,17 +5065,21 @@ async function grGrade(st) {
     const parts = grGradeParts(st, crit.length);
     const r = await generate(parts.own, { signal: ctl.signal, images: imgs, shared: { text: parts.shared, images: crit }, fresh: true, careful: true, task: 'grade', meter: GR.meter });
     const j = grJSON(r.text);
-    const sc = Math.round(Number(j.score));
-    if (!Number.isFinite(sc)) throw { code: 'bad_json' };
+    let sc = grNum(j.score);
+    // 점수를 정하지 못한 답(null·빈 글): 다시 물어도 같을 수 있어 멈추지 않고 「알아보기 어려움」으로 선생님께 확인받음
+    const noScore = j.score === null || (typeof j.score === 'string' && !j.score.trim());
+    if (!Number.isFinite(sc) && !noScore) throw { code: 'bad_json' };
     const prevLevel = st.level;
     // 기준표로 채점하면 요소별 수준·기준 점수를 남기고 점수는 기준 점수 −4~+4로 자름
     // (기준표 없이 다시 채점하면 지난 요소별 수준은 이 점수와 맞지 않아 지움)
-    const rbo = grRbOf(j), score = grClampScore(sc, rbo && rbo.rbBase);
+    const rbo = grRbOf(j);
+    if (noScore) sc = (rbo && rbo.rbBase) || 0;
+    const score = grClampScore(sc, rbo && rbo.rbBase);
     grPutRb(st, rbo);
     Object.assign(st, {
       score0: score, score,
       summary: String(j.summary || '').trim(), evidence: Array.isArray(j.evidence) ? j.evidence.map(String).slice(0, 5) : [],
-      strengths: String(j.strengths || '').trim(), improve: String(j.improve || '').trim(), unreadable: !!j.unreadable,
+      strengths: String(j.strengths || '').trim(), improve: String(j.improve || '').trim(), unreadable: !!j.unreadable || noScore,
       status: 'done'
     });
     delete st.memo; // 요약은 이제 AI가 쓴 것
@@ -5156,7 +5189,7 @@ async function grCalibrate(signal) {
     const r = await generate(grCalibPrompt(list), { fresh: true, careful: true, signal, task: 'grade' });
     const arr = grJSON(r.text);
     if (!Array.isArray(arr)) return;
-    const m = new Map(arr.map(x => [Number(x.no), Math.round(Number(x.score))]));
+    const m = new Map(arr.map(x => [Number(x.no), grNum(x.score)]));
     let hit = 0;
     // 기준표로 채점했으면 학생마다 기준 점수 −4~+4 안으로(요소별 수준은 그대로)
     for (const s of list) { const v = m.get(s.no); if (Number.isFinite(v)) { s.score = grClampScore(v, s.rbBase); hit++; } }
@@ -5203,7 +5236,7 @@ async function grReviewScores(signal) {
         if (!imgs.length) continue;
         const parts = grGradeParts(st, crit.length);
         const r = await generate(parts.own, { signal, images: imgs, shared: { text: parts.shared, images: crit }, fresh: true, careful: true, use, role: 'review', logAs: 'grade', meter: GR.meter });
-        const j = grJSON(r.text), sc = Math.round(Number(j && j.score));
+        const j = grJSON(r.text), sc = grNum(j && j.score);
         if (!Number.isFinite(sc)) continue;
         // 기준표로 채점했으면 검토 답의 요소별 수준으로 기준 점수를 셈해 자르고, 두 의견을 고를 때 함께 씀
         const rbo = grRbOf(j), v = grClampScore(sc, rbo && rbo.rbBase);

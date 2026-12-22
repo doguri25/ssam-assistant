@@ -211,6 +211,8 @@ async function imagesFor(a, i) {
   return out;
 }
 const STOP = ['auth', 'quota'];
+/* 채점에 쓰는 문항·기준. 채점하는 동안 2단계에서 바뀌면(문항 빼기·정답 고치기) 옛 번호·옛 기준의 답이라 쓰지 않음 */
+const itemsSig = a => JSON.stringify(a.items.map(it => [it.no, it.type, it.ask, it.answer, it.ok, it.part].map(v => v || '')));
 async function gradeOne(id, i, meter) {
   const a0 = getActivity(id), no = a0 && a0.students[i] && a0.students[i].no;
   if (no == null) return;
@@ -225,6 +227,11 @@ async function gradeOne(id, i, meter) {
     const r = normGrade(v, a0.items);
     const a = getActivity(id), s = a && a.students[i];
     if (!s || s.no !== no) return;
+    if (itemsSig(a) !== itemsSig(a0)) { // 지난 결과가 있으면 「다시 채점」, 없으면 대기 그대로
+      if (s.status === 'done') { s.stale = true; commitAct(a); }
+      if (G.run && G.run.id === id) G.run.changed = true;
+      return;
+    }
     // 선생님이 고친 칸은 그대로, AI가 새로 매긴 칸은 처음 값(ai0)도 기억
     s.marks = mergeMarks(a.items, s.marks, r.marks);
     // 선생님이 고친 잘한 점·더 해 볼 점도 그대로(비운 칸은 AI 글로 채움)
@@ -257,7 +264,7 @@ async function reviewOne(id, i, no, images, signal, meter) {
   const v = await reviewJSON('grade', parts.own, { shared: { text: parts.shared }, images, signal, valid: x => Array.isArray(x) || !!(x && Array.isArray(x.items)), meter });
   if (!v || signal.aborted || v.error === 'cancelled') return; // 멈추기는 검토 실패가 아님
   const a2 = getActivity(id), s2 = a2 && a2.students[i];
-  if (!s2 || s2.no !== no) return;
+  if (!s2 || s2.no !== no || itemsSig(a2) !== itemsSig(a)) return;
   if (v.error) { s2.rvErr = 1; commitAct(a2); refresh(id); return; }
   for (const r of normReview(v, cells.map(c => c.no))) { const c = s2.marks[r.no]; if (c && r.mark !== c.mark) c.rv = { mark: r.mark, why: r.why }; }
   commitAct(a2); refresh(id);
@@ -281,6 +288,7 @@ async function gradeAll(id) {
   // 처음 3명(Claude 계정은 2명), 잘되면 4명까지, 한도면 줄이고 20초 쉬었다가 이어 감(스펙 2026-11-03 4장)
   const r = await runPool(run, i => (G.run === run ? gradeOne(id, i, meter) : null), { start: acc ? 2 : 3, max: acc ? 2 : 4, warm: true, onWait: on => { run.wait = on; refresh(id); } });
   if (r.gaveUp && G.run === run) toast(`채점을 멈췄어요. ${ai.errorMessage('rate_limited')} 남은 학생은 [채점 시작]으로 이어서 해요.`, 9000);
+  if (run.changed && G.run === run && !r.gaveUp) toast('채점하는 동안 문항이나 기준이 바뀌었어요. 그때 채점하던 학생은 다시 채점해 주세요.', 9000);
   const tot = meter.total(), a2 = getActivity(id);
   if (a2 && (tot.sent || tot.out)) { a2.aiUse = { at: Date.now(), ...tot }; G.usedNow.add(id); commitAct(a2); }
   if (G.run === run) G.run = null;
