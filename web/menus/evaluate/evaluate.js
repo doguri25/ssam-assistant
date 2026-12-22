@@ -3878,34 +3878,55 @@ function nosText(nos) {
   }
   return out.join('·') + '번';
 }
-function openHKBulk() {
+function openHKBulk(text = '', over = true) {
   openSheet(`<h3>메모 한꺼번에 넣기</h3>
     <p class="muted" style="margin:0">한 줄에 학생 한 명씩 넣어요. 줄 앞에 번호를 쓰면 그 번호 학생에게, 번호가 없으면 차례대로 들어가요. 엑셀에서 번호 칸과 메모 칸을 함께 복사해 붙여넣어도 돼요. 이름 칸은 빼고 넣어요.</p>
-    <textarea class="field" id="hkBulkBox" rows="10" placeholder="1 성실함, 1인 1역 꾸준함, 발표 자신감 생김&#10;2 친구를 잘 도와줌, 정리정돈 잘함&#10;3	독서를 즐김, 질문을 많이 함"></textarea>
-    <label class="switch"><input type="checkbox" id="hkBulkOver" checked>이미 있는 메모는 새 메모로 바꾸기</label>
+    <textarea class="field" id="hkBulkBox" rows="10" placeholder="1 성실함, 1인 1역 꾸준함, 발표 자신감 생김&#10;2 친구를 잘 도와줌, 정리정돈 잘함&#10;3	독서를 즐김, 질문을 많이 함">${esc(text)}</textarea>
+    <label class="switch"><input type="checkbox" id="hkBulkOver"${over ? ' checked' : ''}>이미 있는 메모는 새 메모로 바꾸기</label>
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="button" id="hkBulkOk">넣기</button></div>`,
     sh => sh.querySelector('#hkBulkOk').addEventListener('click', () => {
-      const over = sh.querySelector('#hkBulkOver').checked;
+      const over = sh.querySelector('#hkBulkOver').checked, text = sh.querySelector('#hkBulkBox').value, M = MEMO_NAMES();
       // 엑셀에서 번호·이름·메모 칸을 함께 복사했으면 이름 칸은 빼고 메모만 (학생 이름은 저장하지도 AI로 보내지도 않음)
-      const { rows, names } = hkMemoRows(sh.querySelector('#hkBulkBox').value);
-      let next = 1, n = 0, out = 0;
-      const put = [];
-      for (const r of rows) {
-        // 번호 없는 줄은 화면 목록 차례대로: 결번은 건너뜀
-        if (!r.no) while (CLASS.except.includes(next)) next++;
-        const no = r.no || next, memo = r.memo;
-        next = no + 1;
-        if (!memo) continue; // 메모 칸이 빈 학생: 있던 메모는 그대로(자리만 셈)
-        if (!r.no && no > 60) { out++; continue; }
-        let s = HK.students.find(x => x.no === no);
-        if (!s) { s = { id: hkId(), no, label: '', memo: '', results: [], done: 0 }; HK.students.push(s); }
-        s.memo = over || !s.memo ? memo : s.memo + ', ' + memo; n++; put.push(no);
-      }
-      HK.students.sort((a, b) => a.no - b.no);
-      if (!HK.sel && HK.students[0]) HK.sel = HK.students[0].id;
-      // 넣은 번호도 보여 줌(차례가 밀렸는지 바로 알 수 있게)
-      HKStore.save(); closeSheet(); renderHK(); toast(`${n}명의 메모를 넣었어요${n ? `(${nosText(put)})` : ''}${names ? ` · 이름 칸 ${names}개는 빼고 넣었어요` : ''}${out ? ` · 60번을 넘는 ${out}줄은 넣지 않았어요` : ''}`, names || n ? 5000 : undefined);
+      const { rows, names } = M && M.bulk ? M.bulk(text, inClass) : hkMemoRows(text);
+      const asks = rows.filter(r => r.ask);
+      if (asks.length) hkBulkAsk(asks, split => hkBulkPut(M.settle(rows, split), names, over), () => openHKBulk(text, over));
+      else hkBulkPut(rows, names, over);
     }));
+}
+/* 한 줄에 여러 학생이 있는 것 같지만 분명하지 않으면(「3번 5번 청소를 잘함」) 나눈 안을 보여 주고 물음 */
+function hkBulkAsk(asks, put, back) {
+  const part = r => { const by = []; for (const p of r.ask) { const o = by.find(x => x.memo === p.memo); if (o) o.nos.push(p.no); else by.push({ nos: [p.no], memo: p.memo }); } return by.map(x => `<br><b>${esc(nosText(x.nos))}</b> ${esc(x.memo) || '(메모 없음)'}`).join(''); };
+  openSheet(`<h3>한 줄에 여러 학생이 있는 것 같아요</h3>
+    <p class="muted" style="margin:0">나누면 아래처럼 들어가요. 나누지 않으면 줄 앞 번호 학생에게 한 줄이 모두 들어가요.</p>
+    <div id="hkBulkAsk">${asks.slice(0, 6).map(r => `<p style="margin:8px 0">「${esc(r.line)}」${part(r)}</p>`).join('')}${asks.length > 6 ? `<p class="muted" style="margin:0">이런 줄이 ${asks.length - 6}개 더 있어요.</p>` : ''}</div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="hkBulkBack">고쳐 쓰기</button><button class="btn" type="button" id="hkBulkKeep">나누지 않고 넣기</button><button class="btn primary" type="button" id="hkBulkSplit">나눠서 넣기</button></div>`,
+  sh => {
+    sh.querySelector('#hkBulkBack').addEventListener('click', back);
+    sh.querySelector('#hkBulkKeep').addEventListener('click', () => put(false));
+    sh.querySelector('#hkBulkSplit').addEventListener('click', () => put(true));
+  });
+}
+function hkBulkPut(rows, names, over) {
+  let next = 1, out = 0;
+  const put = new Set();
+  for (const r of rows) {
+    // 번호 없는 줄은 화면 목록 차례대로: 결번은 건너뜀
+    if (!r.no) while (CLASS.except.includes(next)) next++;
+    const no = r.no || next, memo = r.memo;
+    next = no + 1;
+    if (!memo) continue; // 메모 칸이 빈 학생: 있던 메모는 그대로(자리만 셈)
+    if (!r.no && no > 60) { out++; continue; }
+    let s = HK.students.find(x => x.no === no);
+    if (!s) { s = { id: hkId(), no, label: '', memo: '', results: [], done: 0 }; HK.students.push(s); }
+    // 「바꾸기」는 있던 메모만: 이번에 같은 번호를 두 줄로 넣었으면 이어 붙임(앞 줄이 사라지지 않게)
+    s.memo = (over && !put.has(no)) || !s.memo ? memo : s.memo + ', ' + memo; put.add(no);
+  }
+  HK.students.sort((a, b) => a.no - b.no);
+  if (!HK.sel && HK.students[0]) HK.sel = HK.students[0].id;
+  // 넣은 번호도 보여 줌(차례가 밀렸는지 바로 알 수 있게). 학급 명단에 없는 번호는 목록에 보이지 않으니 알림
+  const list = [...put], n = list.length, hid = list.filter(no => !inClass(no));
+  HKStore.save(); closeSheet(); renderHK();
+  toast(`${n}명의 메모를 넣었어요${n ? `(${nosText(list)})` : ''}${names ? ` · 이름 칸 ${names}개는 빼고 넣었어요` : ''}${out ? ` · 60번을 넘는 ${out}줄은 넣지 않았어요` : ''}${hid.length ? ` · ${nosText(hid)}은 학급 명단에 없는 번호라 목록에 보이지 않아요(설정 › 학급 명단의 학생 수·예외 번호)` : ''}`, hid.length ? 8000 : names || n ? 5000 : undefined);
 }
 
 /* ---------- 탭 바꾸기 ---------- */
@@ -4185,12 +4206,13 @@ function jdEnter() {
   jdBlank(null); GR.settings.except = [];
   Object.assign(GR, { title: '', unitId: '', criteria: '', critImgs: [], critDocs: [], refs: [], refsAll: false, noMaskOk: false, _critCache: null });
 }
+const jdSetOf = id => { const b = Store.mode === 'local' && JM() && Store.lsGet('ssam:jd:' + id, null); return b && Array.isArray(b.classes) ? b : null; };
 /* 묶음 열기(ban: 그 반으로). 묶음이 없으면 false */
 async function jdOpenSet(id, ban = '') {
   if (Store.mode !== 'local' || !JM()) return false;
   if (JD.set && JD.set.id === id) { const k = JD.set.classes.findIndex(c => c.ban === ban); await jdGo(k >= 0 ? k : JD.set.cur, { quiet: true }); return true; }
-  const b = Store.lsGet('ssam:jd:' + id, null);
-  if (!b || !Array.isArray(b.classes)) return false;
+  const b = jdSetOf(id);
+  if (!b) return false;
   jdEnter();
   if (JD.memOf !== id) { for (const m of JD.mem.values()) grFreePages(m.pages); JD.mem.clear(); JD.memOf = id; }
   JD.set = b; JD.recs = new Map();
@@ -4228,7 +4250,9 @@ const jdToGrade = c => { const r = jdRec(c); return ((r && r.students) || []).fi
 // 채점은 모두 했는데 수준을 아직 나누지 않은 학생(점수를 맞추는 중에 멈춘 반). 채점할 학생이 남았는데 평가지가 없으면(화면을 새로 연 뒤) 셈하지 않음
 const grGraded = s => (s.status ? s.status === 'done' : s.score != null || !!s.given);
 const jdToRank = c => { const st = ((jdRec(c) || {}).students || []).filter(s => !s.skip); return st.every(s => grGraded(s) || (s.pages && s.pages.length)) ? st.filter(s => grGraded(s) && !s.level).length : 0; };
-const jdHasResult = () => !!jdClass() && GR.students.some(s => !s.skip && (s.level || s.text));
+// 결과가 있는 학생: 점수만 있고 수준을 아직 안 나눈 학생(채점하다 멈춘 반)도 — 새 평가지를 올리면 그 점수도 지워지므로
+const jdKeeps = s => !s.skip && (s.level || s.text || grGraded(s));
+const jdHasResult = () => !!jdClass() && GR.students.some(jdKeeps);
 /* 다른 화면(교과 평어 학생별·기재 점검)이 그 반 기록을 바로 고쳤을 때: 쥐고 있던 사본도 맞춤(다음 저장이 되돌리지 않게) */
 function jdSync(gid, b) {
   if (JD.recs.has(gid)) JD.recs.set(gid, b);
@@ -4311,9 +4335,9 @@ async function jdFiles(files) {
   for (const f of [...files]) { const b = J.banOfFile(f.name, set.classes); if (b) by.set(b, [...(by.get(b) || []), f]); else lost.push(f); }
   if (!by.size) by.set(jdClass().ban, lost.splice(0));
   const plan = [...by].map(([ban, fs]) => ({ i: set.classes.findIndex(c => c.ban === ban), ban, fs }));
-  const has = plan.filter(x => ((jdRec(set.classes[x.i]) || {}).students || []).some(s => !s.skip && (s.level || s.text)));
+  const has = plan.filter(x => ((jdRec(set.classes[x.i]) || {}).students || []).some(jdKeeps));
   if (has.length) {
-    openSheet(`<h3>이미 결과가 있는 반이에요</h3><p class="muted" style="margin:0">${esc(has.map(x => J.banLabel(x.ban)).join(', '))}은 수준이나 평어가 있어요. 새 평가지로 채점하면 그 반의 지금 결과를 바꿔요.</p>
+    openSheet(`<h3>이미 결과가 있는 반이에요</h3><p class="muted" style="margin:0">${esc(has.map(x => J.banLabel(x.ban)).join(', '))}은 점수·수준이나 평어가 있어요. 새 평가지로 채점하면 그 반의 지금 결과를 바꿔요.</p>
       <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button>${plan.length > has.length ? '<button class="btn" type="button" id="jdKeep">그 반은 빼고 넣기</button>' : ''}<button class="btn primary" type="button" id="jdRedo">새로 채점하기</button></div>`, sh => {
       sh.querySelector('#jdRedo').addEventListener('click', () => { closeSheet(); jdPutFiles(plan, lost); });
       const k = sh.querySelector('#jdKeep'); if (k) k.addEventListener('click', () => { closeSheet(); jdPutFiles(plan.filter(x => !has.includes(x)), lost); });
@@ -4466,11 +4490,12 @@ document.addEventListener('click', async e => {
   else if (a === 'runAll') jdRunAll();
   else if (a === 'close') jdRewriteClose();
   else if (a === 'newSet') {
+    if (!(await grAskLose(grLosing('new'), '새 평가 열기', '새 평가를 열면'))) return;
     const from = JD.set, next = jdMake(from.classes, { subject: jdSubject(), settings: { ...JSON.parse(JSON.stringify(Object.fromEntries(JD_KEYS.map(k => [k, GR.settings[k]])))), mask: [] } });
     jdSave(); Store.lsSet('ssam:jd:' + next.id, next); Store.lsSet('ssam:jds', [next.id, ...Store.lsGet('ssam:jds', [])]);
     await jdOpenSet(next.id); renderGR(); toast('같은 반으로 새 평가를 열었어요. 지난 평가는 아래 「지난 전담 채점」에 있어요', 4500);
   }
-  else if (a === 'open') { if (await jdOpenSet(b.dataset.id)) renderGR(); }
+  else if (a === 'open') { const id = b.dataset.id; if (await grAskOpen(id) && await jdOpenSet(id)) renderGR(); }
   else if (a === 'clear') {
     const c = jdClass();
     openSheet(`<h3>${esc(jdLabel())}을 비울까요?</h3><p class="muted" style="margin:0">이 반의 수준·점수·평어와 올린 평가지를 지워요. 다른 반은 그대로예요.</p>
@@ -4972,6 +4997,7 @@ function grPutBundle(b) {
   // 학생 평가지를 끝난(멈춘·불러온) 채점에 넣을 때만 새 채점. 정답·기준만 넣으면 [정답표 파일]처럼 지금 채점에 더함(스캔·학생·결과는 그대로)
   const added = !stu.length && GR.pages.length && grActive().some(s => s.status === 'done');
   if (stu.length && jdKept()) {
+    if (grLeft(GR) && !b.lose) { grAskLose(grLeft(GR), '새 채점 시작', '지금 넣으면 새 채점이 되어').then(ok => { if (ok) grPutBundle({ ...b, lose: true }); else grFreePages(b.pages); }); return; }
     grNew(false);
     // 새 평가의 정답·기준도 함께 넣었으면 「새 채점」 단추처럼 지난 평가의 정답표·기준 글·제목을 비우고 새 것만 씀
     // (전담은 제목·기준을 모든 반이 함께 쓰므로 그대로)
@@ -5954,6 +5980,8 @@ async function grAddPages(files) {
   if (!files || !files.length) return;
   if (grBusy()) return;
   if (JD.on) { await jdFiles(files); return; } // 전담: 파일 이름의 반으로 나눠 넣음
+  // 채점하다 멈춘 곳에 더 올리면 새 채점이 되어 남은 평가지가 사라지므로 먼저 물음
+  if (jdKept() && !(await grAskLose(grLeft(GR), '새 채점 시작', '지금 올리면 새 채점이 되어'))) return;
   GR.loading = '평가지를 읽는 중'; renderGRBusy();
   try {
     const { pages, skipped } = await readFiles(files);
@@ -5968,6 +5996,30 @@ async function grAddPages(files) {
     toast(e && e.message === 'PDFJS' ? 'PDF를 읽는 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 사진(JPG·PNG)으로 올려 주세요.' : 'PDF를 읽지 못했어요. 암호가 걸린 파일인지 확인해 주세요.', 5000);
   } finally { GR.loading = ''; renderGR(); }
 }
+/* 올렸지만 아직 채점하지 않은 학생 수: 평가지 그림은 저장하지 않아서, 치우면 다시 올려야 함 */
+const grLeft = x => ((x && x.students) || []).filter(s => !s.skip && s.pages && s.pages.length && s.status !== 'done').length;
+/* 다른 채점을 열면 치워지는 「채점 전 평가지」 수. set: 전담 묶음 id(없으면 우리 반 채점).
+   우리 반 ↔ 전담을 오갈 때는 서로 치워 둔 것이 남으므로(JD.one·JD.mem) 같은 쪽의 것만 셈 */
+function grLosing(set) {
+  if (!set) return grLeft(JD.on ? JD.one : GR);
+  if (JD.set ? JD.set.id === set : JD.memOf === set) return 0;
+  let n = JD.set ? grLeft(GR) : 0;
+  for (const m of JD.mem.values()) n += grLeft(m);
+  return n;
+}
+/* 치워질 평가지가 있으면 먼저 물음 → 그래도 하면 true */
+function grAskLose(n, go, why) {
+  if (!n) return Promise.resolve(true);
+  return new Promise(res => {
+    let ok = false;
+    openSheet(`<div id="grLoseSheet"><h3>아직 채점하지 않은 평가지가 있어요</h3><p class="muted" style="margin:0">올려 둔 평가지 중 ${n}명은 아직 채점하지 않았어요. ${why} 그 평가지가 화면에서 사라져서, 채점하려면 다시 올려야 해요.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>그대로 두기</button><button class="btn primary" type="button" id="grLoseOk">${go}</button></div></div>`,
+    sh => sh.querySelector('#grLoseOk').addEventListener('click', () => { ok = true; closeSheet(); }));
+    const root = $('#sheetRoot'), obs = new MutationObserver(() => { if (!root.querySelector('#grLoseSheet')) { obs.disconnect(); res(ok && !grBusy()); } });
+    obs.observe(root, { childList: true, subtree: true });
+  });
+}
+const grAskOpen = set => grAskLose(grLosing(set), '지난 채점 열기', '다른 채점을 열면');
 // 채점 평어를 붙여넣으려고 준비해 둔 것만 풂 (창체 붙여넣기는 그대로)
 const neisIsGr = () => !NEIS.src || NEIS.src.key === 'gr';
 function grNew(keepPages) {
@@ -5983,8 +6035,13 @@ function grNew(keepPages) {
 async function grOpenHistory(id) {
   // 쓰는 중·붙여넣는 중에는 열지 않음(하던 일이 끊기고, 전담 반 기록이 묶음에서 떨어지지 않게)
   if (grBusy() || (neisIsGr() && NEIS.state === 'running')) { toast(grBusy() ? '평가지 채점이 하던 일을 마친 뒤에 열어 주세요' : '나이스에 붙여넣는 중이에요. 끝난 뒤에 열어 주세요', 4000); return; }
+  // 지금 열려 있는 채점이면 결과만 보여 줌(기록으로 다시 열면 올려 둔 평가지가 사라짐)
+  if (id === GR.id && GR.pages.length) { GR.rvw = null; GR.showRes = true; $('#grView').classList.add('show-pane'); renderGR(); return; }
+  if (JD.on && JD.one && JD.one.id === id && JD.one.pages.length) { jdLeave(); GR.showRes = true; $('#grView').classList.add('show-pane'); renderGR(); return; } // 전담에 다녀오는 동안 치워 둔 우리 반 채점
   const b = await GRStore.get(id);
   if (!b) { toast('채점 기록을 불러오지 못했어요'); return; }
+  // 아직 채점하지 않은 평가지가 치워지면 먼저 물음(말없이 사라지던 것)
+  if (!(await grAskOpen(b.jd && jdSetOf(b.jd.set) ? b.jd.set : ''))) return;
   // 전담 모드 기록이면 그 묶음의 그 반으로, 아니면 우리 반으로 돌아가 엶
   if (b.jd && await jdOpenSet(b.jd.set, b.jd.ban)) { GR.showRes = true; $('#grView').classList.add('show-pane'); renderGR(); return; }
   if (JD.on) jdLeave();
