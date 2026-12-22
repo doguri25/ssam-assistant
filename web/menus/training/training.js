@@ -258,7 +258,8 @@ function addStaff(list) {
   if (!putBoard({ ...b, staff: m.staff })) return;
   if (SS().closeSheet) SS().closeSheet();
   render();
-  toast(m.added ? `교직원 ${m.added}명을 넣었어요` : '이미 있는 이름이에요');
+  const fill = m.filled ? `이미 있던 ${m.filled}명은 부서를 채웠어요` : '';
+  toast(m.added ? `교직원 ${m.added}명을 넣었어요${fill && ` · ${fill}`}` : fill || '이미 있는 이름이에요');
 }
 /* 연수 대상: 아무것도 고르지 않으면 전 교직원 */
 const targetHTML = cur => `<fieldset class="tr-target"><legend class="lab">대상 <span class="muted">(고르지 않으면 전 교직원)</span></legend>${T.KINDS.map(k => `<label class="chk"><input type="checkbox" data-tr-tg value="${k}"${cur.includes(k) ? ' checked' : ''}> ${k}</label>`).join('')}</fieldset>`;
@@ -454,22 +455,25 @@ async function formFile(f) {
   if (probe.noName) { toast('응답에서 「이름·성명」 칸을 찾지 못했어요'); return; }
   const apply = cid => {
     const r = T.formResponses(rows, T.getBoard(), { cid });
-    let cur = T.getBoard(), put = 0, same = 0;
+    let cur = T.getBoard();
+    const put = new Set(), same = new Set(), lost = new Set(r.miss.filter(m => m.codeLost).map(m => m.name)); // 사람 수로 셈(연수를 여러 개 고른 응답도 한 명)
     // 한 사람이 여러 번 낸 응답은 마지막 것만(응답 시트는 시각 차례)
     const last = new Map();
     for (const h of r.hits) { const k = `${h.cid}|${h.sid}`, p = last.get(k); if (!p || (h.date || '') >= (p.date || '')) last.set(k, h); }
     for (const h of last.values()) {
       const old = T.markOf(cur, h.cid, h.sid);
       // 누적 응답 시트를 다시 넣을 때 이미 넣은 응답(같은 파일 주소)은 그대로 — 반려·확인·메모·이수일이 되돌아가지 않게(다시 낸 응답은 새 주소)
-      if (old && (old.link || '') === (h.link || '') && (old.code || '') === (h.code || '') && (h.link || h.code || old.file === '구글 폼')) { same++; continue; }
-      // 이수증에서 읽은 이수일·넣어 둔 파일은 그대로(폼 시각은 이수일이 아님), 반려한 칸은 새 응답 날짜로
-      cur = T.setMark(cur, h.cid, h.sid, old && old.s === 'ok' ? 'ok' : 'sent', { file: old && old.kept ? old.file : '구글 폼', link: h.link, code: h.code || (old && old.code) || '', date: (old && old.s !== 'back' && old.date) || h.date || '', note: '' });
-      put++;
+      if (old && (old.link || '') === (h.link || '') && (!h.code || old.code === h.code) && (h.link || h.code || old.file === '구글 폼')) { same.add(h.sid); continue; }
+      const m = T.formMark(old, h);
+      cur = T.setMark(cur, h.cid, h.sid, m.s, m);
+      put.add(h.sid);
+      if (h.codeLost && !m.code) lost.add(h.sid);
     }
-    if (put && !putBoard(cur)) return;
+    if (put.size && !putBoard(cur)) return;
+    const miss = new Set(r.miss.map(m => m.name)).size;
     for (const m of r.miss) boardPend.push({ name: m.name, sid: m.sid, cid: m.course, link: m.link, date: m.date, code: m.code, form: true });
     render();
-    toast(`구글 폼 응답 ${put}명을 「제출」로 넣었어요${same ? ` · ${same}명은 이미 넣은 응답이라 그대로 뒀어요` : ''}${r.miss.length ? ` · ${r.miss.length}명은 골라 주세요` : ''}`, 5000);
+    toast(`구글 폼 응답 ${put.size}명을 「제출」로 넣었어요${same.size ? ` · ${same.size}명은 이미 넣은 응답이라 그대로 뒀어요` : ''}${miss ? ` · ${miss}명은 골라 주세요` : ''}${lost.size ? ` · 연수를 여러 개 고른 ${lost.size}명은 이수번호가 어느 연수 것인지 몰라 비웠어요. 연수 이름을 눌러 넣어 주세요` : ''}`, lost.size ? 8000 : 5000);
   };
   if (probe.courseCol || b.courses.length === 1) { apply(''); return; }
   SS().openSheet(`<div id="trFormSheet"><h3>어느 연수 응답인가요?</h3><p class="muted" style="margin:0">응답에 연수 이름 칸이 없어요. 이 응답이 어느 연수 이수증인지 골라 주세요.</p>
@@ -597,7 +601,10 @@ document.addEventListener('click', async e => {
       const sid = (box.querySelector(`[data-tr-psid="${i}"]`) || {}).value, cid = (box.querySelector(`[data-tr-pcid="${i}"]`) || {}).value;
       if (!sid || !cid) { toast('사람과 연수를 골라 주세요'); return; }
       const code = T.codeNorm((box.querySelector(`[data-tr-pcode="${i}"]`) || {}).value || p.code || '');
-      if (p.form) { if (!putBoard(T.setMark(T.getBoard(), cid, sid, 'sent', { file: '구글 폼', link: p.link, date: p.date, code }))) return; }
+      if (p.form) {
+        const cur = T.getBoard(), old = T.markOf(cur, cid, sid), m = T.formMark(old, { link: p.link || (old && old.link), date: p.date, code });
+        if (!putBoard(T.setMark(cur, cid, sid, m.s, m))) return;
+      }
       else if (!await putBoardCert(cid, sid, { name: p.name }, { ...p, code })) return;
     }
     boardPend.splice(i, 1); render();

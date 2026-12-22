@@ -16,7 +16,7 @@ import { normName, periodStart, lessonYear, parseJindo, parseTimetable, jindoYea
 import {
   getInfo, setInfo, getTimetable, setTimetable, listSubjects, saveSubject, removeSubject, setSubjects, resetRecords,
   nextLessonOf, makeCtx, progressOf, setNext, today, normLessons, normTimetableAI, hasTimetable, importSubjects, termStart, replaceLessons, addSubject,
-  editCell, replaceTimetable, hasPastRecords, getLog, unitPos, extraSummary, setExtra, clearExtra
+  editCell, replaceTimetable, setPeriods, hasPastRecords, getLog, unitPos, extraSummary, setExtra, clearExtra
 } from './class-model.js';
 import { sampleData } from './class-sample.js';
 
@@ -437,10 +437,13 @@ function onChange(el) {
     const [d, p] = el.dataset.cell.split('-').map(Number);
     putCell(el, d, p);
   } else if (el.id === 'clsPeriods') {
-    const tt = getTimetable();
-    saved(setTimetable({ ...tt, periods: +el.value }));
-    render();
-    changed('setup');
+    const tt = getTimetable(), n = +el.value;
+    const apply = t => { saved(setTimetable(t)); render(); changed('setup'); };
+    // 줄일 때 지난 기록이 있으면 언제부터인지 물음(지난날 수업이 사라지거나 체크한 칸이 「보강」이 되지 않게). 취소하면 예전 교시 수 그대로
+    if (n < tt.periods && hasPastRecords(getLog(), today())) {
+      el.value = tt.periods;
+      askWhen(`교시 수를 ${n}교시로 줄여요.`, mode => apply(setPeriods(getTimetable(), n, fromOf(mode))));
+    } else apply({ ...tt, periods: n });
   } else if (el.dataset.next) {
     const s = listSubjects().find(x => x.id === el.dataset.next);
     if (!s) return;

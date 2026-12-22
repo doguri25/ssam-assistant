@@ -74,6 +74,12 @@ export function replaceTimetable(tt, next, from = '') {
   if (!from) return n;
   return normTimetable({ periods: n.periods, versions: [...copyVersions(t).filter(x => x.from < from), { from, cells: n.cells, periods: n.periods }], cells: n.cells });
 }
+/* 교시 수만 바꾸기. from: '' = 처음부터(판마다 — 칸은 그대로), 날짜 = 그 날부터(그 앞 날은 그때 교시 수 그대로) */
+export function setPeriods(tt, n, from = '') {
+  const t = normTimetable(tt);
+  if (from) return replaceTimetable(t, { periods: n, cells: t.cells }, from);
+  return normTimetable({ ...t, periods: n, ...(t.versions ? { versions: t.versions.map(x => ({ ...x, periods: n })) } : {}) });
+}
 /* 오늘 앞 체크 기록이 있는지(시간표를 고칠 때 「오늘부터 / 처음부터」를 물을지) */
 export const hasPastRecords = (log, t) => Object.entries(log || {}).some(([d, day]) => d < t && Object.values(day).some(r => r && r.status));
 

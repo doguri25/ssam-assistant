@@ -6,8 +6,17 @@ export { schoolYearOf };
 
 export const normName = s => String(s == null ? '' : s).replace(/\s+/g, '');
 
-// 「3.2~3.6」「3. 2.~3. 6.」「3.2∼3.6」「3.2.(월)~3.6.(금)」「3/2~3/6」
-const PERIOD = /^(\d{1,2})\s*[./]\s*(\d{1,2})\s*\.?\s*(?:\([^)]{1,3}\))?\s*[~∼〜～–-]\s*(\d{1,2})\s*[./]\s*(\d{1,2})\s*\.?\s*(?:\([^)]{1,3}\))?$/;
+// 「3.2~3.6」「3. 2.~3. 6.」「3.2∼3.6」「3.2.(월)~3.6.(금)」「3/2~3/6」「3월 2일~3월 6일」
+const PERIOD = /^(\d{1,2})\s*(?:[./]|월)\s*(\d{1,2})\s*[.일]?\s*(?:\([^)]{1,3}\))?\s*[~∼〜～–-]\s*(\d{1,2})\s*(?:[./]|월)\s*(\d{1,2})\s*[.일]?\s*(?:\([^)]{1,3}\))?$/;
+// 뒤쪽 월을 뺀 「3월 2일~6일」
+const PERIOD_DAY = /^(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*(?:\([^)]{1,3}\))?\s*[~∼〜～–-]\s*(\d{1,2})\s*일\s*(?:\([^)]{1,3}\))?$/;
+/* 기간 칸 → [글, 월, 일, 끝 월, 끝 일] 또는 null */
+function periodOf(v) {
+  const s = String(v == null ? '' : v).trim(), m = PERIOD.exec(s);
+  if (m) return m;
+  const d = PERIOD_DAY.exec(s);
+  return d && [d[0], d[1], d[2], d[1], d[3]];
+}
 // 차시 칸 「5/14」, 두 시간 줄 「2~3/4」(물결표·줄표는 기간 칸 PERIOD와 같은 글자 — 「2～3/4」「2–3/4」)
 const LESSON_NO = /^\d+(?:\s*[~∼〜～–-]\s*\d+)?\s*\/\s*\d+$/;
 const SUB_AREA = /^(자율.?자치활동|동아리활동|진로활동)$/;
@@ -15,7 +24,7 @@ const pad = n => String(n).padStart(2, '0');
 
 /* 「8.24~8.29」의 첫날. 1~2월은 학년도 다음 해, 다만 2월에 시작해 3월 넘어 끝나는 주(일~토로 적은 학년도 첫 주 「2.28~3.6」)는 그 학년도 */
 export function periodStart(period, year) {
-  const m = PERIOD.exec(String(period || '').trim());
+  const m = periodOf(period);
   if (!m) return '';
   const mon = +m[1], day = +m[2], end = +m[3];
   if (mon < 1 || mon > 12 || day < 1 || day > 31) return '';
@@ -29,7 +38,7 @@ export function lessonYear(l) {
 
 /* 그 학년도로 읽은 기간이 주(월~금, 일~토)에 맞는 정도: 월~금 2, 공휴일로 늦게 시작해 금요일에 끝남 1, 일~토 2, 그 밖 0 */
 function weekFit(period, year) {
-  const m = PERIOD.exec(String(period || '').trim()), s = periodStart(period, year);
+  const m = periodOf(period), s = periodStart(period, year);
   if (!m || !s) return 0;
   const e = `${+s.slice(0, 4) + (+m[3] < +m[1] ? 1 : 0)}-${pad(+m[3])}-${pad(+m[4])}`;
   if (!isDate(s) || !isDate(e) || e < s) return 0;
@@ -45,7 +54,7 @@ export function jindoYear(periods, { today, year } = {}) {
   const m = +String(today).slice(5, 7), prep = (m === 1 || m === 2) && year < ty + 1 ? ty + 1 : 0;
   const base = prep || Math.max(year, ty);
   if (base === year) return base;
-  const list = [...new Set((periods || []).map(p => String(p == null ? '' : p).trim()).filter(p => PERIOD.test(p)))];
+  const list = [...new Set((periods || []).map(p => String(p == null ? '' : p).trim()).filter(periodOf))];
   const fit = y => list.reduce((n, p) => n + weekFit(p, y), 0);
   return fit(year) > fit(base) ? year : base;
 }
@@ -70,13 +79,26 @@ function headName(line) {
   return { source, name: n === '창의적체험활동' ? '창체' : n, n };
 }
 
+/* 표 머리 줄에서 「차시」 칸이 「학습 주제·학습 내용·제재」 칸보다 앞인 표 → 차시 칸부터 센 자리 { title, pages, len }, 주제가 앞인 표는 {}, 머리 줄이 아니면 null */
+const TOPIC_H = /^(?:주요)?(?:학습|수업)?(?:주제|내용|제재|활동)명?(?:및.*)?$/;
+function headCols(c) {
+  const h = c.map(x => normName(x).replace(/\([^)]*\)$/, '')), no = h.findIndex(x => /^차시(?:\/.*)?$/.test(x));
+  // 「제재 | 차시 | 학습 주제」는 주제 칸이 먼저
+  let at = h.findIndex(x => TOPIC_H.test(x) && /주제/.test(x));
+  if (at < 0) at = h.findIndex(x => TOPIC_H.test(x));
+  if (no < 0 || at < 0) return null;
+  if (at < no) return {};
+  const pg = c.findIndex((x, i) => i > at && /쪽|페이지/.test(x));
+  return { title: at - no, pages: (pg < 0 ? at + 1 : pg) - no, len: h.length - no };
+}
+
 /* 진도표 글 → 교과마다 차시 목록. 한 줄 = 1시간(「2~3/4」 두 시간 줄은 한 시간씩). 글에 학년도가 없으면 jindoYear(지금 자료의 학년도 year·오늘·기간 요일), year가 없으면 오늘이 든 학년도 */
 export function parseJindo(text, { today, year: dataYear } = {}) {
   const src = String(text || '');
   const ym = /(\d{4})\s*학년도/.exec(src);
-  const year = ym ? +ym[1] : jindoYear(src.split(/\r?\n/).flatMap(cells).filter(c => PERIOD.test(c)), { today, year: dataYear });
+  const year = ym ? +ym[1] : jindoYear(src.split(/\r?\n/).flatMap(cells).filter(periodOf), { today, year: dataYear });
   const subjects = [], secs = new Map(); // 교과 → 표마다 { total, n }
-  let cur = null, sec = null, week = null, period = '', unit = '';
+  let cur = null, sec = null, week = null, period = '', unit = '', cols = {};
   for (const raw of src.split(/\r?\n/)) {
     const line = raw.trim();
     const head = headName(line);
@@ -87,7 +109,7 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
       if (!cur) { cur = { name, source, total: null, pick: !SUB_AREA.test(n), lessons: [] }; subjects.push(cur); secs.set(cur, []); }
       sec = { total: null, n: 0 };
       secs.get(cur).push(sec);
-      week = null; period = ''; unit = '';
+      week = null; period = ''; unit = ''; cols = {};
       continue;
     }
     if (!cur) continue;
@@ -95,18 +117,22 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
     if (tm && sec.total == null) { sec.total = +tm[1]; continue; }
     const c = cells(raw);
     const k = c.findIndex(x => LESSON_NO.test(x));
-    if (k < 1) continue;
-    const title = c[k - 1];
+    if (k < 0) { cols = headCols(c) || cols; continue; }
+    // 차시 칸 바로 앞이 학습 주제, 바로 뒤가 쪽수. 차시가 앞인 표는 머리 줄의 자리대로(차시와 주제 사이의 합친 칸이 빠진 줄은 그만큼 당김)
+    const flip = !!cols.title, gap = flip ? Math.max(0, Math.min(cols.len - (c.length - k), cols.title - 1)) : 0;
+    if (!flip && k < 1) continue;
+    const title = flip ? c[k + cols.title - gap] : c[k - 1], pg = flip ? k + cols.pages - gap : k + 1;
     if (!title) continue;
-    for (const x of c.slice(0, k - 1)) {
-      if (!x) continue;
-      if (/^\d+$/.test(x)) week = +x;
-      else if (PERIOD.test(x)) period = x;
+    for (const x of c.slice(0, flip ? k : k - 1)) {
+      const w = /^제?\s*(\d+)\s*(?:주차?)?$/.exec(x);
+      if (!x || /^\d{1,2}\s*월(?:\s*\d\s*주차?)?$/.test(x)) continue; // 「4월」「3월 2주」 칸은 단원이 아님
+      if (w) week = +w[1];
+      else if (periodOf(x)) period = x;
       else unit = x;
     }
     const no = c[k].replace(/\s+/g, ''), two = /^(\d+)[~∼〜～–-](\d+)\/(\d+)$/.exec(no);
     const nos = two && +two[2] >= +two[1] && +two[2] - +two[1] < 10 ? Array.from({ length: +two[2] - +two[1] + 1 }, (_, i) => `${+two[1] + i}/${two[3]}`) : [no];
-    for (const x of nos) cur.lessons.push({ week, period, from: periodStart(period, year), unit, title, no: x, pages: c[k + 1] || '', memo: c[k + 2] || '' });
+    for (const x of nos) cur.lessons.push({ week, period, from: periodStart(period, year), unit, title, no: x, pages: c[pg] || '', memo: c[pg + 1] || '' });
     sec.n += nos.length;
   }
   // 총 시수: 차시가 있는 표마다 적힌 총 시수의 합(한 표라도 없으면 모름)

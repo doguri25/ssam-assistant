@@ -71,7 +71,8 @@ export function mineSummary(list, today) {
 /* ---------- 이수증 읽기(AI 없이) ---------- */
 // 연수 이름에서 견주지 않는 낱말(어느 연수에나 붙는 말)
 const SKIP = /교육|연수|예방|이수증|수료증|이수|수료|온라인|원격|집합|과정|직무|증명서|확인서|및|등|교직원|교원|대상|필수|법정|의무|실시|안내|pdf|hwpx?|docx|jpe?g|png/g;
-const words = t => String(t || '').toLowerCase().split(/[\s·・‧ㆍ.,()（）[\]［］「」『』<>〈〉_\-–—/]+/).map(w => w.replace(SKIP, '')).filter(w => w.length >= 2);
+// 「직장 내」는 여러 연수에 붙는 말(「직장 내 장애인 인식개선 교육」이 「직장 내 괴롭힘 예방교육」으로 가지 않게)
+const words = t => String(t || '').toLowerCase().replace(/직장\s*내/g, ' ').split(/[\s·・‧ㆍ.,()（）[\]［］「」『』<>〈〉_\-–—/]+/).map(w => w.replace(SKIP, '')).filter(w => w.length >= 2);
 const grams = w => { const out = []; for (let i = 0; i + 1 < w.length; i++) out.push(w.slice(i, i + 2)); return out; };
 /* 연수 이름이 글(파일 이름·이수증 글)과 얼마나 겹치는지: { whole(글에 통째로 든 낱말 수 — 「청렴」), hits(겹친 두 글자 묶음 수), ratio } */
 export function courseScore(title, text) {
@@ -81,11 +82,11 @@ export function courseScore(title, text) {
   const hits = g.filter(x => k.includes(x)).length;
   return { whole: ws.filter(w => k.includes(w)).length, hits, ratio: hits / g.length };
 }
-/* 글에 맞는 연수 하나(겹침이 두 묶음 넘거나 절반 넘게, 가장 많이 겹친 것이 하나일 때). 없으면 null. one: 연수가 하나뿐이면 그것 */
+/* 글에 맞는 연수 하나(낱말이 통째로 들었거나 두 글자 묶음이 절반 넘게 겹치고 — 「정보보안교육」은 「개인정보보호 교육」이 아님, 가장 많이 겹친 것이 하나일 때). 없으면 null. one: 연수가 하나뿐이면 그것 */
 export function bestCourse(courses, text, { one = false } = {}) {
   const list = (courses || []).filter(c => c && c.title);
   if (one && list.length === 1) return list[0];
-  const sc = list.map(c => ({ c, ...courseScore(c.title, text) })).filter(x => x.whole >= 1 || x.hits >= 2 || (x.hits >= 1 && x.ratio >= 0.5))
+  const sc = list.map(c => ({ c, ...courseScore(c.title, text) })).filter(x => x.whole >= 1 || (x.hits >= 1 && x.ratio >= 0.5))
     .sort((a, b) => b.whole - a.whole || b.hits - a.hits || b.ratio - a.ratio);
   if (!sc.length) return null;
   if (sc.length > 1 && sc[1].whole === sc[0].whole && sc[1].hits === sc[0].hits && sc[1].ratio === sc[0].ratio) return null;
@@ -113,6 +114,18 @@ function datesIn(text) {
   }
   return out;
 }
+/* 기간 줄의 날짜들: 끝 날에 연도가 없으면(「2026. 3. 2. ~ 3. 20.」「~ 20.」) 앞 날짜의 연도로(월이 더 작으면 다음 해). 시각·시간(「~ 15:30」「~ 3시간」)은 아님 */
+const RANGE_RE = new RegExp(`${DATE_RE.source}\\s*(?:[(（][^)）]{1,3}[)）])?(?:\\s*\\d{1,2}\\s*(?::\\s*\\d{2}|시(?:\\s*\\d{1,2}\\s*분)?))?\\s*(?:[~∼〜～–-]|부터)\\s*`
+  + '(?:(\\d{1,2})\\s*(?:[.\\-/]|월)\\s*(\\d{1,2})(?:\\s*[.일](?!\\d|간)|(?!\\d|\\s*[.:일시분차학회명%]))|(\\d{1,2})\\s*[.일](?!\\s*\\d|간))', 'g');
+function periodDates(line) {
+  const out = datesIn(line);
+  for (const m of line.matchAll(RANGE_RE)) {
+    const mo = +(m[4] || m[2]), d = +(m[5] || m[6]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || (!m[4] && d < +m[3])) continue;
+    out.push({ iso: `${+m[1] + (mo < +m[2] ? 1 : 0)}-${pad(mo)}-${pad(d)}`, at: m.index + m[0].length });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
 /* 이수일: 「이수일·수료일·이수 일자·교육 기간·기간」 이름표가 있는 줄의 날짜(기간이면 끝 날), 없으면 글 속 마지막 날짜. 없으면 '' */
 export function certDate(text, today = '') {
   const lines = String(text || '').split(/\n/), ok = d => !today || d <= today; // 앞날(교육 기간 끝·발급 예정)은 이수일이 아님
@@ -125,7 +138,7 @@ export function certDate(text, today = '') {
   let start = '';
   for (const l of lines) {
     if (!PERIOD.test(l)) continue;
-    const ds = iso(l);
+    const ds = periodDates(l).map(x => x.iso);
     if (!ds.length) continue;
     if (ok(ds[ds.length - 1])) return ds[ds.length - 1];
     if (!start) start = ds.find(ok) || '';
@@ -266,6 +279,9 @@ export function setMark(b, cid, sid, s, extra = {}) {
   marks[cid] = row;
   return { ...b, marks };
 }
+/* 구글 폼 응답 한 줄 → 그 칸의 상태·내용: 확인한 칸은 확인 그대로, 이수증에서 읽은 이수일·이수번호·넣어 둔 파일도 그대로(폼 시각은 이수일이 아님). 반려한 칸은 새 응답 날짜로 제출 */
+export const formMark = (old, h) => ({ s: old && old.s === 'ok' ? 'ok' : 'sent', file: old && old.kept ? old.file : '구글 폼', link: h.link || '',
+  code: h.code || (old && old.code) || '', date: (old && old.s !== 'back' && old.date) || h.date || '', note: '' });
 /* 연수마다(대상만): 전체·제출·확인·반려·미제출·이수율(제출+확인). only: 이 사람들 가운데서만(구분별) */
 export function courseStats(b, cid, only = null) {
   const c = (b.courses || []).find(x => x.id === cid), row = (b.marks || {})[cid] || {};
@@ -301,7 +317,13 @@ const nameTok = t => looksLikeName(t) && !ROLE_TOK.test(t) && !/(?:부|실|과|�
 // 부서·직위 칸(「교무부」「3학년 1반」「행정실」「교무실무사」「부장」) — 이름 끝 글자로도 흔한 「실」은 학교 방 이름만
 const DEPT_CELL = t => { const v = String(t || '').trim(); return ROLE_TOK.test(v) || /^\d+\s*(?:학년|-\s*\d+)/.test(v) || /(?:부|팀|과|센터|학년|반|담임|교사|교감|교장|전담|실무사|실무원|주무관|조리사|조리원|전담사|부장|(?:행정|교무|보건|상담|도서|과학|방송|교장|교감|급식|전산|특수|돌봄)실)$/.test(v); };
 // 명단 머리 칸 말(머리 줄 없는 붙여넣기에서 「연번 ⇥ 부서」 줄을 사람으로 넣지 않게)
-const HEAD_WORD = /^(?:연\s*번|번\s*호|순\s*번|부\s*서|소\s*속|직\s*위|직\s*급|직\s*종|담\s*당|교\s*과|업\s*무|구\s*분|직\s*군|비\s*고)$/;
+const DEPT_H = /^(?:부서명?|소속(?:부서|명)?|직위명?|직급명?|직종명?|직책|보직|담당(?:업무|학년|교과)?|교과|업무|학년반?)$/;
+const KIND_H = /^(?:구분|직군)$/;
+const headKey = c => String(c || '').replace(/\s+/g, '').replace(/[(（][^)）]*[)）]$/, ''); // 「소 속」「담당 업무(2026)」도
+const headWord = c => { const k = headKey(c); return DEPT_H.test(k) || KIND_H.test(k) || /^(?:연번|번호|순번?|비고)$/.test(k); };
+// 명단 아래 합계 줄(「계 ⇥ 3명」「합계」「총 3명」) — 「계하늘」처럼 성이 계씨인 사람은 아님
+const TOTAL = /^(?:계|합\s*계|총\s*계|소\s*계|총\s*원|(?:총\s*)?인원)$/, COUNT = /^(?:(?:계|합\s*계|총\s*계|소\s*계|총\s*원|총|인원)\s*[:：]?\s*)?\d+\s*명$/;
+const totalRow = (cells, name) => TOTAL.test(cells.find(x => x && !/^\d+[.)]?$/.test(x)) || '') || TOTAL.test(name) || COUNT.test(name);
 export function parseStaff(text) {
   // 머리 줄(「연번 ⇥ 부서 ⇥ 성명」)이 있는 엑셀 붙여넣기는 칸 이름대로(성명 칸이 첫 칸이 아니어도)
   const rows = String(text || '').split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t'));
@@ -325,40 +347,62 @@ function parseStaffLines(text) {
     // 번호 칸(「1」「1.」)은 건너뜀
     const c = cells.filter(x => !/^\d+[.)]?$/.test(x));
     // 머리 말뿐인 줄(「연번 ⇥ 부서 ⇥ 직위」)은 사람이 아님
-    if (c.length && c.every(x => HEAD_WORD.test(x))) continue;
+    if (c.length && c.every(headWord)) continue;
     // 「부서 ⇥ 이름」「연번 ⇥ 부서 ⇥ 직위 ⇥ 성명」 차례(학교 명단 엑셀을 머리 줄 없이 복사): 첫 칸이 부서·직위 말이고 다른 칸이 이름 모양이면 그 칸이 이름
     let ni = 0;
     // (이름 칸은 부서·직위 말이 아닌 이름 모양 — 「김진실」처럼 끝 글자가 「실」인 이름도)
     if (!nameTok(cleanName(c[0] || '')) && DEPT_CELL(c[0] || '')) { const j = c.findIndex((x, i) => { const n = cleanName(x); return i > 0 && looksLikeName(n) && !ROLE_TOK.test(n) && !DEPT_CELL(n); }); if (j > 0) ni = j; }
     const name = cleanName(c[ni] || '');
+    if (totalRow(c, name)) continue;
     if (name && /[가-힣A-Za-z]/.test(name)) out.push({ name, dept: str(c.filter((_, i) => i !== ni).join(' '), 30) });
   }
   return out;
+}
+/* 머리 줄이 되풀이되는 단(「연번 ⇥ 부서 ⇥ 성명 ⇥ 연번 ⇥ 부서 ⇥ 성명」) → 단마다 칸 번호 [[0,1,2],[3,4,5]]. 단 밖 칸(왼쪽 「부서」 하나에 성명 여럿)은 단마다 함께 봄.
+   되풀이가 아니면(「성명(한글) ⇥ 성명(한자)」) 한 단 — 첫 이름 칸만 */
+function staffCols(h, ni) {
+  const k = h.map(c => c.replace(/\s+/g, '')), all = h.map((_, i) => i), at = i => k[i] || '';
+  const w = k.indexOf(k[ni], ni + 1) - ni;
+  if (w <= 0) return [all];
+  let s = ni;
+  while (s > 0 && s - 1 > ni - w && at(s - 1) === at(s - 1 + w)) s--;
+  const rest = all.slice(Math.max(0, ni - w + 1), s + w).filter(i => i !== ni && at(i));
+  if (rest.length && !rest.some(i => i >= s && at(i) === at(i + w))) return [all];
+  let n = 1;
+  while (at(ni + n * w) === at(ni)) n++;
+  const out = all.filter(i => i < s || i >= s + n * w);
+  return Array.from({ length: n }, (_, b) => [...out.filter(i => i < s), ...all.slice(s + b * w, s + (b + 1) * w), ...out.filter(i => i >= s)]);
 }
 /* 명단 파일(엑셀·CSV) 표 → [{ name, dept }]: 「이름·성명」 열, 「부서·소속·직위·직급·담당·교과」 열. 머리 줄이 없으면 첫 열 */
 export function staffFromRows(rows) {
   const rs = (rows || []).map(r => (r || []).map(c => String(c == null ? '' : c).trim()));
   const hi = rs.findIndex(r => r.some(c => STAFF_H.test(c)));
   if (hi < 0) return parseStaffLines(rs.map(r => r.join('\t')).join('\n'));
-  const h = rs[hi], ni = h.findIndex(c => STAFF_H.test(c));
-  const dis = h.map((c, i) => (/^(부서|소속|직위|직급|직종|담당|교과|업무)$/.test(c) ? i : -1)).filter(i => i >= 0), ki = h.findIndex(c => /^(구분|직군)$/.test(c));
+  const h = rs[hi];
   // 구분 칸: 교원·교사 → 교원, 직원·행정직·일반직 → 직원, 공무직·교육공무직 → 공무직
   const kindCell = v => (/공무직/.test(v) ? '공무직' : /교원|교사|교감|교장/.test(v) ? '교원' : /직원|행정|일반직|지방공무원/.test(v) ? '직원' : '');
-  return rs.slice(hi + 1).map(r => {
-    const dept = str(dis.map(i => r[i] || '').filter(Boolean).join(' '), 30), k = ki >= 0 ? kindCell(r[ki] || '') : '';
-    return { name: cleanName(String(r[ni] || '').replace(/^\d+\s*[.)]\s*/, '')), dept, ...(k ? { kind: k } : {}) };
-  }).filter(s => s.name && /[가-힣A-Za-z]/.test(s.name));
+  return staffCols(h, h.findIndex(c => STAFF_H.test(c))).flatMap(cols => {
+    const ni = cols.find(i => STAFF_H.test(h[i])), dis = cols.filter(i => DEPT_H.test(headKey(h[i]))), ki = cols.find(i => KIND_H.test(headKey(h[i])));
+    return rs.slice(hi + 1).map(r => {
+      const dept = str(dis.map(i => r[i] || '').filter(Boolean).join(' '), 30), k = ki >= 0 ? kindCell(r[ki] || '') : '';
+      const name = cleanName(String(r[ni] || '').replace(/^\d+\s*[.)]\s*/, ''));
+      return { name: totalRow(cols.map(i => r[i]), name) ? '' : name, dept, ...(k ? { kind: k } : {}) };
+    }).filter(s => s.name && /[가-힣A-Za-z]/.test(s.name));
+  });
 }
-/* 명단 더하기: 같은 이름·부서는 한 번 → { staff, added } */
+/* 명단 더하기: 같은 이름·부서는 한 번, 있던 명단에 그 이름이 부서 없이 한 명뿐이면 부서를 채움(둘로 늘지 않게) → { staff, added, filled } */
 export function mergeStaff(staff, list) {
   const have = new Set((staff || []).map(s => s.name + '|' + s.dept)), out = [...(staff || [])];
-  let added = 0;
+  let added = 0, filled = 0;
   for (const s of list || []) {
     const k = s.name + '|' + (s.dept || '');
     if (!s.name || have.has(k)) continue;
-    have.add(k); out.push({ id: newId('st'), name: s.name, dept: s.dept || '', kind: KINDS.includes(s.kind) ? s.kind : guessKind(s.dept) }); added++;
+    have.add(k);
+    const same = (staff || []).filter(x => x.name === s.name), i = s.dept && same.length === 1 && !same[0].dept ? out.indexOf(same[0]) : -1;
+    if (i >= 0) { out[i] = { ...same[0], dept: s.dept, kind: same[0].kind || (KINDS.includes(s.kind) ? s.kind : guessKind(s.dept)) }; filled++; continue; }
+    out.push({ id: newId('st'), name: s.name, dept: s.dept || '', kind: KINDS.includes(s.kind) ? s.kind : guessKind(s.dept) }); added++;
   }
-  return { staff: out, added };
+  return { staff: out, added, filled };
 }
 
 /* 이수증 파일 하나 → 누구(sid)·어느 연수(cid). 이름은 파일 이름에서 먼저, 없으면 글에서(띄어 쓴 「김 하늘」도). 둘 이상이면 못 맞춤(null) */
@@ -406,7 +450,16 @@ const NAME_H = STAFF_H;
 const formCode = v => { const c = certCode(v) || codeNorm(v); return /\d/.test(c) ? c : ''; };
 /* 구글 폼 날짜(「2026. 11. 2 오후 3:15:00」「2026/11/02 15:15:00」「2026-11-02」) → ISO, 아니면 '' */
 const formDate = v => { const m = /(20\d{2})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/.exec(String(v || '')); return m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 ? `${m[1]}-${pad(+m[2])}-${pad(+m[3])}` : ''; };
-/* 설문 응답 표 → { hits: [{ sid, cid, link, date }], miss: [{ name, course, link, date, sid }] }. cid: 연수 열이 없을 때의 연수(고른 것) */
+/* 연수 칸에서 여러 개 고른 연수(체크박스 「청렴교육, 학교폭력 예방교육」): 이름이 통째로 든 연수 모두 — 긴 이름부터 찾아 지워 그 안에 든 짧은 이름은 세지 않음 */
+function coursesIn(courses, text) {
+  let k = titleKey(text);
+  return [...courses].sort((a, b) => titleKey(b.title).length - titleKey(a.title).length).filter(c => {
+    const t = titleKey(c.title), i = t.length > 1 ? k.indexOf(t) : -1;
+    if (i >= 0) k = `${k.slice(0, i)}|${k.slice(i + t.length)}`;
+    return i >= 0;
+  });
+}
+/* 설문 응답 표 → { hits: [{ sid, cid, link, date, code, codeLost(연수가 여럿이라 이수번호를 비움) }], miss: [{ name, course, link, date, sid }] }. cid: 연수 열이 없을 때의 연수(고른 것) */
 export function formResponses(rows, b, { cid = '' } = {}) {
   const rs = (rows || []).map(r => (r || []).map(c => String(c == null ? '' : c).trim()));
   const hi = rs.findIndex(r => r.some(c => NAME_H.test(c)));
@@ -430,6 +483,12 @@ export function formResponses(rows, b, { cid = '' } = {}) {
     const course = ci >= 0 ? bestCourse(b.courses, r[ci] || '', { one: true }) : b.courses.find(c => c.id === cid) || (b.courses.length === 1 ? b.courses[0] : null);
     const link = ((fi >= 0 ? r[fi] : '') || '').split(/[,\s]+/).find(x => /^https?:\/\//.test(x)) || '';
     const date = ti >= 0 ? formDate(r[ti]) : '', code = ki >= 0 && !/^\s*0\d{1,2}\s*-?\s*\d{3,4}\s*-?\s*\d{4}\s*$/.test(r[ki] || '') ? formCode(r[ki] || '') : '';
+    const many = ci >= 0 ? coursesIn(b.courses, r[ci]) : [];
+    if (many.length > 1) {
+      // 이수번호는 하나뿐이라 어느 연수 것인지 모름 — 같은 번호를 모두에 넣지 않고 비움
+      for (const c of many) if (who.length === 1) hits.push({ sid: who[0].id, cid: c.id, link, date, code: '', codeLost: !!code }); else miss.push({ name, course: c.id, link, date, code: '', codeLost: !!code, sid: '' });
+      continue;
+    }
     if (who.length === 1 && course) hits.push({ sid: who[0].id, cid: course.id, link, date, code });
     else miss.push({ name, course: course ? course.id : '', link, date, code, sid: who.length === 1 ? who[0].id : '' });
   }
