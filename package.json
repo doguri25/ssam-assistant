@@ -1,6 +1,6 @@
 {
   "name": "ssam-assistant",
-  "version": "0.39.1",
+  "version": "0.40.0",
   "license": "MIT",
   "private": true,
   "type": "module",

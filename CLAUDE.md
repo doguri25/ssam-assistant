@@ -2,9 +2,9 @@
 
 교사용 학교 업무 AI 비서. `web/`은 빌드 없는 ES 모듈 정적 웹앱이고, `src-tauri/`가 Windows 앱으로 감싼다. 웹판은 GitHub Pages(`web/` 폴더만 배포).
 
-## 지금 상태 (2026-11-21)
+## 지금 상태 (2026-12-22)
 
-- 최신 릴리즈는 **v0.39.1**(평가지 채점 결번·결석 번호 따로 — 결석생 나이스 칸은 비움, 아래 「평가지 채점 결번·결석 나누기」). 그 앞 v0.39.0(학급 — 다른 선생님 변경분 옮겨 넣기: [완료] 앞 교시도 함께·묻기 스위치, 주간학습안내 칸 단원, 다음 차시 학습 주제 — 아래 「학급 다른 선생님 변경분」). 그 앞 v0.38.3(시험용 업스테이지 중계 허용 주소에 짓다 사이트 `https://megayr4zclo6n5ft.jitda.io` 추가 — `relay/lib/guard.js` ORIGINS, Vercel `ssam-relay`에 파일 배포, 앱 기능은 0.38.2와 같음). 그 앞 v0.38.2(라이선스·출처 고지 — MIT `LICENSE`, 설정 › 정보 탭, 한컴 HWP 공개 문서 출처 문구, `web/licenses/THIRD-PARTY-NOTICES.txt`). 그 앞 v0.38.1(여섯 번째 버그 찾기 23건), v0.38.0(한 달 달력·이수증은 이수번호만·교직원 이름 가리기·오늘 화면 출석 물음, 세 번째~다섯 번째 버그 찾기 94건), v0.37.1(두 번째 버그 찾기 25건), v0.37.0(학년말 마감 도우미, 교내 자율연수, 쪽지 회신 기한·현황판 공유, 버그 25건). main과 작업 브랜치 `claude/wonderful-johnson-lqb8em`은 그 릴리즈 커밋.
+- 최신 릴리즈는 **v0.40.0**(평가지 채점 전담 모드, 전담 19건·앱 전체 49건 버그 찾기, 화면 다듬기, 노동절·제헌절 공휴일 — 아래 「전담 모드」「일곱 번째 버그 찾기」). 그 앞 v0.39.1(평가지 채점 결번·결석 번호 따로 — 결석생 나이스 칸은 비움, 아래 「평가지 채점 결번·결석 나누기」). 그 앞 v0.39.0(학급 — 다른 선생님 변경분 옮겨 넣기: [완료] 앞 교시도 함께·묻기 스위치, 주간학습안내 칸 단원, 다음 차시 학습 주제 — 아래 「학급 다른 선생님 변경분」). 그 앞 v0.38.3(시험용 업스테이지 중계 허용 주소에 짓다 사이트 `https://megayr4zclo6n5ft.jitda.io` 추가 — `relay/lib/guard.js` ORIGINS, Vercel `ssam-relay`에 파일 배포, 앱 기능은 0.38.2와 같음). 그 앞 v0.38.2(라이선스·출처 고지 — MIT `LICENSE`, 설정 › 정보 탭, 한컴 HWP 공개 문서 출처 문구, `web/licenses/THIRD-PARTY-NOTICES.txt`). 그 앞 v0.38.1(여섯 번째 버그 찾기 23건), v0.38.0(한 달 달력·이수증은 이수번호만·교직원 이름 가리기·오늘 화면 출석 물음, 세 번째~다섯 번째 버그 찾기 94건), v0.37.1(두 번째 버그 찾기 25건), v0.37.0(학년말 마감 도우미, 교내 자율연수, 쪽지 회신 기한·현황판 공유, 버그 25건). main과 작업 브랜치 `claude/wonderful-johnson-lqb8em`은 그 릴리즈 커밋.
   - 0.38.2 라이선스(2026-11-20 저작권 점검 뒤 「고쳐야 할 것 보완하면 좋을 것 수정해서 커밋 릴리즈해줘」): 저장소 `LICENSE`(MIT, 저작권자 「한국형-AI 기반 교사개발자 연수 3기 4조 (doguri25)」 — tauri.conf copyright와 같게, MIT가 아닌 pdf.js·글꼴·Rust 라이브러리는 따로 밝힘),
     한컴 출처 문구 「본 제품은 한글과컴퓨터의 한/글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.」(LICENSE·README·설정 › 정보 `settings.js HANCOM_NOTE`·고지 파일·「쌤」 안내 `license`),
     설정 탭 `about`(정보 — 버전·라이선스 전문·공개 소프트웨어, 전문은 누를 때 `web/licenses/*.txt`를 fetch), `scripts/third-party-notices.mjs`(cargo metadata Windows 대상·dev 뺌, 라이선스 파일 없으면 같은 저장소·같은 라이선스 글 → 표준 글)
@@ -43,11 +43,22 @@
   예외 번호는 화면에서 「결번」(학급 명단과 같이 씀, 나이스 목록 `grNeisList`에서 뺌 — 그대로), 새 `GR.settings.absent`(결석 번호 — 그 채점에만, `grLoadLastSettings`·새 채점이면 비움, 기록에는 남음).
   `grNumbers`는 결번·결석을 건너뛰고, `grRenumber`는 빈 자리(`grSlot`)를 뺀 뒤 `grPlaceAbsent`로 결석 번호 자리를 「결석」 빈 학생으로 채움(차례로 나누면 시작 번호부터, 적힌 번호·기록은 첫 번호(앞에 붙은 결석·결번까지)부터 마지막 번호까지)
   → [전체복사]에 빈 글로 들어가 나이스 칸을 비우고 넘어감. 상태 칩 「결석」, 요약 「1~6번, 5번 결번, 2번 결석」 (e2e `fix1210-gr-absent.mjs`, `ui-tidy-eval` 요약 글 「n번 결번」).
-- 평가지 채점 전담 모드(2026-12-22 「수행평가에 전담교사모드를 만들어서 한 과목을 200명 넘게 평어를 작성할 수 있게 해줘」, **아직 릴리즈하지 않음**): 스펙 `docs/superpowers/specs/2026-12-22-subject-teacher-design.md`.
+- 평가지 채점 전담 모드(2026-12-22 「수행평가에 전담교사모드를 만들어서 한 과목을 200명 넘게 평어를 작성할 수 있게 해줘」, 0.40.0): 스펙 `docs/superpowers/specs/2026-12-22-subject-teacher-design.md`.
   반마다 지금 채점 기록(`ssam:gr:<gid>`, `jd: { set, ban, count }`) 하나 + 그 위에 묶음(`ssam:jds`·`ssam:jd:<id>`·`ssam:grmode`, `evaluate.js`의 `JD`). 규칙 `web/menus/evaluate/subject-model.js`(반 줄·수준 표·파일 이름의 반·겹침·진행 셈), 화면 `subject.js`(`window.SSAM.jd`)·`subject.css`.
   수준만 넣은 학생은 `given: 1`(점수 없을 수 있음 — 점수를 셀 때는 `eval-stage grScored`), 메모는 `summary`(AI에는 가려서). 바쁜지는 `grBusy()`(phase만 보지 않기). 다른 화면이 `ssam:gr:<id>`를 바로 쓰면 `jdSync(gid, b)`도 부를 것.
   한눈에·오늘 화면은 `eval-stage mergeSets`로 묶음을 한 줄로, 교과 평어 › 학생별은 반마다 나눔. 이름 가리기에 「빛」으로 끝나는 이름 더함(`chat-names SYL`)
-  (`tests/unit/fix1222-subject.test.mjs`, e2e `fix1222-subject.mjs` — 8개 반 224명).
+  묶음과 학급 명단 번호는 `jdFit`이 맞추고 `jdSyncRecs`가 반 기록에 옮김. 선생님 메모는 AI에 `grSumAI`로 가려서.
+  (`tests/unit/fix1222-subject.test.mjs`, e2e `fix1222-subject.mjs` — 8개 반 224명, `fix1222-subject-bugs.mjs`).
+- 일곱 번째 멀티에이전트 버그 찾기(2026-12-22 「버그를 찾아 수정하고 ui-ux를 다듬고 커밋 릴리즈해줘」「전담모드 뿐만 아니라 모든 곳에서 멀티에이전트로 버그를 찾아줘」, 0.40.0): 전담 모드 19건 + 앱 전체 5 영역 확인 49건 모두 고침
+  (`tests/unit/fix1222-class`·`-eval`·`-planbuy`·`-names`·`-chat.test.mjs`, e2e `fix1222-class`·`-eval`·`-planbuy`·`-chat.mjs`).
+  공휴일: 노동절(5/1)·제헌절(7/17)은 2026년부터 관공서 공휴일(대체공휴일도) — `core/calendar.js`.
+  학급·연수: 명단 머리 줄이 되풀이되는 단 `staffCols`, 기간 `periodDates`, 폼 응답 한 칸 `formMark`(확인·이수일 지킴), 연수 여러 개 고른 폼 `coursesIn`, 진도표 머리 줄 자리 `class-import headCols`·「3월 2주」, 교시 수 `class-model setPeriods`(줄이면 언제부터인지 물음).
+  평가: 채점 중에는 다른 기록을 열지 않음, 행특 `hkUse`(고른 후보 하나)·새 글을 받은 뒤에만 후보를 바꿈, 활동지 `itemsSig`, `pyMarkUsed`(기록마다 한 번 씀), 점수 null은 「알아보기 어려움」(`grNum`).
+  계획·품의: 합계 줄은 `sheet.js sumText`로 봄(「VAT 포함」·「산소계」), 줄글 `intake.js chainOf`(단가×명×회)·`splitShip`·`dropParenWon`·관계를 모르는 금액이 둘이면 못 읽은 줄, 에듀파인에 올린 품의의 [바꾸기]는 새 id, 목차 `carryOutline`, [다시 만들기]는 새 답을 받은 뒤에만 바꿈, 예산 `firstWon`(천원).
+  채팅·오늘·가정통신문: 여러 학생 메모 `memoSplit`(줄마다 한 학생, 못 나누면 되물음), 고치는 말 `leftOf`, 출결 규정 질문은 자료로 답하지 않음, 할 일 → `evalCheck.show('gr:<id>:')`, 가정통신문 `outEdited`.
+  이름 가리기: 전화번호 규칙은 `privacy PHONE_SRC`·`PHONE_CUT` 하나를 같이 씀, 반·번호 뒤 `CLASS_NO`, 띄어 쓴 이름 `SPACED_NAME`, 표 옆 칸 `sideCell`, 문장은 명단 아님 `sentence`, 인수인계서 명단 줄은 빼지 않고 `maskRoster`, 회의록 발언자 `minutes-ai spotNames`·`loneName`.
+  남은 한계: 목록에 없는 이름이 단서 없는 자리(「박솔빛 선정됨」), 쪽지·공문의 「박솔빛: …」, 「교사 지원이」는 이름일 수 있어 그대로 가림.
+  화면: 그림 글자 대신 SVG 아이콘, 휴대폰 `.rec-switch`·`.set-radios`·`.toast` 폭, 손가락 화면 `.icon-btn.tiny` 34px, 수준 고르기 색(`subject.css`).
 - 이름 가리기 원칙(2026-11-16 선생님과 정함): 이름이 새는 것이 낱말을 지나치게 가리는 것보다 나쁨. 고칠 때마다 원래 코드와 견줘 새로 새는 이름이 없는지 확인.
   남은 한계: 흔한 이름 목록에 없는 이름이 「준비물:」 같은 물건 머리 줄에만 나오고 다른 줄에서 사람으로 쓰이지 않으면 배우지 않음(그 줄은 보내지 않음).
 - 학급 손보기(2026-11-18, 0.36.0): 스펙 `docs/superpowers/specs/2026-11-18-class-fix-design.md` A·B·C 34건 모두.
@@ -137,7 +148,7 @@
 
 ## 시험
 
-- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1738개 통과)
+- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1798개 통과)
 - e2e 한 파일: `node tests/e2e/<이름>.mjs`
 - e2e 전체: `node tests/e2e/run-all.mjs` (약 190개 파일, 45~50분). 파일마다 다른 포트를 써서 나눠 돌려도 된다(한 번에 5개까지). 전체가 도는 동안에는 작업 폴더를 고치지 말고 `.claude/worktrees/` 아래 worktree에서 일한다(그 안에서는 저장소의 node_modules를 그대로 찾는다).
 
