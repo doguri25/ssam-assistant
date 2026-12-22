@@ -49,7 +49,7 @@ export function checkXml(xml) { scanXml(xml, { strict: true }); return true; }
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const unesc = s => s.replace(/&(amp|lt|gt|quot|apos);/g, (m, k) => ENT[k]).replace(/&#(x[0-9a-f]+|\d+);/gi, (m, n) => String.fromCodePoint(n[0] === 'x' ? parseInt(n.slice(1), 16) : +n));
-export const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+export const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
 const local = n => n.name.replace(/^.*:/, '');
 const kidsNamed = (n, nm) => n.kids.filter(k => local(k) === nm);
 function* walk(n) { for (const k of n.kids) { yield k; yield* walk(k); } }

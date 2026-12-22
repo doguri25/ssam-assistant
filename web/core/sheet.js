@@ -191,7 +191,7 @@ const SUM_IN = new RegExp(`합계|${NOT_STUFF}소계|총계|부가세|VAT`, 'i')
 const SUM_ALL = new RegExp('^(?:계|합|총|합계|소계|총계|총합|총합계|총액|총금액|합계금액|금액합계|합산|모두|전부|다해서|전체(?:금액)?'
   + '|공급가액?|공급금액|세액|부가세|부가가치세|vat|(?:총|최종)?결제(?:예정)?(?:금액|액)|총?주문(?:금액|액)|총?상품(?:금액|가격)|소요(?:예산|액|금액)'
   + '|총?예산액?|총(?:구입|구매|지출|사업)(?:비|액|금액)|총비용|총?소요비용|총?(?:구입|구매|품의|지출|집행|청구|견적|납품|소요|신청|예상)(?:예정|예상)?(?:금액|액|예산)'
-  + '|(?:이상|전부|모두|다|총)?(?:합쳐서?|합해서?|합하면|합치면)|이상(?:총|합계|총액|총계)|(?:sub|grand)?total|sum|할인(?:금액|액)?|쿠폰(?:할인)?|적립금(?:사용)?|포인트사용)$', 'i');
+  + '|(?:이상|전부|모두|다|총)?(?:합쳐서?|합해서?|합하면|합치면)|이상(?:총|합계|총액|총계)|(?:sub|grand)?total|sum|할인(?:금액|액)?|에누리|쿠폰(?:할인)?|적립금(?:사용)?|포인트사용)$', 'i');
 const noParen = s => String(s == null ? '' : s).replace(/[(（[［][^)）\]］]*[)）\]］]/g, '');
 export const totalKey = s => noParen(s).replace(/[\s:：=]/g, '');
 /* 괄호 속 말과 「VAT 포함」「부가세 10% 별도」를 뺀 이름. 그 말만 적은 줄(「VAT 별도」「부가세 포함 금액」「납품 금액(부가세 포함)」)은 세액·합계 줄이라 그대로 둠 */
@@ -221,8 +221,12 @@ function inCheon(list, h, cols) {
   if (!money.some(i => CHEON.test(String((list[h] || [])[i] || ''))) && !list.slice(0, h + 1).some(r => (r || []).some(c => UNIT_CHEON.test(String(c == null ? '' : c))))) return false;
   return !list.slice(h + 1).some(r => money.some(i => { const v = String((r || [])[i] == null ? '' : r[i]); return /[원천만]/.test(v) || toNumber(v) >= 100000; }));
 }
-/* 머리줄(위 15줄 안, 품명 열 + 단가나 금액 열)을 찾아 품목만 뽑음 */
-export function findItems(rows) {
+/* 빼는 수가 든 칸(「-6,000」「△5,000」「(5,000)」): 반품·할인 */
+export const minusCell = v => /^[₩￦\\\s]*(?:[-−－△▲]\s*[₩￦\\]?\s*\d|[(（]\s*[₩￦\\]?\s*\d{1,3}(?:,\d{3})+\s*원?\s*[)）]\s*$)/.test(String(v == null ? '' : v));
+const OFF_NAME = /할인|에누리|쿠폰|적립|포인트/;
+/* 머리줄(위 15줄 안, 품명 열 + 단가나 금액 열)을 찾아 품목만 뽑음.
+   off(배열)를 주면 빼는 줄(할인·반품 — 품목으로 넣지 않음)의 글을 담음: 예전에는 할인 줄이 말없이 빠지고, 반품 줄(「-2 | 3,000 | -6,000」)은 더하기로 들어갔음 */
+export function findItems(rows, off = null) {
   const list = Array.isArray(rows) ? rows : [];
   for (let h = 0; h < Math.min(15, list.length); h++) {
     const cols = headCols(list[h]);
@@ -233,6 +237,11 @@ export function findItems(rows) {
     for (const r of list.slice(h + 1)) {
       const cell = k => (cols[k] == null || !r ? '' : String(r[cols[k]] == null ? '' : r[cols[k]]).trim());
       const name = cell('name');
+      const nums = ['qty', 'price', 'amount', 'supply'].map(cell);
+      if (name && (nums.some(minusCell) || (OFF_NAME.test(name) && isTotalName(name) && nums.slice(1).some(v => wonCell(v) > 0)))) {
+        if (off && !(isTotalName(name) && !OFF_NAME.test(name))) off.push(r.map(c => String(c == null ? '' : c).trim()).filter(Boolean).join(' '));
+        continue;
+      }
       if (!name || isTotalName(name)) continue;
       // 수량·단가·금액·세액·산출 근거 칸이 모두 빈 줄은 품목이 아님(한글·PDF 견적서 표 아래 「위와 같이 견적합니다」·날짜·「○○문구 대표 …(인)」 줄)
       if (!['qty', 'price', 'amount', 'supply', 'tax', 'basis'].some(k => cell(k) !== '')) continue;

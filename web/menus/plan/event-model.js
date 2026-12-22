@@ -7,6 +7,7 @@ import { personalColumn } from '../../core/survey.js';
 import { safeText } from '../../core/chat-route.js';
 import { normRv } from './plan-rv.js';
 import { isTotalName } from '../../core/sheet.js';
+import { toWon } from '../purchase/budget-model.js';
 
 const LIST_KEY = 'events', CUR_KEY = 'event:current';
 
@@ -17,7 +18,8 @@ export const REF_KINDS = [['upper', '상위 계획'], ['official', '교육청 �
 
 const str = v => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 const strs = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : []);
-const num = v => { const n = Number(String(v == null ? '' : v).replace(/[,\s원₩]/g, '')); return Number.isFinite(n) ? Math.round(n) : 0; };
+// AI가 「50만원」「5천원」으로 답한 금액도(예전에는 0원)
+const num = v => { const n = Number(String(v == null ? '' : v).replace(/[,\s원₩]/g, '')); return Number.isFinite(n) ? Math.round(n) : toWon(v); };
 const won = n => Number(n).toLocaleString('ko-KR');
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const step = n => (Number.isInteger(n) && n >= 1 && n <= 4 ? n : 1);
@@ -126,7 +128,9 @@ function normSurvey(v) {
     target: ['student', 'parent', 'staff'].includes(v.target) ? v.target : 'student',
     items: normItems(v.items), formUrl: str(v.formUrl).trim(),
     result: normResult(v.result),
-    textSummary: str(v.textSummary), report: str(v.report), nextMemo: str(v.nextMemo)
+    textSummary: str(v.textSummary), report: str(v.report), nextMemo: str(v.nextMemo),
+    // 결과 보고서·내년 메모를 손으로 고쳤는지(표시가 없던 때 저장한 글은 고쳤을 수 있어 고친 것으로 봄)
+    edited: v.edited == null ? !!(str(v.report).trim() || str(v.nextMemo).trim()) : !!v.edited
   };
 }
 

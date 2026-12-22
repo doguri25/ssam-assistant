@@ -45,7 +45,8 @@ test('[0] 단가 뒤 「원」 없이 쓴 산출 근거 「간식 2,500×120명=
   assert.equal(sum(parseLines('A4 용지 5박스 × 25,000원').items), 125000);
   assert.equal(sum(parseLines('볼펜 10개 × 500원').items), 5000);
   assert.equal(parseLines('하드보드지 30x40 1,000원').items[0].qty, '1');
-  assert.equal(sum(parseLines('물 500ml×20병 10,000원').items), 200000);
+  // 한 병 값인지 20병 값인지 모름 → 못 읽은 줄(2026-12-24, 예전에는 20만 원)
+  assert.equal(parseLines('물 500ml×20병 10,000원').missed.length, 1);
 });
 
 test('[0] AI가 되어도 맞는 산출 근거 줄은 규칙으로 읽고 합계·품의 사유가 맞음', async () => {

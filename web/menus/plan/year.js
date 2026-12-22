@@ -19,7 +19,7 @@ import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import { rvBoxHTML, runPlanReview, onRvClick, markDone, dropOpen, hasOpen, clearState } from './plan-review.js';
 import { reformHTML, registerReform, keepLastForm, dropReform } from './reform.js';
 import { yearOlds, yearHeads, yearAccepts, applyYear, yearRestore } from './reform-model.js';
-import { SECTIONS, TEXT_SECTIONS, yearOutline, draftOutline, textKeys, insertKey, isExtra, newPlan, listPlans, getPlan, savePlan, deletePlan, currentId, setCurrent, normReview, normGuide, normDraft, overlap, guideStatus, insertSentence, planDoc, planText, textForAI, sourceForAI, ownerForAI, fitSchedule } from './year-model.js';
+import { SECTIONS, TEXT_SECTIONS, yearOutline, draftOutline, textKeys, insertKey, isExtra, newPlan, listPlans, getPlan, savePlan, deletePlan, currentId, setCurrent, normReview, normGuide, normDraft, overlap, guideStatus, insertSentence, planDoc, planText, textForAI, sourceForAI, ownerForAI, fitSchedule, num } from './year-model.js';
 
 const STEPS = ['자료 넣기', '작년 평가', '지침 점검', '초안', '일정'];
 const SRC = [
@@ -562,7 +562,7 @@ document.addEventListener('input', e => {
   else if (el.dataset.bud != null && plan.draft) {
     const b = plan.draft.budget[+el.dataset.bud];
     if (!b) return;
-    if (el.dataset.f === 'amount') b.amount = Math.round(Number(String(el.value).replace(/[,\s원]/g, '')) || 0); else b[el.dataset.f] = el.value;
+    if (el.dataset.f === 'amount') b.amount = num(el.value); else b[el.dataset.f] = el.value;
     const sum = box.querySelector('#ypBudSum');
     if (sum) sum.textContent = won(plan.draft.budget.reduce((s, x) => s + x.amount, 0));
   } else return;
