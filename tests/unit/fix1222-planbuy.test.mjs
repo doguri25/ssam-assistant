@@ -128,3 +128,10 @@ test('[23·24] 학급운영계획 목차를 새로 바꿀 때 제목이 같은 �
   const sw = carryOutline([{ id: 'x', title: '학습', level: 1 }, { id: 'x1', title: '목적', level: 2 }, { id: 'y', title: '생활', level: 1 }, { id: 'y1', title: '목적', level: 2 }], o);
   assert.deepEqual(sw.map(x => x.id), ['b', 'b1', 'a', 'a1']);
 });
+
+test('[27·28] 「= 100,000」(원 없음)은 품명에 남지 않고, 빗금으로 이은 품목은 품목마다', () => {
+  assert.equal(rows(parseLines('간식 2,000×25명×2일 = 100,000').items), '간식|25명×2일||50|2000');
+  assert.equal(parseLines('간식 2,000×25명×2일 = 90,000').missed.length, 1);
+  assert.equal(rows(parseLines('축구공 1개 25,000원 / 농구공 2개 30,000원').items), '축구공||개|1|25000 ; 농구공||개|2|30000');
+  for (const t of ['풀 10개 / 500원', '간식 1인 2,500원 / 420명']) assert.equal(parseLines(t).items.length, 1, t);
+});

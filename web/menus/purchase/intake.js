@@ -167,7 +167,10 @@ function parseLine(raw) {
     // 같이 적은 금액(「= 96,000원」「총 96,000원」)이 곱과 다르면 어느 것이 맞는지 몰라 못 읽은 줄로
     const left = `${s.slice(0, chain.index)} ${s.slice(chain.index + chain.text.length)}`;
     if ([...left.matchAll(WON)].some(m => !near(chain.price * chain.qty, money(m[1], m[2] || m[3])))) return null;
-    s = left.replace(TOT_WON, ' ').replace(WON, ' ');
+    // 「원」 없이 적은 합계 「= 100,000」도 품명에 남기지 않음(곱과 다르면 못 읽은 줄)
+    const eq = /=\s*(\d[\d,]*)(?![\d,.]|\s*[가-힣A-Za-z])/.exec(left);
+    if (eq && !near(chain.price * chain.qty, toNumber(eq[1]))) return null;
+    s = left.replace(TOT_WON, ' ').replace(WON, ' ').replace(eq ? eq[0] : /$^/, ' ');
   }
   const bp = chain ? null : BARE_PQ.exec(s);
   if (bp) {
@@ -249,7 +252,7 @@ function parseLine(raw) {
   if (!unit && per && !chain) unit = per[1] === '인' ? '명' : per[1];
   // 「내가 필요한 책」·「A4 용지 사주세요」 같은 1인칭·구어는 품명에서 뺌, 금액 뒤 「짜리」(「5천원짜리 공책」)도
   // 기호를 먼저 지우고 빈 괄호를 지움(한 번에 하면 「( × )」가 「( )」로 품명에 남았음)
-  const name = plainItemName(s.replace(/[=@×*✕]/g, ' ').replace(/(^|\s)(?:x|X|각|개당|단가|금액|씩|짜리)(?=\s|$)/g, ' ').replace(/\(\s*\)|（\s*）|\[\s*\]/g, ' ')
+  const name = plainItemName(s.replace(/[=@×*✕]/g, ' ').replace(/(^|\s)[/／](?=\s|$)/g, ' ').replace(/(^|\s)(?:x|X|각|개당|단가|금액|씩|짜리)(?=\s|$)/g, ' ').replace(/\(\s*\)|（\s*）|\[\s*\]/g, ' ')
     .replace(/(^|\s)[,，;]+(?=\s|$)/g, ' ').replace(/[,:\-–·]+\s*$/, '').replace(/\s+/g, ' ').trim());
   if (!name || price == null || !Number.isFinite(price)) return null;
   if (!unit && SHIP.test(name)) unit = '건';
@@ -260,6 +263,9 @@ function parseLine(raw) {
    (한 품목으로 읽으면 앞 품목의 수량·단가가 사라져 합계가 틀렸음). 「A4 용지 5박스, 2만원」「간식 2,500원, 420명」처럼 품목 하나를 나눠 쓴 줄과
    숫자 없는 조각(일시·장소·목적)만 붙은 줄은 그대로 한 줄 */
 function itemClauses(line) {
+  // 「축구공 1개 25,000원 / 농구공 2개 30,000원」: 빗금으로 이은 조각마다 품명과 금액이 있으면 품목마다
+  const sl = line.split(/\s+[/／]\s+/);
+  if (sl.length >= 2 && !sl.some(p => /^\s*(?:정가|원가|소비자가|시중가|총액)/.test(p)) && sl.every(p => /[가-힣A-Za-z]/.test(p.replace(WON, ' ')) && p.search(WON) >= 0 && parseLine(p))) return sl;
   const nums = clauses(line).filter(hasNumber);
   return nums.length >= 2 && nums.every(p => parseLine(p)) ? nums : [line];
 }
