@@ -43,6 +43,11 @@
   예외 번호는 화면에서 「결번」(학급 명단과 같이 씀, 나이스 목록 `grNeisList`에서 뺌 — 그대로), 새 `GR.settings.absent`(결석 번호 — 그 채점에만, `grLoadLastSettings`·새 채점이면 비움, 기록에는 남음).
   `grNumbers`는 결번·결석을 건너뛰고, `grRenumber`는 빈 자리(`grSlot`)를 뺀 뒤 `grPlaceAbsent`로 결석 번호 자리를 「결석」 빈 학생으로 채움(차례로 나누면 시작 번호부터, 적힌 번호·기록은 첫 번호(앞에 붙은 결석·결번까지)부터 마지막 번호까지)
   → [전체복사]에 빈 글로 들어가 나이스 칸을 비우고 넘어감. 상태 칩 「결석」, 요약 「1~6번, 5번 결번, 2번 결석」 (e2e `fix1210-gr-absent.mjs`, `ui-tidy-eval` 요약 글 「n번 결번」).
+- 평가지 채점 전담 모드(2026-12-22 「수행평가에 전담교사모드를 만들어서 한 과목을 200명 넘게 평어를 작성할 수 있게 해줘」, **아직 릴리즈하지 않음**): 스펙 `docs/superpowers/specs/2026-12-22-subject-teacher-design.md`.
+  반마다 지금 채점 기록(`ssam:gr:<gid>`, `jd: { set, ban, count }`) 하나 + 그 위에 묶음(`ssam:jds`·`ssam:jd:<id>`·`ssam:grmode`, `evaluate.js`의 `JD`). 규칙 `web/menus/evaluate/subject-model.js`(반 줄·수준 표·파일 이름의 반·겹침·진행 셈), 화면 `subject.js`(`window.SSAM.jd`)·`subject.css`.
+  수준만 넣은 학생은 `given: 1`(점수 없을 수 있음 — 점수를 셀 때는 `eval-stage grScored`), 메모는 `summary`(AI에는 가려서). 바쁜지는 `grBusy()`(phase만 보지 않기). 다른 화면이 `ssam:gr:<id>`를 바로 쓰면 `jdSync(gid, b)`도 부를 것.
+  한눈에·오늘 화면은 `eval-stage mergeSets`로 묶음을 한 줄로, 교과 평어 › 학생별은 반마다 나눔. 이름 가리기에 「빛」으로 끝나는 이름 더함(`chat-names SYL`)
+  (`tests/unit/fix1222-subject.test.mjs`, e2e `fix1222-subject.mjs` — 8개 반 224명).
 - 이름 가리기 원칙(2026-11-16 선생님과 정함): 이름이 새는 것이 낱말을 지나치게 가리는 것보다 나쁨. 고칠 때마다 원래 코드와 견줘 새로 새는 이름이 없는지 확인.
   남은 한계: 흔한 이름 목록에 없는 이름이 「준비물:」 같은 물건 머리 줄에만 나오고 다른 줄에서 사람으로 쓰이지 않으면 배우지 않음(그 줄은 보내지 않음).
 - 학급 손보기(2026-11-18, 0.36.0): 스펙 `docs/superpowers/specs/2026-11-18-class-fix-design.md` A·B·C 34건 모두.
@@ -132,9 +137,9 @@
 
 ## 시험
 
-- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1720개 통과)
+- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1738개 통과)
 - e2e 한 파일: `node tests/e2e/<이름>.mjs`
-- e2e 전체: `node tests/e2e/run-all.mjs` (약 170개 파일, 45~50분). 파일마다 다른 포트를 써서 나눠 돌려도 된다. 전체가 도는 동안에는 작업 폴더를 고치지 말고 `.claude/worktrees/` 아래 worktree에서 일한다(그 안에서는 저장소의 node_modules를 그대로 찾는다).
+- e2e 전체: `node tests/e2e/run-all.mjs` (약 190개 파일, 45~50분). 파일마다 다른 포트를 써서 나눠 돌려도 된다(한 번에 5개까지). 전체가 도는 동안에는 작업 폴더를 고치지 말고 `.claude/worktrees/` 아래 worktree에서 일한다(그 안에서는 저장소의 node_modules를 그대로 찾는다).
 
 ## 릴리즈 하는 법
 

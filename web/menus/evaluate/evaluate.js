@@ -2202,7 +2202,9 @@ async function pyLoadRecs() {
     for (const h of GR.history) {
       const open = h.id === GR.id, b = open ? null : await GRStore.get(h.id);
       const unitId = open ? GR.unitId : (b && b.unitId) || '', u = unitId ? unitById(unitId) : null;
-      out.push({ id: h.id, title: h.title || '수행평가', subject: u ? u.subject : '', students: open ? GR.students : ((b && b.students) || []) });
+      const jd = h.jd || null, sub = u ? u.subject : jd ? (open ? jdSubject() : (b && b.subject) || '') : '';
+      // 전담 모드 기록은 반마다 나눔(3-1반 5번과 3-2반 5번은 다른 학생) — 교과 이름 「영어 · 3-1반」
+      out.push({ id: h.id, title: h.title || '수행평가', subject: jd ? `${sub || '전담 과목'} · ${jd.ban}반` : sub, ...(jd ? { jd: { ...jd, except: open ? GR.settings.except : ((b && b.settings && b.settings.except) || []) } } : {}), students: open ? GR.students : ((b && b.students) || []) });
     }
     PYR.recs = out;
   } finally { PYR.loading = false; }
@@ -2296,6 +2298,7 @@ async function pySave(x, text, ev, { ai = false, mark = false, sub = PYR.sub, no
     s.text = t; if (ev && t) s.ev = ev; else delete s.ev; if (ai) s.d = 0; if (mark) s.d = 1;
     if (b) { if (Store.mode === 'db') writeDoc(Store.base() + '/g_' + x.gid, b); else if (Store.mode === 'local' && !Store.lsSet('ssam:gr:' + x.gid, b)) return false; }
     else { GRStore.save(); if (S.mode === 'gr') renderGRResults(); }
+    if (b) jdSync(x.gid, b);
     const c = pyGrStu(x); if (c && c !== s) { c.text = t; if (ev && t) c.ev = ev; else delete c.ev; c.d = s.d; if (!s.trv) delete c.trv; }
   }
   return true;
@@ -2326,6 +2329,8 @@ async function pyOneSentence(x, { row = -1, add = '' } = {}) {
 /* 나이스에 넣을 번호: 학급 명단 차례 그대로(글이 없는 학생은 빈 칸으로 넘어가 뒤 학생이 앞 칸으로 밀리지 않게, 예외 번호·명단 밖 번호는 나이스에 칸이 없어 뺌).
    명단이 없으면 1번부터 글이 있는 마지막 번호까지(빈 번호는 빈 칸 — 평가지 채점의 빈 번호 채우기와 같게) */
 function pyNeisNos(nos) {
+  const jr = (PYR.recs || []).find(r => r.jd && r.subject === PYR.sub);
+  if (jr && JM()) return JM().rosterNos(jr.jd); // 전담: 그 반 명단 차례
   if (CLASS.count) return classNos();
   const ex = new Set(CLASS.except), max = Math.max(0, ...nos);
   return Array.from({ length: max }, (_, i) => i + 1).filter(n => !ex.has(n));
@@ -2363,7 +2368,7 @@ document.addEventListener('click', async e => {
   else if (a === 'neis') neisCopyAll(pyNeisSrc(map), pyNeisNos(nos).map(String));
   else if (a === 'redo' && x) {
     if (x.src === 'unit') { R.pyOpenUnit(PYR.sub, PYR.sel); toast('단원평가 결과에서 [평어 쓰기]로 다시 써요', 4000); }
-    else { if (x.gid !== GR.id) await grOpenHistory(x.gid); setMode('gr'); const s = grStudent(x.sid); if (s) { if (s.level && s.status === 'done' && !['grading', 'ranking', 'writing'].includes(GR.phase)) { s.stale = true; grWrite([s.id]); toast(`${s.no}번 평어를 다시 써요`); } } }
+    else { if (x.gid !== GR.id) await grOpenHistory(x.gid); setMode('gr'); const s = grStudent(x.sid); if (s) { if (s.level && s.status === 'done' && !grBusy()) { s.stale = true; grWrite([s.id]); toast(`${s.no}번 평어를 다시 써요`); } } }
   }
 });
 document.addEventListener('change', e => {
@@ -2572,7 +2577,7 @@ function workBusy() {
   try {
     if (S.running.size || (S.queue.length && !S.paused)) return true;
     if (typeof HK !== 'undefined' && (HK.running.size || HK.queue.length)) return true;
-    if (typeof GR !== 'undefined' && (GR.running.size || ['grading', 'ranking', 'writing'].includes(GR.phase))) return true;
+    if (typeof GR !== 'undefined' && (GR.running.size || grBusy())) return true;
     // 창체 쓰기·검토, 대명사 줄이기도 AI가 쓰는 중(학년도 옮기기·업데이트로 다시 열면 그 글을 잃음)
     if (typeof CHE !== 'undefined' && (CHE.running.size || CHE.queue.length || CHE.reviewing)) return true;
     if (typeof PRON !== 'undefined' && PRON.busy) return true;
@@ -3080,7 +3085,7 @@ function onClassChange(from) {
   // 행특 설정 요약(학생 수): 처음 불러왔을 때는 다시 그려 비어 있으면 펼치고, 그 뒤에는 요약 글만 고침(입력하는 칸의 초점을 지킴)
   if (S.mode === 'hk') { if (from === 'load') renderHKSettings(); else uiFoldText('hk-set', hkSetSummary()); }
   // 평가지 채점: 예외 번호를 같이 씀 (채점을 시작하기 전이면 번호를 다시 매김)
-  if (from !== 'gr' && (GR.settings.except || []).join(',') !== CLASS.except.join(',')) {
+  if (from !== 'gr' && !JD.on && (GR.settings.except || []).join(',') !== CLASS.except.join(',')) {
     GR.settings.except = CLASS.except.slice();
     if (GR.students.length && !GR.students.some(s => s.status === 'done' || s.text)) grRenumber();
     Store.lsSet('ssam:grset', GR.settings);
@@ -3917,7 +3922,9 @@ ICON.upload = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const GRStore = {
   body() {
     return {
-      kind: 'gr', title: (grUnit() && (grUnit().elem || grUnit().unit)) || GR.title, unitId: GR.unitId, criteria: GR.criteria, critDocs: GR.critDocs.map(d => ({ name: d.name, text: d.text })), createdAt: GR.createdAt || Date.now(),
+      kind: 'gr', title: grTitleText() + (jdClass() ? ` · ${jdLabel()}` : ''), unitId: GR.unitId,
+      // 전담 모드: 이 기록이 어느 묶음의 어느 반인지, 과목(직접 입력한 평가도 교과 평어에서 반마다 나누게)
+      ...(jdClass() ? { jd: { set: JD.set.id, ban: jdClass().ban, count: jdClass().count }, subject: jdSubject() } : {}), criteria: GR.criteria, critDocs: GR.critDocs.map(d => ({ name: d.name, text: d.text })), createdAt: GR.createdAt || Date.now(),
       settings: { ...GR.settings, mask: GR.settings.mask.map(r => ({ ...r })) }, calibrated: GR.calibrated, refs: GR.refs.slice(),
       ...(GR.rubric ? { rubric: GR.rubric } : {}),
       ...(GR.aiUse ? { aiUse: { at: +GR.aiUse.at || 0, sent: +GR.aiUse.sent || 0, cached: +GR.aiUse.cached || 0, out: +GR.aiUse.out || 0 } } : {}),
@@ -3927,11 +3934,12 @@ const GRStore = {
         summary: s.summary || '', evidence: s.evidence || [], strengths: s.strengths || '', improve: s.improve || '',
         unreadable: s.unreadable ? 1 : 0, text: s.text || '', d: s.d ? 1 : 0, stale: s.stale ? 1 : 0,
         ...(s.trv ? { trv: s.trv } : {}), ...(s.trvd ? { trvd: 1 } : {}), ...(s.rv ? { rv: s.rv } : {}), ...(s.ev && s.text ? { ev: s.ev } : {}),
-        ...(s.rb && s.rb.length ? { rb: s.rb } : {}), ...(s.rbBase != null ? { rbBase: s.rbBase } : {})
+        ...(s.rb && s.rb.length ? { rb: s.rb } : {}), ...(s.rbBase != null ? { rbBase: s.rbBase } : {}), ...(s.given ? { given: 1 } : {})
       }))
     };
   },
   save() {
+    if (JD.set) jdSaveSoon(); // 전담: 제목·기준·설정은 묶음에
     if (!GR.id || !GR.students.some(s => s.status === 'done' || s.text)) return;
     clearTimeout(this.t);
     this.t = setTimeout(() => this.write(), 600);
@@ -3960,7 +3968,7 @@ const GRStore = {
         out = q.docs.map(d => { const b = d.data(); return { id: d.id.replace(/^g_/, ''), title: b.title, createdAt: b.createdAt, n: (b.students || []).filter(x => !x.skip).length }; });
       } catch (e) {}
     } else {
-      out = Store.lsGet('ssam:grs', []).map(id => { const b = Store.lsGet('ssam:gr:' + id, null); return b && { id, title: b.title, createdAt: b.createdAt, n: (b.students || []).filter(x => !x.skip).length }; }).filter(Boolean);
+      out = Store.lsGet('ssam:grs', []).map(id => { const b = Store.lsGet('ssam:gr:' + id, null); return b && { id, title: b.title, createdAt: b.createdAt, n: (b.students || []).filter(x => !x.skip).length, ...(b.jd ? { jd: b.jd } : {}) }; }).filter(Boolean);
     }
     GR.history = out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     // 제목·채점 기준 칸에 입력하는 중이면 지난 채점 목록만 고침 (설정 칸 전체를 다시 그리면 커서가 튀고 한글 입력이 끊김)
@@ -3988,7 +3996,423 @@ function grLoadLastSettings() {
   GR.settings.startNo = 1; // 채점은 늘 1번부터 (이번 채점 안에서만 바꿀 수 있음)
   GR.settings.absent = []; // 결석 번호는 그 채점에만(기록에는 남음)
 }
-function grSaveSettings() { Store.lsSet('ssam:grset', GR.settings); GRStore.save(); }
+// 전담 모드의 결번은 그 반 것이라 우리 반 설정에는 우리 반 결번을 남김
+function grSaveSettings() { Store.lsSet('ssam:grset', JD.on ? { ...GR.settings, except: CLASS.except.slice(), absent: [] } : GR.settings); GRStore.save(); }
+const grTitleText = () => (grUnit() && (grUnit().elem || grUnit().unit)) || GR.title;
+/* ===== 전담 모드: 한 과목·한 수행평가를 여러 반으로 (스펙 2026-12-22-subject-teacher-design.md) =====
+   반마다 채점 기록 하나(ssam:gr:<gid>)를 지금 화면·엔진으로 다루고, 묶음(ssam:jd:<id>)은 반 목록과 공통 칸(평가요소·기준·이름 칸·비율)만 가짐.
+   GR은 늘 고른 반 하나 — 반을 바꾸면 지금 반을 기록으로 저장하고(평가지 그림은 JD.mem에 이 화면 동안만) 다른 반을 올림.
+   규칙(반 줄·수준 표·겹침·진행 셈)은 subject-model.js, 묶음 칸·시트는 subject.js → window.SSAM.jd */
+const JM = () => (window.SSAM && window.SSAM.jd) || null;
+const JD = {
+  on: false, set: null, sets: [], open: false, t: null, seq: 0, turn: 0,
+  mem: new Map(), memOf: '',   // gid → 평가지를 올려 둔 반의 상태(그림은 저장하지 않음)
+  recs: new Map(),             // gid → 저장된 기록(진행 셈·겹침 견주기)
+  crit: new Map(),             // 묶음 id → 정답표 그림
+  one: null,                   // 우리 반 화면의 상태(전담에 다녀오는 동안)
+  run: null,                   // 남은 반 모두 쓰기 { stop, at, n }
+  close: null                  // 모두 쓴 뒤에도 서로 비슷한 평어 { set, list: [{ i, id }] }
+};
+const grWorking = () => ['grading', 'ranking', 'writing'].includes(GR.phase) || GR.running.size > 0 || !!GR.writeCtl;
+const grBusy = () => ['grading', 'ranking', 'writing'].includes(GR.phase) || !!JD.run;
+const jdClass = () => (JD.set && JD.set.classes[JD.set.cur]) || null;
+const jdLabel = (c = jdClass()) => (c ? (JM() ? JM().banLabel(c.ban) : `${c.ban}반`) : '');
+// 과목: 고른 평가요소의 과목(그 평가계획을 닫았으면 저장해 둔 것), 직접 입력이면 적은 과목
+const jdSubject = () => { const u = grUnit(); return u ? u.subject : JD.set ? (GR.unitId ? JD.set.unitSubject : JD.set.subject) || '' : ''; };
+const jdTitle = x => (x.unitId ? x.unitName : x.title) || '제목 없는 수행평가';
+const JD_KEYS = ['pagesPer', 'ratio', 'maskOn', 'maskAll', 'mask', 'mix', 'byNo', 'noBox'];
+function jdLoadSets() {
+  const ids = Store.lsGet('ssam:jds', []);
+  JD.sets = (Array.isArray(ids) ? ids : []).map(id => (JD.set && JD.set.id === id ? JD.set : Store.lsGet('ssam:jd:' + id, null))).filter(b => b && Array.isArray(b.classes));
+}
+const jdSaveSoon = () => { clearTimeout(JD.t); JD.t = setTimeout(jdSave, 400); };
+function jdSave() {
+  clearTimeout(JD.t); JD.t = null;
+  const set = JD.set; if (!set) return;
+  const u = grUnit();
+  Object.assign(set, { title: GR.title, unitId: GR.unitId, criteria: GR.criteria, critDocs: GR.critDocs.map(d => ({ name: d.name, text: d.text })),
+    settings: JSON.parse(JSON.stringify(Object.fromEntries(JD_KEYS.map(k => [k, GR.settings[k]])))), ...(u ? { unitName: u.elem || u.unit || '', unitSubject: u.subject } : {}) });
+  Store.lsSet('ssam:jd:' + set.id, set);
+  const ids = Store.lsGet('ssam:jds', []);
+  if (!ids.includes(set.id)) Store.lsSet('ssam:jds', [set.id, ...ids]);
+}
+const jdMode = id => Store.lsSet('ssam:grmode', { jd: id || '', on: JD.on ? 1 : 0 });
+function jdMake(classes, from = {}) {
+  const id = Date.now().toString(36);
+  return { v: 1, id, title: '', subject: from.subject || '', unitId: '', criteria: '', critDocs: [], cur: 0, createdAt: Date.now(), settings: from.settings || null,
+    classes: classes.map((c, i) => ({ gid: `${id}-${i}${grId().slice(0, 4)}`, ban: c.ban, count: c.count, except: (c.except || []).slice() })) };
+}
+/* 화면 상태를 빈 반으로 (평가지 그림은 놓아주지 않음 — JD.mem이 쥠) */
+function jdBlank(c) {
+  if (neisIsGr()) neisClose();
+  clearTimeout(GR.waitT);
+  Object.assign(GR, { id: null, createdAt: 0, calibrated: false, err: '', aiUse: null, meter: null, usedNow: false, rvw: null, rubric: null, pages: [], students: [], noSig: '', phase: 'setup', queue: [], waitUntil: 0, view: 'no' });
+  Object.assign(GR.settings, { startNo: 1, absent: [], except: (c ? c.except : CLASS.except).slice() });
+}
+/* 지금 반을 치워 둠: 결과는 기록으로, 올린 평가지는 이 화면 동안만 */
+function jdStash() {
+  const c = jdClass(); if (!c || !JD.open) return;
+  clearTimeout(GRStore.t); GRStore.t = null;
+  if (GR.id && GR.students.some(s => s.status === 'done' || s.text)) { JD.recs.set(c.gid, GRStore.body()); GRStore.write(); }
+  if (GR.pages.length) {
+    GR.pages.forEach(p => { p._enc = null; }); // 보낼 그림 사본은 다시 만들 수 있어 비움(200장이 넘어도 가볍게)
+    JD.mem.set(c.gid, { id: GR.id, createdAt: GR.createdAt, calibrated: GR.calibrated, aiUse: GR.aiUse, rubric: GR.rubric, pages: GR.pages, students: GR.students, noSig: GR.noSig, phase: GR.phase, absent: GR.settings.absent, startNo: GR.settings.startNo });
+  } else JD.mem.delete(c.gid);
+}
+/* 반 바꾸기. quiet: 그리지 않음, again: 같은 반이라도 저장된 기록으로 다시, run: 남은 반 모두 쓰기가 부름 */
+async function jdGo(i, { quiet = false, again = false, run = false } = {}) {
+  const set = JD.set, c = set && set.classes[i];
+  if (!c) return false;
+  if (run ? grWorking() : grBusy()) { toast(`${jdLabel()}을 하는 중이에요. 끝나거나 멈춘 뒤에 다른 반을 볼 수 있어요`, 4000); return false; }
+  if (neisIsGr() && NEIS.state === 'running') { toast('나이스에 붙여넣는 중이에요. 끝난 뒤에 눌러 주세요'); return false; }
+  if (i !== set.cur || !JD.open || again) {
+    if (!again) jdStash();
+    const seq = ++JD.seq;
+    set.cur = i; JD.open = true; jdBlank(c);
+    const m = JD.mem.get(c.gid);
+    if (m) {
+      const { absent, startNo, ...f } = m;
+      Object.assign(GR, f); Object.assign(GR.settings, { absent, startNo }); JD.mem.delete(c.gid);
+    } else {
+      const b = await GRStore.get(c.gid);
+      if (seq !== JD.seq) return false;
+      if (b) {
+        JD.recs.set(c.gid, b);
+        GR.id = c.gid; GR.createdAt = b.createdAt || 0; GR.calibrated = !!b.calibrated;
+        GR.settings.absent = grParseNos(((b.settings && b.settings.absent) || []).join(','));
+        grPutRec(b);
+      }
+    }
+    jdSaveSoon();
+  }
+  if (!quiet) renderGR();
+  return true;
+}
+/* 우리 반 화면으로: 전담에 오기 전 상태 그대로 */
+function jdLeave() {
+  if (JD.set) { jdStash(); jdSave(); JD.crit.set(JD.set.id, GR.critImgs); }
+  JD.on = false; JD.set = null; JD.open = false; JD.seq++;
+  jdBlank(null);
+  const o = JD.one; JD.one = null;
+  if (o) { const { settings, ...f } = o; Object.assign(GR, f); GR.settings = { ...settings, except: CLASS.except.slice() }; }
+  else { Object.assign(GR, { title: '', unitId: '', criteria: '', critImgs: [], critDocs: [], refs: [], refsAll: false }); grLoadLastSettings(); }
+  jdMode((Store.lsGet('ssam:grmode', null) || {}).jd);
+}
+/* 전담으로 들어감(묶음은 아직): 우리 반 화면의 상태를 치워 둠 */
+function jdEnter() {
+  if (JD.set) { jdStash(); jdSave(); JD.crit.set(JD.set.id, GR.critImgs); }
+  else if (!JD.on) {
+    if (GRStore.t) { clearTimeout(GRStore.t); GRStore.write(); }
+    JD.one = { ...Object.fromEntries(['id', 'title', 'unitId', 'criteria', 'critImgs', 'critDocs', 'createdAt', 'pages', 'students', 'calibrated', 'aiUse', 'rubric', 'noSig', 'phase', 'refs', 'refsAll', 'showRes', 'noMaskOk'].map(k => [k, GR[k]])), settings: GR.settings };
+    GR.settings = JSON.parse(JSON.stringify(GR.settings));
+  }
+  JD.on = true; JD.set = null; JD.open = false; JD.seq++;
+  jdBlank(null); GR.settings.except = [];
+  Object.assign(GR, { title: '', unitId: '', criteria: '', critImgs: [], critDocs: [], refs: [], refsAll: false, noMaskOk: false, _critCache: null });
+}
+/* 묶음 열기(ban: 그 반으로). 묶음이 없으면 false */
+async function jdOpenSet(id, ban = '') {
+  if (Store.mode !== 'local' || !JM()) return false;
+  if (JD.set && JD.set.id === id) { const k = JD.set.classes.findIndex(c => c.ban === ban); return jdGo(k >= 0 ? k : JD.set.cur, { quiet: true }); }
+  const b = Store.lsGet('ssam:jd:' + id, null);
+  if (!b || !Array.isArray(b.classes)) return false;
+  jdEnter();
+  if (JD.memOf !== id) { for (const m of JD.mem.values()) grFreePages(m.pages); JD.mem.clear(); JD.memOf = id; }
+  JD.set = b; JD.recs = new Map();
+  Object.assign(GR, { title: b.title || '', unitId: b.unitId || '', criteria: b.criteria || '', critDocs: (b.critDocs || []).slice(), critImgs: JD.crit.get(id) || [] });
+  if (b.settings) for (const k of JD_KEYS) if (b.settings[k] !== undefined) GR.settings[k] = JSON.parse(JSON.stringify(b.settings[k]));
+  for (const c of b.classes) { const r = Store.lsGet('ssam:gr:' + c.gid, null); if (r) JD.recs.set(c.gid, r); }
+  jdMode(id); jdLoadSets();
+  if (!b.classes.length) { jdBlank(null); return true; }
+  const k = b.classes.findIndex(c => c.ban === ban);
+  return jdGo(k >= 0 ? k : Math.min(b.cur | 0, b.classes.length - 1), { quiet: true });
+}
+/* 앱을 켤 때: 지난번에 전담으로 쓰고 있었으면 그대로 (subject.js가 준비되면 부름) */
+async function jdInit() {
+  await storeReady; await classReady;
+  if (Store.mode !== 'local') return;
+  jdLoadSets();
+  const m = Store.lsGet('ssam:grmode', null);
+  if (m && m.on && m.jd && !JD.on && !GR.id && !GR.pages.length) await jdOpenSet(m.jd);
+  if (S.mode === 'gr') renderGR();
+}
+async function jdTurnOn() {
+  jdLoadSets();
+  const last = (Store.lsGet('ssam:grmode', null) || {}).jd, pick = JD.sets.find(x => x.id === last) || JD.sets[0];
+  if (pick && await jdOpenSet(pick.id)) { jdMode(pick.id); renderGR(); return; }
+  jdEnter(); jdMode(''); renderGR();
+}
+/* 그 반의 지금 자료(진행 셈·겹침·엑셀): 고른 반은 화면, 평가지를 올려 둔 반은 JD.mem, 나머지는 저장된 기록 */
+function jdRec(c) {
+  if (c === jdClass() && JD.open) return { students: GR.students, settings: GR.settings };
+  const m = JD.mem.get(c.gid);
+  return m ? { students: m.students, settings: { absent: m.absent } } : JD.recs.get(c.gid) || null;
+}
+const jdToGrade = c => { const r = jdRec(c); return ((r && r.students) || []).filter(s => !s.skip && s.pages && s.pages.length && s.status !== 'done').length; };
+const jdHasResult = () => !!jdClass() && GR.students.some(s => !s.skip && (s.level || s.text));
+/* 다른 화면(교과 평어 학생별·기재 점검)이 그 반 기록을 바로 고쳤을 때: 쥐고 있던 사본도 맞춤(다음 저장이 되돌리지 않게) */
+function jdSync(gid, b) {
+  if (JD.recs.has(gid)) JD.recs.set(gid, b);
+  const m = JD.mem.get(gid); if (!m) return;
+  for (const s of b.students || []) { const o = m.students.find(x => x.id === s.id); if (o) { o.text = s.text; o.d = s.d; if (s.ev) o.ev = s.ev; else delete o.ev; if (!s.trv) delete o.trv; } }
+}
+
+/* ---------- 겹치지 않게 ---------- */
+function jdOthers() {
+  if (!JD.set) return [];
+  return JD.set.classes.filter(c => c !== jdClass()).flatMap(c => ((jdRec(c) || {}).students || []).filter(s => s && !s.skip && s.text).map(s => ({ t: s.text, lv: s.level })));
+}
+/* 「이미 쓴 평어」로 함께 보낼 30개: 이 반 것 뒤에서 15개까지, 나머지는 다른 반의 같은 수준에서 고르게 */
+function jdAvoid(others, lv, own) {
+  const o = others.filter(x => x.lv === lv).map(x => x.t);
+  if (!o.length) return own;
+  const mine = own.slice(-15), room = 30 - mine.length, step = Math.max(1, o.length / room);
+  return [...Array.from({ length: Math.min(room, o.length) }, (_, i) => o[Math.floor(i * step)]), ...mine];
+}
+const JD_FOCUS = ['무엇을 알고 이해하는지를 앞에 두고', '어떻게 해내는지(과정·기능)를 앞에 두고', '참여하는 태도와 모습을 앞에 두고', '배운 것을 쓰는 모습을 앞에 두고', '두드러진 모습 하나를 앞에 두고'];
+const jdFocus = () => JD_FOCUS[JD.turn++ % JD_FOCUS.length];
+/* 이번에 쓴 글이 다른 반·이 반의 글과 아주 비슷하면 다시 씀(두 번까지). 사용함으로 표시한 글은 그대로 */
+async function jdUnclose(others, signal) {
+  const J = JM(); if (!J || !JD.set) return;
+  for (let round = 0; round < 2 && !signal.aborted; round++) {
+    const kept = others.slice(), bad = [];
+    for (const s of grActive().filter(x => x.text && !(grWrote.has(x) && !x.d))) kept.push({ t: s.text });
+    for (const s of grActive().filter(x => x.text && grWrote.has(x) && !x.d)) { const o = J.findClose(s.text, kept); if (o) bad.push({ s, t: o.t }); else kept.push({ t: s.text }); }
+    if (!bad.length) return;
+    for (const lv of LV_KEYS) {
+      const g = bad.filter(x => x.s.level === lv);
+      for (let i = 0; i < g.length; i += 10) {
+        if (signal.aborted) return;
+        const part = g.slice(i, i + 10), old = part.map(x => x.s.text);
+        part.forEach(x => { x.s.writing = true; }); renderGRSoon();
+        await grWriteChunk(lv, part.map(x => x.s), [...new Set([...jdAvoid(others, lv, []).slice(0, 10), ...part.map(x => x.t), ...old])], signal);
+      }
+    }
+  }
+}
+
+/* ---------- 수준 넣기 ---------- */
+function jdApply(items) {
+  const c = jdClass(), r = JM().applyLevels(GR.students, items, c, { slot: grSlotStu, id: grId, absent: GR.settings.absent });
+  GR.students = r.students; GR.settings.absent = r.absent;
+  if (!GR.id) { GR.id = c.gid; GR.createdAt = Date.now(); }
+  const act = grActive();
+  GR.phase = !act.some(s => s.status === 'done') ? 'setup' : act.every(s => s.text && !s.stale) ? 'done' : 'partial';
+  GRStore.save();
+  return r.changed;
+}
+/* items: [{ ban, no, level, score, memo, absent }] — 반마다 나눠 넣고 보던 반으로 돌아옴 */
+async function jdPutLevels(items) {
+  if (!JD.set || grBusy()) { toast('평어를 쓰는 중이에요. 끝난 뒤에 넣어 주세요'); return 0; }
+  const start = JD.set.cur, by = new Map();
+  for (const x of items) by.set(x.ban, [...(by.get(x.ban) || []), x]);
+  for (const [ban, list] of by) {
+    const i = JD.set.classes.findIndex(c => c.ban === ban);
+    if (i >= 0 && await jdGo(i, { quiet: true })) jdApply(list);
+  }
+  await jdGo(start, { quiet: true });
+  GR.showRes = true; renderGR();
+  const n = items.filter(x => !x.absent).length, a = items.length - n;
+  toast(`${by.size > 1 ? `${by.size}개 반 ` : ''}${n}명의 수준을 넣었어요${a ? ` · 결석 ${a}명은 나이스 칸을 비워 둬요` : ''}`, 4500);
+  return items.length;
+}
+
+/* ---------- 평가지: 파일 이름에 반이 있으면 그 반으로 ---------- */
+/* 지금 반에 그대로 넣으면 true, 여기서 나눠 넣었거나 묻는 중이면 false */
+async function jdFiles(files) {
+  const J = JM(), set = JD.set;
+  if (!set || !jdClass()) { toast('먼저 가르치는 반을 넣어 주세요'); return false; }
+  const by = new Map(), lost = [];
+  for (const f of [...files]) { const b = J.banOfFile(f.name, set.classes); if (b) by.set(b, [...(by.get(b) || []), f]); else lost.push(f); }
+  if (!by.size) by.set(jdClass().ban, lost.splice(0));
+  const plan = [...by].map(([ban, fs]) => ({ i: set.classes.findIndex(c => c.ban === ban), ban, fs }));
+  const has = plan.filter(x => ((jdRec(set.classes[x.i]) || {}).students || []).some(s => !s.skip && (s.level || s.text)));
+  if (has.length) {
+    openSheet(`<h3>이미 결과가 있는 반이에요</h3><p class="muted" style="margin:0">${esc(has.map(x => J.banLabel(x.ban)).join(', '))}은 수준이나 평어가 있어요. 새 평가지로 채점하면 그 반의 지금 결과를 바꿔요.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button>${plan.length > has.length ? '<button class="btn" type="button" id="jdKeep">그 반은 빼고 넣기</button>' : ''}<button class="btn primary" type="button" id="jdRedo">새로 채점하기</button></div>`, sh => {
+      sh.querySelector('#jdRedo').addEventListener('click', () => { closeSheet(); jdPutFiles(plan, lost); });
+      const k = sh.querySelector('#jdKeep'); if (k) k.addEventListener('click', () => { closeSheet(); jdPutFiles(plan.filter(x => !has.includes(x)), lost); });
+    });
+    return false;
+  }
+  if (plan.length === 1 && plan[0].i === set.cur && !lost.length) return true;
+  jdPutFiles(plan, lost);
+  return false;
+}
+async function jdPutFiles(plan, lost) {
+  const J = JM(), start = JD.set.cur, put = [], bad = [];
+  try {
+    for (const x of plan) {
+      GR.loading = `${J.banLabel(x.ban)} 평가지를 읽는 중`; renderGRBusy();
+      const { pages, skipped } = await readFiles(x.fs);
+      bad.push(...skipped);
+      if (!pages.length || !JD.set || !(await jdGo(x.i, { quiet: true }))) { grFreePages(pages); continue; }
+      if (GR.id || GR.students.some(s => s.status === 'done' || s.text)) grNew(false);
+      GR.pages.push(...pages); grBuildStudents();
+      put.push(`${J.banLabel(x.ban)} ${GR.students.filter(s => s.pages.length).length}명`);
+    }
+  } catch (e) { toast(e && e.message === 'PDFJS' ? 'PDF를 읽는 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 사진(JPG·PNG)으로 올려 주세요.' : 'PDF를 읽지 못했어요. 암호가 걸린 파일인지 확인해 주세요.', 5000); }
+  finally { GR.loading = ''; if (plan.length > 1) await jdGo(start, { quiet: true }); renderGR(); }
+  const notes = [lost.length && `어느 반인지 모르는 파일 ${lost.length}개는 넣지 않았어요(파일 이름에 「3-1」처럼 반을 적거나, 반을 고른 뒤 하나씩 올려 주세요)`, bad.length && `읽지 못한 파일: ${bad.slice(0, 3).join(', ')}`].filter(Boolean);
+  if (put.length || notes.length) toast([put.length && `${put.join(' · ')} 평가지를 올렸어요`, ...notes].filter(Boolean).join('. '), notes.length ? 7000 : 4500);
+}
+
+/* ---------- 남은 반 모두: 채점(평가지가 있으면) → 평어, 반 차례로 ---------- */
+const jdPending = () => {
+  if (!JD.set || !JM()) return { list: [], n: 0 };
+  const P = JM().progress(JD.set.classes, JD.set.classes.map(jdRec)).classes;
+  const list = JD.set.classes.map((c, i) => ({ i, n: P[i].todo + jdToGrade(c) })).filter(x => x.n);
+  return { list, n: list.reduce((a, x) => a + x.n, 0) };
+};
+/* 명단(결번·결석 뺌)과 평가지 수가 다른 반: 그대로 채점하면 번호가 밀림. { want, paper } 또는 null */
+function jdMismatch(c) {
+  const m = c === jdClass() ? { pages: GR.pages, students: GR.students, absent: GR.settings.absent } : JD.mem.get(c.gid);
+  if (!m || !m.pages.length || GR.settings.byNo || !JM()) return null;
+  const paper = m.students.filter(s => s.pages && s.pages.length).length, want = JM().rosterNos(c).filter(n => !(m.absent || []).includes(n)).length;
+  return m.students.some(s => s.status === 'done') || paper === want ? null : { want, paper };
+}
+async function jdRunAll(opts) {
+  const { sure = false } = opts || {};
+  if (!JD.set || grBusy()) return;
+  if (!engineReady()) { openSettings(); return; }
+  const { list } = jdPending();
+  if (!list.length) { toast('평어를 쓸 학생이 없어요. 평가지를 올리거나 수준을 넣어 주세요', 4000); return; }
+  if (!GR.unitId && !GR.title.trim()) { toast('평가요소를 고르거나 수행평가 제목을 넣어 주세요'); $('#grTitle') && $('#grTitle').focus(); return; }
+  const paper = list.filter(x => jdToGrade(JD.set.classes[x.i])), sum = LV_KEYS.reduce((a, k) => a + (+GR.settings.ratio[k] || 0), 0);
+  if (paper.length && sum !== 100) { toast(`비율의 합이 ${sum}%예요. 100%로 맞춰 주세요`); return; }
+  // 명단과 평가지 수가 다른 반이 있으면 먼저 알림(번호가 밀리면 그 반 평어가 모두 다른 학생에게 감)
+  const off = sure ? [] : paper.map(x => ({ x, m: jdMismatch(JD.set.classes[x.i]) })).filter(o => o.m);
+  if (off.length) {
+    openSheet(`<h3>명단과 평가지 수가 다른 반이 있어요</h3><ul class="jd-off">${off.map(o => `<li><b>${esc(jdLabel(JD.set.classes[o.x.i]))}</b> 명단 ${o.m.want}명 · 평가지 ${o.m.paper}명</li>`).join('')}</ul>
+      <p class="muted" style="margin:0">그대로 채점하면 뒤 학생 번호가 밀릴 수 있어요. 그 반을 골라 「결석 번호」를 넣어 주세요.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="jdOffGo">그대로 하기</button><button class="btn primary" type="button" id="jdOffFix">${esc(jdLabel(JD.set.classes[off[0].x.i]))} 고치기</button></div>`, sh => {
+      sh.querySelector('#jdOffGo').addEventListener('click', () => { closeSheet(); jdRunAll({ sure: true }); });
+      sh.querySelector('#jdOffFix').addEventListener('click', async () => {
+        closeSheet(); await jdGo(off[0].x.i);
+        const d = document.querySelector('[data-fold="gr-pages"]'); if (d) d.open = true;
+        const f = $('#grAbsent'); if (f) f.focus();
+      });
+    });
+    return;
+  }
+  // 이름 칸을 정하지 않은 평가지가 있으면 그 반을 열어 먼저 물음(한 번만)
+  if (paper.length && GR.settings.maskOn && !GR.settings.mask.length && !GR.noMaskOk) { if (await jdGo(paper[0].i)) grAskMask(() => jdRunAll({ sure: true })); return; }
+  const run = JD.run = { stop: false, at: 0, n: list.length }, start = JD.set.cur;
+  let wrote = 0, why = '';
+  try {
+    for (const x of list) {
+      if (run.stop) break;
+      run.at++;
+      if (!(await jdGo(x.i, { run: true }))) break;
+      GR.err = '';
+      if (grActive().some(s => s.pages.length && s.status !== 'done')) await grStart(); else await grWrite();
+      while (grWorking()) await new Promise(r => setTimeout(r, 120));
+      const left = grActive().filter(s => (s.pages.length && s.status !== 'done') || (s.level && (!s.text || s.stale))).length;
+      wrote += Math.max(0, x.n - left);
+      if (run.stop) break;
+      if (left) { why = GR.err || (GR.settings.byNo && GR.pages.length ? `${jdLabel()}은 적힌 번호를 먼저 확인해 주세요` : `${jdLabel()}에서 ${left}명이 남았어요`); break; }
+    }
+  } finally {
+    JD.run = null;
+    if (!why && !run.stop) await jdGo(start, { quiet: true });
+    // 다시 써도 남은 비슷한 평어가 있으면 묶음 칸에 알림
+    JD.close = JD.set && !run.stop ? { set: JD.set.id, list: JM().closeTexts(JD.set.classes.map(jdRec)) } : null;
+    renderGR();
+  }
+  toast(why ? `${why}. 다시 누르면 남은 학생부터 이어서 써요` : run.stop ? `멈췄어요. ${wrote}명까지 썼어요` : `${list.length}개 반 ${wrote}명의 평어를 모두 썼어요. 반마다 [전체복사]로 나이스에 넣어 주세요`, 6000);
+}
+
+/* 서로 비슷한 평어만 다시: 그 학생들을 「다시 쓸 것」으로 하고 이어서 씀 */
+const jdCloseList = () => (JD.close && JD.set && JD.close.set === JD.set.id ? JD.close.list : []).filter(x => { const r = jdRec(JD.set.classes[x.i] || {}), s = r && r.students.find(y => y.id === x.id); return s && s.text && !s.stale && !s.d; });
+async function jdRewriteClose() {
+  const list = jdCloseList(), start = JD.set.cur;
+  for (const i of [...new Set(list.map(x => x.i))]) {
+    if (!(await jdGo(i, { quiet: true }))) return;
+    for (const x of list.filter(y => y.i === i)) { const s = grStudent(x.id); if (s) s.stale = true; }
+    GR.phase = 'partial'; GRStore.save();
+  }
+  JD.close = null;
+  await jdGo(start, { quiet: true });
+  jdRunAll({ sure: true });
+}
+
+/* ---------- 묶음 칸·시트 ---------- */
+function jdBoxHTML(locked) {
+  const J = JM();
+  if (!J || Store.mode !== 'local') return '';
+  const set = JD.set, P = set ? J.progress(set.classes, set.classes.map(jdRec)) : null, pend = set ? jdPending() : { list: [], n: 0 };
+  return J.boxHTML({ on: JD.on, set, P, locked, run: JD.run, pend, grade: set ? set.classes.map(jdToGrade) : [], off: set ? set.classes.map(jdMismatch) : [], close: set ? jdCloseList().length : 0,
+    bare: !grUnit() && !GR.criteria.trim() && !GR.critDocs.length && !GR.critImgs.length }); // 평가 내용이 없으면 수준만으로 두루뭉술한 글이 됨
+}
+function jdEditBans() {
+  const J = JM(), set = JD.set;
+  J.openBans({ classes: set ? set.classes : [], recs: set ? set.classes.map(jdRec) : [], onSave: async list => {
+    if (!set) {
+      const from = JD.sets[0] || {}, b = jdMake(list, { subject: '', settings: from.settings });
+      Store.lsSet('ssam:jd:' + b.id, b); Store.lsSet('ssam:jds', [b.id, ...Store.lsGet('ssam:jds', [])]);
+      await jdOpenSet(b.id); renderGR(); toast(`${list.length}개 반 ${J.studentCount(list)}명을 넣었어요`); return;
+    }
+    const cur = jdClass(), old = new Map(set.classes.map(c => [c.ban, c]));
+    jdStash(); JD.open = false;
+    for (const c of set.classes) if (!list.some(x => x.ban === c.ban)) { const m = JD.mem.get(c.gid); if (m) grFreePages(m.pages); JD.mem.delete(c.gid); JD.recs.delete(c.gid); await GRStore.del(c.gid); }
+    const made = jdMake(list).classes;
+    set.classes = list.map((x, i) => (old.has(x.ban) ? Object.assign(old.get(x.ban), { count: x.count, except: x.except }) : made[i]));
+    const k = set.classes.indexOf(cur);
+    await jdGo(k >= 0 ? k : 0, { quiet: true });
+    // 명단이 바뀌면 번호를 맞춤: 아직 채점하지 않은 평가지는 다시 매기고, 수준을 넣은 반은 새 번호 칸을 채움
+    if (GR.pages.length && !GR.students.some(s => s.status === 'done' || s.text)) grRenumber();
+    else if (GR.students.some(s => s.given)) jdApply([]);
+    jdSave(); renderGR(); toast(`반을 고쳤어요 · ${set.classes.length}개 반 ${J.studentCount(set.classes)}명`);
+  } });
+}
+document.addEventListener('click', async e => {
+  if (S.mode !== 'gr' || !evalShown()) return;
+  const b = e.target.closest && e.target.closest('[data-jd]');
+  if (!b || b.disabled) return;
+  const a = b.dataset.jd, J = JM(); if (!J) return;
+  if (a === 'stop') { if (JD.run) JD.run.stop = true; grStop(); return; }
+  if (a === 'ban') { if (+b.dataset.i !== JD.set.cur) await jdGo(+b.dataset.i); return; }
+  if (a === 'csv') { jdSave(); await J.saveAll({ title: jdTitle(JD.set), subject: jdSubject(), classes: JD.set.classes, recs: JD.set.classes.map(jdRec) }); return; }
+  if (grBusy()) { toast('평어를 쓰는 중이에요. 끝나거나 멈춘 뒤에 눌러 주세요'); return; }
+  if (a === 'one') { if (JD.on) { jdLeave(); renderGR(); } }
+  else if (a === 'many') { if (!JD.on) await jdTurnOn(); }
+  else if (a === 'edit') jdEditBans();
+  else if (a === 'paste') J.openPaste({ classes: JD.set.classes, cur: jdClass().ban, onPut: jdPutLevels });
+  else if (a === 'pick') J.openPick({ c: jdClass(), students: GR.students, absent: GR.settings.absent, onPut: jdPutLevels });
+  else if (a === 'runAll') jdRunAll();
+  else if (a === 'close') jdRewriteClose();
+  else if (a === 'newSet') {
+    const from = JD.set, next = jdMake(from.classes, { subject: jdSubject(), settings: { ...JSON.parse(JSON.stringify(Object.fromEntries(JD_KEYS.map(k => [k, GR.settings[k]])))), mask: [] } });
+    jdSave(); Store.lsSet('ssam:jd:' + next.id, next); Store.lsSet('ssam:jds', [next.id, ...Store.lsGet('ssam:jds', [])]);
+    await jdOpenSet(next.id); renderGR(); toast('같은 반으로 새 평가를 열었어요. 지난 평가는 아래 「지난 전담 채점」에 있어요', 4500);
+  }
+  else if (a === 'open') { if (await jdOpenSet(b.dataset.id)) renderGR(); }
+  else if (a === 'clear') {
+    const c = jdClass();
+    openSheet(`<h3>${esc(jdLabel())}을 비울까요?</h3><p class="muted" style="margin:0">이 반의 수준·점수·평어와 올린 평가지를 지워요. 다른 반은 그대로예요.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="button" id="jdClearOk">비우기</button></div>`,
+    sh => sh.querySelector('#jdClearOk').addEventListener('click', async () => {
+      closeSheet(); if (jdClass() !== c || grBusy()) return;
+      clearTimeout(GRStore.t); GRStore.t = null; GR.id = null; grNew(false); GR.settings.except = c.except.slice(); JD.recs.delete(c.gid); await GRStore.del(c.gid); renderGR(); toast(`${jdLabel(c)}을 비웠어요`);
+    }));
+  }
+  else if (a === 'setdel') {
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('armed'); b.title = '한 번 더 누르면 지워요'; toast('한 번 더 누르면 이 평가의 모든 반 평어를 지워요'); return; }
+    const x = JD.sets.find(y => y.id === b.dataset.id); if (!x) return;
+    if (JD.set && JD.set.id === x.id) { clearTimeout(GRStore.t); GRStore.t = null; clearTimeout(JD.t); JD.t = null; JD.set = null; JD.open = false; jdBlank(null); GR.settings.except = []; Object.assign(GR, { title: '', unitId: '', criteria: '', critImgs: [], critDocs: [] }); }
+    for (const c of x.classes) await GRStore.del(c.gid);
+    try { localStorage.removeItem('ssam:jd:' + x.id); } catch (err) {}
+    Store.lsSet('ssam:jds', Store.lsGet('ssam:jds', []).filter(y => y !== x.id));
+    jdLoadSets(); jdMode(JD.set ? JD.set.id : ''); renderGR(); toast('지웠어요');
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'jdSubject' && JD.set) { JD.set.subject = e.target.value.slice(0, 30); jdSaveSoon(); }
+});
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'jdSubject' && JD.set) GRStore.save(); // 반 기록의 과목(교과 평어 학생별)에도
+});
+
 
 /* ---------- 파일 읽기 ---------- */
 let pdfP = null;
@@ -4123,7 +4547,7 @@ function grCritText() {
 }
 /* 정답표 넣기: 한글은 글로, PDF·사진은 쪽 이미지로 */
 async function grAddCrit(files) {
-  if (!files || !files.length || ['grading', 'ranking', 'writing'].includes(GR.phase)) return;
+  if (!files || !files.length || grBusy()) return;
   const list = [...files].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
   const bad = []; let added = 0, cut = 0;
   for (const f of list) {
@@ -4155,7 +4579,7 @@ async function grAddCrit(files) {
 }
 function openCritDoc(i) {
   const d = GR.critDocs[i]; if (!d) return;
-  const locked = ['grading', 'ranking', 'writing'].includes(GR.phase);
+  const locked = grBusy();
   openSheet(`<h3>정답표 · ${esc(d.name)}</h3>
     <p class="muted" style="margin:0">한글 파일에서 읽은 내용이에요. 채점할 때 이 글을 기준으로 봐요. 잘못 읽힌 곳은 고칠 수 있어요.</p>
     <textarea class="field mono" id="critDocText" rows="14" style="font-size:13px;line-height:1.55" ${locked ? 'disabled' : ''}>${esc(d.text)}</textarea>
@@ -4313,6 +4737,8 @@ function grRbText(s) {
 }
 /* 평가지 채점에 보낼 학년: 평가계획 → 학급 메뉴의 학년 → 행특 탭에서 고른 학년. 정한 곳이 없으면 ''(행특 기본값 3학년은 쓰지 않음) */
 function grClassGrade() {
+  const jg = jdClass() && JM() ? JM().banGrade(jdClass().ban) : 0;
+  if (jg) return jg;
   if (S.plan && S.plan.grade) return S.plan.grade;
   const info = Store.lsGet('ssam:class:info', null), g = info && +info.grade;
   if (g >= 1 && g <= 6) return g;
@@ -4328,7 +4754,7 @@ function grTaskText() {
     u.std ? `[성취기준] ${u.std.slice(0, 700)}` : null, u.focus ? `[수업·평가 방법과 주안점] ${u.focus.slice(0, 700)}` : null,
     `[평가기준] 상: ${u.crit.high || '-'} / 중: ${u.crit.mid || '-'} / 하: ${u.crit.low || '-'}`
   ].filter(Boolean).join('\n');
-  return [grade ? `[학년] ${grade}학년` : null, `[수행평가] ${GR.title || '(제목 없음)'}`].filter(Boolean).join('\n');
+  return [grade ? `[학년] ${grade}학년` : null, JD.set && jdSubject() ? `[과목] ${jdSubject()}` : null, `[수행평가] ${GR.title || '(제목 없음)'}`].filter(Boolean).join('\n');
 }
 function grJSON(text) {
   let t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
@@ -4346,7 +4772,7 @@ function grGradeParts(st, nCrit) {
   // 기준표로 채점하면: 평가 정보 뒤에 기준표 블록, 할 일 2번(고정 구간 대신 요소별 수준·기준 점수 ±4), 답에 요소별 수준
   const R = grRb(), lvs = R ? [...(GR.rubric.levels || ['high', 'mid', 'low']), 'none'].join('|') : '';
   const shared = [
-    `당신은 초등학교 수행평가를 채점하는 경력 많은 담임교사입니다.`,
+    `당신은 초등학교 수행평가를 채점하는 경력 많은 ${JD.on ? '교과 전담교사' : '담임교사'}입니다.`,
     `${nCrit ? `이 글 앞의 그림 ${nCrit}장은 정답·채점 기준입니다. ` : ''}이 글 뒤에 오는 그림은 한 학생의 수행평가지입니다. 이름 칸은 가려져 있을 수 있습니다.`,
     ``,
     `[평가 정보]`, grTaskText(),
@@ -4428,7 +4854,7 @@ const grUnitLink = u => ({ id: u.id, subject: u.subject, label: [u.area, u.elem 
 /* 체크한 것 중 지금 평가요소에 이어 둔 것만(다른 평가요소에서 체크한 것·나중에 이음을 끈 것은 평어에 쓰지 않음) */
 function grActiveRefs() {
   const R = window.SSAM && window.SSAM.evalRefs, u = grUnit();
-  if (!R || !u || !GR.refs.length) return [];
+  if (!R || !u || !GR.refs.length || JD.on) return []; // 전담: 번호가 우리 반 학생이 아님
   const ok = new Set(R.linked(grUnitLink(u)).map(r => `${r.kind}:${r.id}`));
   return GR.refs.filter(k => ok.has(k));
 }
@@ -4442,7 +4868,7 @@ function grRefLine(no) {
 /* 평가요소에 이어 둔 단원평가·활동지 목록(최근 5개 → 더보기), 기본 체크 안 함 */
 function grRefsHTML(u) {
   const R = window.SSAM && window.SSAM.evalRefs;
-  if (!u || !R) return '';
+  if (!u || !R || JD.on) return '';
   const list = R.linked(grUnitLink(u));
   if (!list.length) return '<p class="muted gr-refs-none">이 평가요소에 이어 둔 단원평가·활동지가 없어요. 단원평가·활동지에서 「교과 평어에 참고하기」를 켜면 여기에 나와요.</p>';
   const show = GR.refsAll ? list : list.slice(0, 5);
@@ -4452,8 +4878,10 @@ function grRefsHTML(u) {
 }
 /* 한꺼번에 넣기(gr-bundle.js가 나눠 줌): 정답·기준 글 → 정답표 문서, 정답·교사용·빈 쪽 → 정답표 그림, 학생 쪽 → 평가지 */
 function grPutBundle(b) {
-  if (['grading', 'ranking', 'writing'].includes(GR.phase)) { toast('채점하는 중에는 넣을 수 없어요. 끝나거나 멈춘 뒤에 넣어 주세요.', 5000); return; }
+  if (grBusy()) { toast('채점하는 중에는 넣을 수 없어요. 끝나거나 멈춘 뒤에 넣어 주세요.', 5000); return; }
   const crit = b.pages.filter((p, i) => b.roles[i] !== 'student'), stu = b.pages.filter((p, i) => b.roles[i] === 'student');
+  if (JD.on && !jdClass()) { toast('먼저 가르치는 반을 넣어 주세요'); grFreePages(b.pages); return; }
+  if (stu.length && jdHasResult()) { toast(`${jdLabel()}은 이미 결과가 있어요. 다른 반을 고르거나 [이 반 비우기]를 먼저 눌러 주세요`, 5000); grFreePages(b.pages); return; }
   const text = String(b.doc.teacher || b.doc.student || '').trim(), skipped = b.skipped || [];
   const names = skipped.slice(0, 3).join(', ') + (skipped.length > 3 ? ' 외' : '');
   if (!text && !crit.length && !stu.length) { toast(`넣을 수 있는 파일이 없었어요 (한글·txt·PDF·사진만 돼요)${skipped.length ? `: ${names}` : ''}`, 6000); return; }
@@ -4486,7 +4914,9 @@ function grEvList(s) {
   const B = grRb();
   // 화면 근거 줄은 칸 글 그대로, AI로 가는 글은 이름·연락처를 ○○○로(rubric aiCell)
   if (B && s.rb) for (const x of B.evidenceLines(s.rb, GR.rubric)) items.push({ kind: 'gr', label: x, ai: B.aiCell ? B.aiCell(x) : x });
-  if (mode !== 'plan') for (const x of String(s.summary || '').split(/(?<=[.!?。])\s+/)) if (x.trim()) items.push({ kind: 'gr', label: '요약: ' + x.trim() });
+  // 전담 모드에서 수준과 함께 넣은 메모: 화면에는 그대로, AI로 가는 글은 사람 이름·연락처를 가림
+  if (s.given) { const m = String(s.summary || '').trim(), hide = window.SSAM.memoNames && window.SSAM.memoNames.hide; if (m && hide) items.push({ kind: 'gr', label: '선생님 메모: ' + m, ai: '선생님 메모: ' + hide(m) }); }
+  else if (mode !== 'plan') for (const x of String(s.summary || '').split(/(?<=[.!?。])\s+/)) if (x.trim()) items.push({ kind: 'gr', label: '요약: ' + x.trim() });
   if (mode === 'sheet') for (const x of s.evidence || []) items.push({ kind: 'gr', label: x });
   if (s.strengths && s.strengths !== '-') items.push({ kind: 'gr', label: '잘한 점: ' + s.strengths });
   if (s.improve && s.improve !== '-') items.push({ kind: 'gr', label: '보완할 점: ' + s.improve });
@@ -4513,6 +4943,7 @@ function grWritePrompt(lv, group, avoid, lists) {
   const endRule = endingRule(S.settings.ending === 'da');
   const ev = EV(), evOf = s => (lists && lists.get(s)) || grEvList(s);
   const who = s => {
+    if (s.score == null && ev) return `- ${s.no}번\n${ev.evidencePrompt(evOf(s), '  ')}`; // 수준만 넣은 학생(전담)
     // 근거 목록이 있으면 학생 줄 아래 들여 쓴 목록이 그 학생의 사실(요약·근거·잘한 점·보완할 점)을 하나씩 담음
     if (ev) return `- ${s.no}번 (${s.score ?? '-'}점)\n${ev.evidencePrompt(evOf(s), '  ')}`;
     const base = `- ${s.no}번 (${s.score ?? '-'}점): `;
@@ -4521,7 +4952,7 @@ function grWritePrompt(lv, group, avoid, lists) {
     return base + `${s.summary || ''} / 근거: ${(s.evidence || []).join(', ')} / 잘한 점: ${s.strengths || '-'} / 보완할 점: ${s.improve || '-'}`;
   };
   return [
-    `당신은 초등학교 학교생활기록부 '교과학습발달상황' 평어를 쓰는 경력 많은 담임교사입니다.`,
+    `당신은 초등학교 학교생활기록부 '교과학습발달상황' 평어를 쓰는 경력 많은 ${JD.on ? '교과 전담교사' : '담임교사'}입니다.`,
     `아래 학생들은 이번 수행평가에서 [${LVNAME[lv]}] 수준으로 판정되었습니다. ${M.intro}`,
     ``, `[평가 정보]`, grTaskText(),
     ``, `[이 수준의 학생] ${grAnchor(lv)}`,
@@ -4536,6 +4967,7 @@ function grWritePrompt(lv, group, avoid, lists) {
     ev ? `8. ${ev.EVIDENCE_RULE} 근거 번호는 그 학생 줄 아래 [근거 목록]의 번호입니다.` : '',
     // 기준표 근거 줄(「기준표 「요소」: 칸 글」)은 학생이 한 일 — 기준표의 수준(3단계 상 등)과 평어 수준을 섞지 않게
     grRb() ? `${ev ? 9 : 8}. 기준표 근거는 학생이 한 일입니다. 문장의 수준은 위 [수준]을 따릅니다.` : '',
+    JD.set ? `- 여러 반에 같은 평가를 하는 전담 교과라 반이 달라도 평어가 겹치면 안 됩니다. 이번 묶음은 ${jdFocus()} 문장을 시작합니다. 평가기준과 근거에 없는 사실은 지어내지 않습니다.` : '',
     ``, `[학생]`,
     ...(grActiveRefs().length ? ['', '[참고: 단원평가·활동지] 학생 줄 아래 「참고:」는 같은 평가 영역의 다른 평가 결과입니다. 그 학생다운 평어를 쓰는 데만 참고하고, 점수·평가 이름은 쓰지 않습니다.', ''] : []),
     ...group.map(s => who(s) + grRefLine(s.no)),
@@ -4610,7 +5042,7 @@ function grPump() {
 async function grStart() {
   if (!engineReady()) { openSettings(); return; }
   if (GR.phase === 'partial' && grActive().every(s => s.status === 'done')) { if (grActive().some(s => s.level)) grWrite(); else grAfterGrading(); return; }
-  if (!GR.pages.length) { toast('평가지를 먼저 올려 주세요'); return; }
+  if (!GR.pages.length) { toast(jdClass() ? '평가지를 올리거나 수준을 넣어 주세요' : '평가지를 먼저 올려 주세요'); return; }
   if (!GR.unitId && !GR.title.trim()) { toast('평가요소를 고르거나 수행평가 제목을 넣어 주세요'); $('#grTitle') && $('#grTitle').focus(); return; }
   const sum = LV_KEYS.reduce((a, k) => a + (+GR.settings.ratio[k] || 0), 0);
   if (sum !== 100) { toast(`비율의 합이 ${sum}%예요. 100%로 맞춰 주세요`); return; }
@@ -4618,7 +5050,7 @@ async function grStart() {
   if (grNoMask()) { grAskMask(grStart); return; }
   // 적힌 번호로 학생 맞추기: 번호를 읽어 확인한 뒤에 채점 (스캔·번호가 바뀌면 다시 읽음)
   if (GR.settings.byNo && (GR.noSig !== grNoSig() || grActive().some(s => !(s.no > 0)))) { grAskNos(); return; }
-  if (!GR.id) { GR.id = Date.now().toString(36); GR.createdAt = Date.now(); }
+  if (!GR.id) { GR.id = jdClass() ? jdClass().gid : Date.now().toString(36); GR.createdAt = Date.now(); }
   // 수준별 기준표 사본: 고른 평가요소(같은 과목·평가요소)의 기준표를 기록에 복사. 이미 채점한 학생이 있는 기록이면 그 사본 그대로(직접 입력은 없음)
   if (!GR.students.some(s => s.status === 'done')) { const u = grUnit(), live = u && RB() ? RB().getFor(u) : null; GR.rubric = live ? JSON.parse(JSON.stringify(live)) : null; }
   if (neisIsGr() && (NEIS.state === 'armed' || NEIS.state === 'arming')) neisClose();
@@ -4656,8 +5088,9 @@ function grTargets(n) {
   return Object.fromEntries(LV_KEYS.map((k, i) => [k, cnt[i]]));
 }
 function grAssign(keepManual) {
-  const list = grActive().filter(s => s.status === 'done' && !(keepManual && s.manual));
-  const fixed = keepManual ? grActive().filter(s => s.status === 'done' && s.manual) : [];
+  // 전담 모드에서 선생님이 넣은 수준(given)은 늘 그대로
+  const list = grActive().filter(s => s.status === 'done' && !s.given && !(keepManual && s.manual));
+  const fixed = grActive().filter(s => s.status === 'done' && s.level && (s.given || (keepManual && s.manual)));
   const tg = grTargets(list.length + fixed.length);
   fixed.forEach(s => { tg[s.level] = Math.max(0, tg[s.level] - 1); });
   const sorted = list.slice().sort((a, b) => (b.score - a.score) || (a.no - b.no));
@@ -4670,7 +5103,7 @@ function grAssign(keepManual) {
   while (i < sorted.length) { const s = sorted[i++]; if (s.level !== 'low') { s.stale = !!s.level; s.level = 'low'; } }
 }
 async function grCalibrate(signal) {
-  const list = grActive().filter(s => s.status === 'done');
+  const list = grActive().filter(s => s.status === 'done' && !s.given);
   if (list.length < 3) return;
   GR.loading = '학생들끼리 견주어 점수를 맞추는 중'; renderGRSoon();
   try {
@@ -4695,7 +5128,7 @@ async function grAfterGrading() {
   GR.calCtl = null;
   if (ctl.signal.aborted || GR.phase !== 'ranking') return; // 멈추기를 눌렀음
   if (hadTexts) grAssign(true);
-  else { grAssign(false); grActive().forEach(s => { if (s.status === 'done') s.stale = true; }); }
+  else { grAssign(false); grActive().forEach(s => { if (s.status === 'done' && !(s.given && s.text)) s.stale = true; }); }
   GRStore.save();
   GR.calCtl = ctl;
   await grReviewScores(ctl.signal);
@@ -4788,6 +5221,7 @@ async function grWrite(only) {
   const ctl = new AbortController(); GR.writeCtl = ctl;
   grWrote = new Set();
   renderGRSoon();
+  const others = jdOthers(); // 전담: 다른 반에 쓴 평어 [{ t, lv }]
   const want = grActive().filter(s => s.status === 'done' && s.level && (only ? only.includes(s.id) : s.stale || !s.text));
   want.forEach(s => { s.writing = true; });
   renderGRSoon();
@@ -4801,7 +5235,7 @@ async function grWrite(only) {
           if (ctl.signal.aborted) return;
           const chunk = group.slice(i, i + 10);
           const lv = chunk[0].level;
-          const avoid = grActive().filter(s => s.level === lv && s.text && !chunk.includes(s)).map(s => s.text);
+          const avoid = jdAvoid(others, lv, grActive().filter(s => s.level === lv && s.text && !chunk.includes(s)).map(s => s.text));
           try { await grWriteChunk(lv, chunk, avoid, ctl.signal); }
           catch (e) {
             const code = (e && e.code) || 'upstream_error';
@@ -4825,6 +5259,7 @@ async function grWrite(only) {
       }
       seen.set(head(s), s);
     }
+    if (JD.set) await jdUnclose(others, ctl.signal);
     // 검토 AI: 이번에 쓴 평어만 10개씩 (사용함 표시한 학생은 빼고). 평가지 채점 평어는 채점 AI의 검토로. 검토하는 동안 창을 닫아도 평어는 남게 먼저 저장
     const wrote = [...grWrote].filter(x => x.text && !x.d);
     if (!ctl.signal.aborted && wrote.length && RV() && RV().pick('grade', 'review')) {
@@ -4907,7 +5342,9 @@ function grUnitOptions() {
 }
 // 설정 칸의 글 칸에 입력하는 중인지
 const grTyping = () => { const box = $('#grSetup'), a = document.activeElement; return !!(box && a && box.contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName) && !/^(checkbox|radio|file|button)$/.test(a.type)); };
-const grHistHTML = () => (GR.history.length ? `<div class="gr-step"><div class="gr-h"><b>지난 채점</b></div><ul class="gr-hist">${GR.history.slice(0, 10).map(h => `<li><button type="button" data-grhist="${esc(h.id)}" ${h.id === GR.id ? 'aria-current="true"' : ''}><span>${esc(h.title || '(제목 없음)')}</span><small class="num">${h.createdAt ? new Date(h.createdAt).toLocaleDateString('ko-KR') : ''} · ${h.n}명</small></button><button class="icon-btn tiny" type="button" data-grhistdel="${esc(h.id)}" aria-label="지우기" title="지우기">${ICON.x}</button></li>`).join('')}</ul></div>` : '');
+// 우리 반: 한 반 기록만(전담 기록은 그 묶음에서), 전담: 묶음 목록
+const grHistHTML = () => (JD.on ? (JM() ? JM().setsHTML({ sets: JD.sets, cur: JD.set && JD.set.id, title: x => (JD.set && x.id === JD.set.id ? grTitleText() || jdTitle(x) : jdTitle(x)) }) : '') : grOneHist().length ? `<div class="gr-step"><div class="gr-h"><b>지난 채점</b></div><ul class="gr-hist">${grOneHist().slice(0, 10).map(h => `<li><button type="button" data-grhist="${esc(h.id)}" ${h.id === GR.id ? 'aria-current="true"' : ''}><span>${esc(h.title || '(제목 없음)')}</span><small class="num">${h.createdAt ? new Date(h.createdAt).toLocaleDateString('ko-KR') : ''} · ${h.n}명</small></button><button class="icon-btn tiny" type="button" data-grhistdel="${esc(h.id)}" aria-label="지우기" title="지우기">${ICON.x}</button></li>`).join('')}</ul></div>` : '');
+const grOneHist = () => GR.history.filter(h => !h.jd || !JD.sets.some(x => x.id === h.jd.set));
 /* 1단계 수준별 기준표 줄(스펙 2026-11-16-rubric-design 「화면 › 1」, rubric.js grLineHTML).
    채점 중이거나 채점한 학생이 있는 기록이면 그 기록의 사본(사본이 없으면 줄 없음) → [보기]만. 아니면 지금 기준표 [보기·고치기] / [수준별 기준표 만들기].
    채점한 학생이 있는데 쓸 사본이 없으면(예전 기록·기준표 없이 채점·채점 뒤 평가요소를 바꿈) grStart가 사본을 새로 뜨지 않으므로
@@ -4932,7 +5369,7 @@ function renderGRSetup() {
   const st = GR.settings, act = grActive();
   const sum = LV_KEYS.reduce((a, k) => a + (+st.ratio[k] || 0), 0);
   const tg = grTargets(act.length);
-  const locked = ['grading', 'ranking', 'writing'].includes(GR.phase);
+  const locked = grBusy();
   const u = grUnit();
   const per = Math.max(1, st.pagesPer | 0), rem = GR.pages.length % per;
   const ex = st.except || [], ab = grAbsentNos(), mixName = (GR_MIX[st.mix] || GR_MIX.mix).label;
@@ -4941,17 +5378,23 @@ function renderGRSetup() {
   const absIn = GR.students.filter(s => grSlot(s) && ab.includes(s.no)).map(s => s.no);
   const levelSum = sum === 100 ? `${LV.map(l => `${l.name} ${st.ratio[l.k]}`).join(' · ')}% · 평어 ${mixName}` : `수준 비율 합이 ${sum}%예요 · 100%로 맞춰 주세요`;
   // AI 줄은 하나: 채점과 이 탭의 평어 쓰기·검토 모두 채점 AI로
-  const html = `<div class="ai-row" data-ai-row="grade"></div>
+  const jc = jdClass(), jn = jc ? ` <span class="jd-of">${esc(jdLabel(jc))}</span>` : '';
+  const mm = jc ? jdMismatch(jc) : null;
+  const given = act.length > 0 && act.every(s => s.given);
+  // 전담인데 아직 반이 없으면 묶음 칸과 지난 전담 채점만
+  const head = `<div class="ai-row" data-ai-row="grade"></div>
     ${uiIntro('gr', 'AI가 평가지를 채점하고 수준별 평어를 써요.')}
+    ${jdBoxHTML(locked)}`;
+  const html = JD.on && !jc ? `${head}<div id="grHistBox" style="display:contents">${grHistHTML()}</div>` : `${head}
     <div class="gr-step">
-      <div class="gr-h"><span class="sn">1</span><b>무엇을 채점할까요</b></div>
+      <div class="gr-h"><span class="sn">1</span><b>무엇을 채점할까요</b>${jc ? '<span class="muted jd-all">모든 반이 같이 써요</span>' : ''}</div>
       ${!locked && window.SSAM.bundleBoxHTML ? window.SSAM.bundleBoxHTML('gr', '정답·채점 기준 문서와 학생 평가지 스캔을 한꺼번에 넣으면 알아서 나눠요') : ''}
       <label class="lab" for="grUnit">평가요소</label>
       <select class="field" id="grUnit" ${locked ? 'disabled' : ''}>
         <option value="">${S.plan ? '직접 입력' : '직접 입력 (교과 평어 탭에서 평가계획을 넣으면 고를 수 있어요)'}</option>
         ${grUnitOptions()}
       </select>
-      ${u ? `<p class="muted gr-crit">${esc(u.subject)} · ${esc(u.unit || '')}<br>상: ${esc(u.crit.high || '-')}</p>` : `<input class="field" id="grTitle" placeholder="수행평가 제목 (예: 3학년 수학 곱셈 서술형)" value="${esc(GR.title)}" ${locked ? 'disabled' : ''} autocomplete="off">`}
+      ${u ? `<p class="muted gr-crit">${esc(u.subject)} · ${esc(u.unit || '')}<br>상: ${esc(u.crit.high || '-')}</p>` : `<input class="field" id="grTitle" placeholder="수행평가 제목 (예: 3학년 수학 곱셈 서술형)" value="${esc(GR.title)}" ${locked ? 'disabled' : ''} autocomplete="off">${jc ? `<input class="field" id="jdSubject" placeholder="과목 (예: 영어)" aria-label="과목" maxlength="30" value="${esc(JD.set.subject || '')}" ${locked ? 'disabled' : ''} autocomplete="off">` : ''}`}
       ${grRbLineHTML(locked)}
       ${grRefsHTML(u)}
       <div class="crit-box" id="grCritBox">
@@ -4966,24 +5409,26 @@ function renderGRSetup() {
       </div>
     </div>
     <div class="gr-step">
-      <div class="gr-h"><span class="sn">2</span><b>평가지 올리기</b></div>
+      <div class="gr-h"><span class="sn">2</span><b>${jc ? '평가지 올리기 · 수준 넣기' : '평가지 올리기'}${jn}</b></div>
       <div class="drop" id="grDrop" role="button" tabindex="0" ${locked ? 'aria-disabled="true"' : ''}>
         ${ICON.upload}<b>${GR.pages.length ? `${GR.pages.length}쪽을 올렸어요` : 'PDF나 사진 파일을 끌어다 놓거나 눌러서 고르세요'}</b>
-        <span>번호 순서대로 스캔한 파일 · 여러 개면 파일 이름 순서로 이어 붙여요</span>
+        <span>${jc ? '번호 순서대로 스캔한 파일 · 파일 이름에 반(「3-2.pdf」)이 있으면 여러 반을 한꺼번에 넣어도 돼요' : '번호 순서대로 스캔한 파일 · 여러 개면 파일 이름 순서로 이어 붙여요'}</span>
       </div>
+      ${jc ? `<p class="jd-or"><span class="muted">평가지 없이 수준만 있으면</span> <button class="btn" type="button" data-jd="pick" ${locked ? 'disabled' : ''}>${esc(jdLabel(jc))} 번호마다 수준 고르기</button></p>` : ''}
       <div class="busy" id="grBusy" hidden></div>
       ${uiFold('gr-pages', pagesSum, `<div class="gr-fold">
       <div class="row nowrap">
         <label class="lab" for="grPer">학생당</label><input class="field num sm" id="grPer" type="number" min="1" max="20" value="${per}" ${locked ? 'disabled' : ''}><span class="muted">쪽</span>
         <label class="lab" for="grStartNo">시작 번호</label><input class="field num sm" id="grStartNo" type="number" min="1" max="99" value="${st.startNo}" ${locked ? 'disabled' : ''}>
       </div>
-      <label class="lab" for="grExcept">결번 <span class="muted">(전출처럼 나이스 명단에 없는 번호 · 나이스에 넣을 때 빼요 · 학급 명단의 예외 번호와 같이 씀)</span></label>
+      <label class="lab" for="grExcept">결번 <span class="muted">(전출처럼 나이스 명단에 없는 번호 · 나이스에 넣을 때 빼요 · ${jc ? `${esc(jdLabel(jc))} 것만` : '학급 명단의 예외 번호와 같이 씀'})</span></label>
       <input class="field" id="grExcept" placeholder="예) 7, 15" value="${esc(ex.join(', '))}" ${locked ? 'disabled' : ''} autocomplete="off" inputmode="numeric">
       <label class="switch"><input type="checkbox" id="grByNo" ${st.byNo ? 'checked' : ''} ${locked ? 'disabled' : ''}>적힌 번호로 학생 맞추기 <span class="muted">(걷은 순서와 상관없이 첫 쪽에 쓴 번호로)</span></label>
       ${st.byNo ? `<div class="row"><button class="btn ${st.noBox ? '' : 'tonal'}" type="button" data-gr="noBox" ${GR.pages.length && !locked ? '' : 'disabled'}>${st.noBox ? '번호 칸 · 고치기' : '번호 칸 정하기'}</button><span class="muted">${st.noBox ? '채점 전에 번호를 읽어 확인해요(AI는 번호 칸만 봐요)' : '학생이 번호를 쓰는 칸을 정해 주세요'}</span></div>` : ''}
       </div>`, st.byNo && !st.noBox)}
       <label class="lab" for="grAbsent">결석 번호 <span class="muted">(평가지를 내지 않은 학생 · 이 번호는 건너뛰고 나누고, 나이스에 넣을 때 그 칸은 비워 둬요)</span></label>
       <input class="field" id="grAbsent" placeholder="예) 2, 13" value="${esc(ab.join(', '))}" ${locked ? 'disabled' : ''} autocomplete="off" inputmode="numeric">
+      ${mm ? `<p class="muted warn" id="jdMismatch">${esc(jdLabel(jc))} 명단은 ${mm.want}명인데 평가지는 ${mm.paper}명 것이에요. ${mm.want > mm.paper ? '결석한 학생이 있으면 결석 번호를 넣어야 뒤 학생 번호가 밀리지 않아요.' : '학생당 쪽 수나 [반 고치기]의 학생 수를 확인해 주세요.'}</p>` : ''}
       ${GR.pages.length ? `<p class="muted">학생 ${GR.students.filter(s => s.pages.length).length}명 (${grNoRange() ? grNoRange().join('~') : st.startNo}번${grExceptIn().length ? `, ${grExceptIn().join('·')}번 결번` : ''}${absIn.length ? `, ${absIn.join('·')}번 결석` : ''})${rem ? ` · 마지막 학생은 ${rem}쪽뿐이에요` : ''} <button class="btn text tiny" type="button" data-gr="reverse" ${locked ? 'disabled' : ''}>쪽 순서 거꾸로</button> <button class="btn text tiny" type="button" data-gr="clearPages" ${locked ? 'disabled' : ''}>모두 빼기</button></p>` : ''}
     </div>
     <div class="gr-step">
@@ -5006,8 +5451,8 @@ function renderGRSetup() {
     ${upNote()}
     <div class="row gr-go">
       ${locked ? `<button class="btn" type="button" data-gr="stop">멈추기</button>` :
-        GR.phase === 'done' ? '' : `<button class="btn primary" type="button" data-gr="start" ${GR.pages.length || GR.phase === 'partial' ? '' : 'disabled'}>${ICON.spark}${GR.phase === 'partial' ? '이어서 하기' : `채점하고 평어 쓰기${act.length ? ` (${act.length}명)` : ''}`}</button>`}
-      ${GR.id || GR.pages.length ? `<button class="btn text" type="button" data-gr="new" ${locked ? 'disabled' : ''}>새 채점</button>` : ''}
+        GR.phase === 'done' ? '' : `<button class="btn primary" type="button" data-gr="start" ${GR.pages.length || GR.phase === 'partial' ? '' : 'disabled'}>${ICON.spark}${jc && given ? `${esc(jdLabel(jc))} 평어 쓰기` : GR.phase === 'partial' ? '이어서 하기' : `채점하고 평어 쓰기${act.length ? ` (${act.length}명)` : ''}`}</button>`}
+      ${jc ? (jdHasResult() ? `<button class="btn text" type="button" data-jd="clear" ${locked ? 'disabled' : ''}>이 반 비우기</button>` : '') : GR.id || GR.pages.length ? `<button class="btn text" type="button" data-gr="new" ${locked ? 'disabled' : ''}>새 채점</button>` : ''}
     </div>
     ${uiAiNote('평가지 그림(정한 이름 칸은 가려서)과 정답·채점 기준, 평가 정보를 보내요. 평어는 학생 번호·점수·채점 내용으로 써요.')}
     <p class="muted gr-keep">스캔 이미지는 저장하지 않아요. 점수·평어만 ${HERE}에 저장돼요.</p>
@@ -5181,22 +5626,24 @@ function renderGRResults() {
   const act = grActive();
   if (!GR.students.length) {
     box.innerHTML = `<button class="btn text back" type="button" data-gr="back">${ICON.back}채점 설정</button>
-      <div class="empty"><h3>평가지를 올리면 학생별로 나눠서 보여 줘요</h3>
+      ${JD.on ? `<div class="empty"><h3>${jdClass() ? `${esc(jdLabel())} 평가지를 올리거나 수준을 넣어 주세요` : '가르치는 반을 먼저 넣어 주세요'}</h3>
+      <p>${jdClass() ? '수준을 이미 매겼으면 [엑셀에서 수준 붙여 넣기]로 모든 반을 한꺼번에 넣어요. 평가지를 올리면 AI가 채점해요.' : '한 과목을 여러 반에 가르치는 선생님을 위한 모드예요. 반과 학생 수를 넣으면 모든 반의 평어를 이어서 써요.'}</p>
+      <div class="gr-flow"><span>반 넣기</span>${ICON.chev}<span>수준 붙여 넣기 또는 평가지</span>${ICON.chev}<span>모든 반 평어 쓰기</span>${ICON.chev}<span>반마다 나이스에</span></div></div>` : `<div class="empty"><h3>평가지를 올리면 학생별로 나눠서 보여 줘요</h3>
       <p>번호 순서대로 스캔한 PDF(또는 사진)를 왼쪽에 올리세요. 학생당 쪽 수에 맞춰 1번, 2번… 순서로 나눠요.</p>
-      <div class="gr-flow"><span>스캔 올리기</span>${ICON.chev}<span>이름 가리기</span>${ICON.chev}<span>AI 채점</span>${ICON.chev}<span>비율대로 최상·상·중·하</span>${ICON.chev}<span>학생별 평어</span></div></div>`;
+      <div class="gr-flow"><span>스캔 올리기</span>${ICON.chev}<span>이름 가리기</span>${ICON.chev}<span>AI 채점</span>${ICON.chev}<span>비율대로 최상·상·중·하</span>${ICON.chev}<span>학생별 평어</span></div></div>`}`;
     return;
   }
   const done = act.filter(s => s.status === 'done');
   const graded = done.length, total = act.length;
   const lvCount = Object.fromEntries(LV_KEYS.map(k => [k, done.filter(s => s.level === k).length]));
   const tg = grTargets(total);
-  const hasLevels = done.some(s => s.level);
+  const hasLevels = done.some(s => s.level), allGiven = done.length > 0 && done.every(s => s.given); // given: 전담에서 선생님이 넣은 수준
   const phaseText = {
     grading: `채점 중 · ${graded}/${total}명`, ranking: GR.loading || '점수를 견주어 수준을 나누는 중',
     writing: `평어 쓰는 중 · ${done.filter(s => s.text && !s.stale).length}/${graded}명`,
-    partial: `${graded}/${total}명 채점함`, done: '채점과 평어를 마쳤어요', setup: `학생 ${total}명`
+    partial: allGiven ? `${total}명의 수준을 넣었어요` : `${graded}/${total}명 채점함`, done: allGiven ? '평어를 모두 썼어요' : '채점과 평어를 마쳤어요', setup: `학생 ${total}명`
   }[GR.phase] || '';
-  const busy = ['grading', 'ranking', 'writing'].includes(GR.phase);
+  const busy = grBusy();
   const rvwN = grRvItems().length; // 채점 확인 화면으로(스펙 2026-11-14-eval-redesign §4)
   let list = GR.students.slice();
   if (GR.view === 'lv' && hasLevels) list.sort((a, b) => (LV_KEYS.indexOf(a.level) - LV_KEYS.indexOf(b.level)) || ((b.score ?? -1) - (a.score ?? -1)));
@@ -5204,19 +5651,19 @@ function renderGRResults() {
   box.innerHTML = `
     <button class="btn text back" type="button" data-gr="back">${ICON.back}채점 설정</button>
     <div class="gr-top">
-      <div><h2>${esc(grUnit() ? (grUnit().elem || grUnit().unit) : (GR.title || '수행평가'))}</h2>
+      <div><h2>${esc(grTitleText() || '수행평가')}${jdClass() ? ` <span class="jd-of">${esc(jdLabel())}</span>` : ''}</h2>
         <p class="muted">${busy ? '<span class="spin"></span>' : ''}${esc(phaseText)}${GR.calibrated ? ' · 학생끼리 견주어 점수를 맞췄어요' : ''}</p>
         ${GR.aiUse && window.SSAM_WIRE && window.SSAM_WIRE.useText(GR.aiUse) ? `<p class="muted" id="grAiUse">${GR.usedNow ? '' : '지난 채점 '}${esc(window.SSAM_WIRE.useText(GR.aiUse))}</p>` : ''}</div>
       ${busy ? `<div class="meter big"><i style="width:${GR.phase === 'grading' ? Math.round(graded / Math.max(1, total) * 100) : GR.phase === 'writing' ? Math.round(done.filter(s => s.text && !s.stale).length / Math.max(1, graded) * 100) : 100}%"></i></div>` : ''}
     </div>
     ${rvwN && !busy ? `<div class="ev-band gr-turn" role="region" aria-label="선생님 차례"><p><b>선생님 차례 ${rvwN}개</b> · 쌤비서가 판단을 미룬 것만 하나씩 봐 주세요</p><button class="ev-turn-btn" type="button" data-grrv="open">확인할 것만 보기</button></div>` : ''}
-    ${hasLevels ? `<div class="dist">${LV.map(l => `<span class="dchip ${l.cls} ${lvCount[l.k] !== tg[l.k] ? 'off' : ''}"><span class="sw"></span>${l.name} <b class="num">${lvCount[l.k]}</b><small class="num">/ ${tg[l.k]}명</small></span>`).join('')}</div>` : ''}
+    ${hasLevels ? `<div class="dist">${LV.map(l => `<span class="dchip ${l.cls} ${!allGiven && lvCount[l.k] !== tg[l.k] ? 'off' : ''}"><span class="sw"></span>${l.name} <b class="num">${lvCount[l.k]}</b><small class="num">${allGiven ? '명' : `/ ${tg[l.k]}명`}</small></span>`).join('')}</div>` : ''}
     <div class="tools">
       <div class="left">
         ${hasLevels ? `<div class="seg"><button type="button" data-grview="no" aria-pressed="${GR.view !== 'lv'}">번호순</button><button type="button" data-grview="lv" aria-pressed="${GR.view === 'lv'}">수준순</button></div>` : ''}
       </div>
       <div class="right">
-        ${hasLevels && !busy ? `<button class="btn" type="button" data-gr="reassign">비율대로 다시 나누기</button>` : ''}
+        ${hasLevels && !busy && !allGiven ? `<button class="btn" type="button" data-gr="reassign">비율대로 다시 나누기</button>` : ''}
         ${done.some(s => s.text) && !busy ? `<button class="btn" type="button" data-gr="rewriteAll">${ICON.redo}평어 모두 다시 쓰기</button>` : ''}
         ${done.some(s => s.text) ? `<button class="btn" type="button" data-gr="copyTable" title="번호·수준·평어를 엑셀에 붙여넣기 좋게 복사">표로 복사</button>
           <button class="btn tonal" type="button" data-gr="copyAll" ${busy ? 'disabled' : ''} title="${IN_APP ? '나이스 학생 칸에 1번부터 차례로 붙여넣기' : '번호순으로 한 줄에 한 명씩 복사'}">${ICON.copy}전체복사</button>
@@ -5229,14 +5676,14 @@ function renderGRResults() {
       const p0 = GR.pages[s.pages[0]];
       const lvc = s.level ? LV.find(l => l.k === s.level).cls : '';
       const n = s.text ? s.text.length : 0;
-      return `<li class="gr-row ${s.skip ? 'skip' : ''} ${lvc}${rvOpen(s) ? ' rv-mark' : ''}" data-grrow="${esc(s.id)}">
-        <button class="thumb" type="button" data-grview1="${esc(s.id)}" aria-label="${s.no}번 평가지 크게 보기">${p0 ? `<img src="${p0.thumb || p0.url}" alt="" loading="lazy" decoding="async">${grMaskOverlay(0)}` : `<span class="noimg">${s.no}</span>`}${s.pages.length > 1 ? `<small>${s.pages.length}쪽</small>` : ''}</button>
+      return `<li class="gr-row ${s.skip ? 'skip' : ''} ${JD.on && !p0 ? 'nopaper' : ''} ${lvc}${rvOpen(s) ? ' rv-mark' : ''}" data-grrow="${esc(s.id)}">
+        ${JD.on && !p0 ? '' : `<button class="thumb" type="button" data-grview1="${esc(s.id)}" aria-label="${s.no}번 평가지 크게 보기">${p0 ? `<img src="${p0.thumb || p0.url}" alt="" loading="lazy" decoding="async">${grMaskOverlay(0)}` : `<span class="noimg">${s.no}</span>`}${s.pages.length > 1 ? `<small>${s.pages.length}쪽</small>` : ''}</button>`}
         <div class="body">
           <div class="head">
             <span class="badge num">${s.no > 0 ? s.no : '-'}</span>
-            ${s.status === 'done' && !s.skip ? `<span class="score num">${s.score}점</span>
+            ${s.status === 'done' && !s.skip ? `${s.score == null ? '' : `<span class="score num">${s.score}점</span>`}
               <select class="lvsel" data-grlv="${esc(s.id)}" aria-label="${s.no}번 수준" ${busy ? 'disabled' : ''}>${LV.map(l => `<option value="${l.k}" ${s.level === l.k ? 'selected' : ''}>${l.name}</option>`).join('')}${s.level ? '' : '<option value="" selected>-</option>'}</select>
-              ${s.manual ? '<span class="chip">직접 옮김</span>' : ''}${s.unreadable ? '<span class="chip warn">알아보기 어려움</span>' : ''}` : ''}
+              ${s.given ? '' : s.manual ? '<span class="chip">직접 옮김</span>' : ''}${s.unreadable ? '<span class="chip warn">알아보기 어려움</span>' : ''}` : ''}
             ${grStatusChip(s)}
             <span class="grow"></span>
             ${s.d && s.text ? `<span class="chip done">${ICON.check}사용함</span>` : ''}
@@ -5244,14 +5691,14 @@ function renderGRResults() {
           ${s.rb && s.rb.length && s.status === 'done' && !s.skip && grRb() && grRbText(s) ? `<p class="gr-rb">기준표 · ${esc(grRbText(s))}</p>` : ''}
           ${s.text && !s.skip ? `<div class="gr-text ${s.d ? 'done' : ''} ${s.stale ? 'stale' : ''}${rvOpen(s, 'trv') ? ' rv-mark' : ''}" role="button" tabindex="0" data-grcopy="${esc(s.id)}" aria-label="${s.d ? '사용함. ' : ''}${s.no}번 평어 복사">${esc(s.text)}</div>${grEvHTML(s)}${rvInline(s, 'gr:' + encodeURIComponent(s.id), `${s.no}번 평어`, 'trv', 'text')}` : ''}
           ${s.stale && s.text && !s.writing ? `<p class="muted warn">수준이 바뀌었어요. 평어를 다시 쓰세요.</p>` : ''}
-          ${s.summary && !s.skip ? `<p class="muted gr-sum">${esc(s.summary)}</p>` : ''}
+          ${s.summary && !s.skip ? `<p class="muted gr-sum">${s.given ? '메모 · ' : ''}${esc(s.summary)}</p>` : ''}
           ${rvOpen(s) && RV() ? `<div class="rv-inline" data-rv-for="grs:${esc(s.id)}">${RV().opinionHTML({ title: '두 AI의 점수가 10점 넘게 달라요', main: `${s.score}점 · ${s.summary || ''}`, alt: `${s.rv.score}점 · ${s.rv.summary || ''}`, use: 'grs:' + encodeURIComponent(s.id), keep: 'grs:' + encodeURIComponent(s.id), useLabel: '검토 점수 쓰기' })}</div>` : ''}
           ${s.err ? `<p class="muted err">${esc(s.err)}</p>` : ''}
           <div class="acts">
             ${s.text ? `<span class="muted num ${n < lo || n > hi ? 'warn' : ''}">${n}자</span>` : ''}
             ${s.d && s.text ? `<button class="btn text tiny" type="button" data-grundo="${esc(s.id)}">사용 표시 지우기</button>` : ''}
             ${s.status === 'done' && s.level && !busy && !s.skip ? `<button class="btn text tiny" type="button" data-grre="${esc(s.id)}">평어 다시 쓰기</button>` : ''}
-            ${!busy && !s.skip && (s.status === 'err' || s.status === 'done') ? `<button class="btn text tiny" type="button" data-grregrade="${esc(s.id)}">다시 채점</button>` : ''}
+            ${!busy && !s.skip && !(s.given && !s.pages.length) && (s.status === 'err' || s.status === 'done') ? `<button class="btn text tiny" type="button" data-grregrade="${esc(s.id)}">다시 채점</button>` : ''}
             ${!busy && GR.phase !== 'done' && (s.pages.length || !GR.pages.length) ? `<button class="btn text tiny" type="button" data-grskip="${esc(s.id)}">${s.skip ? '채점에 넣기' : '채점에서 빼기'}</button>` : ''}
           </div>
         </div>
@@ -5372,10 +5819,10 @@ async function grAskNos() {
   catch (e) { if (wait.gone()) return; wait.close(); toast(e && e.code === 'NO_AI' ? 'AI 키를 먼저 넣어 주세요' : errMsg(e && e.code, e), 6000); return; }
   finally { GR.noBusy = false; }
   if (wait.gone()) return; // 그만두기
-  N.openNoCheck({ rows: list.map((s, k) => ({ crop: r.crops[k], ...r.nos[k] })), allowed: N.rosterAllowed(GR.settings.except), onOk: nos => {
+  N.openNoCheck({ rows: list.map((s, k) => ({ crop: r.crops[k], ...r.nos[k] })), allowed: jdClass() ? JM().rosterNos(jdClass()) : N.rosterAllowed(GR.settings.except), onOk: nos => {
     // 그 사이 쪽을 바꾸거나 채점을 시작했으면 버림
     const now = GR.students.filter(s => !s.skip && s.pages.length);
-    if (now.length !== list.length || now.some((s, i) => s !== list[i]) || ['grading', 'ranking', 'writing'].includes(GR.phase)) { toast('번호를 읽는 동안 평가지가 바뀌었어요. 다시 눌러 주세요'); return; }
+    if (now.length !== list.length || now.some((s, i) => s !== list[i]) || grBusy()) { toast('번호를 읽는 동안 평가지가 바뀌었어요. 다시 눌러 주세요'); return; }
     GR.students = [...N.byNoOrder(nos).map(k => ({ ...list[k], no: nos[k] })), ...skipped.map(s => ({ ...s, no: 0 }))];
     grFillNos(GR.settings.except); // 빈 번호는 「채점 안 함」 자리로 (지난 채점을 다시 열 때와 같게)
     grPlaceAbsent(); // 결석 번호(맨 앞 번호 등)도 빈 자리로
@@ -5411,7 +5858,8 @@ function grPickFiles(accept, multiple) {
 }
 async function grAddPages(files) {
   if (!files || !files.length) return;
-  if (['grading', 'ranking', 'writing'].includes(GR.phase)) return;
+  if (grBusy()) return;
+  if (JD.on && !(await jdFiles(files))) return; // 전담: 파일 이름의 반으로 나눠 넣었거나 묻는 중
   GR.loading = '평가지를 읽는 중'; renderGRBusy();
   try {
     const { pages, skipped } = await readFiles(files);
@@ -5441,17 +5889,26 @@ function grNew(keepPages) {
 async function grOpenHistory(id) {
   const b = await GRStore.get(id);
   if (!b) { toast('채점 기록을 불러오지 못했어요'); return; }
+  // 전담 모드 기록이면 그 묶음의 그 반으로, 아니면 우리 반으로 돌아가 엶
+  if (b.jd && await jdOpenSet(b.jd.set, b.jd.ban)) { GR.showRes = true; $('#grView').classList.add('show-pane'); renderGR(); return; }
+  if (JD.on) jdLeave();
   grNew(false);
   // 정답표 그림은 기록에 없음(저장하지 않음): 지금 넣어 둔 그림은 다른 평가의 것이라 뺌 — 남겨 두면 이 기록으로 새 반을 채점할 때 다른 평가 정답으로 채점함
   grFreePages(GR.critImgs); GR.critImgs = [];
   GR.id = id; GR.title = b.title || ''; GR.unitId = b.unitId || ''; GR.refs = Array.isArray(b.refs) ? b.refs.filter(x => typeof x === 'string') : []; GR.criteria = b.criteria || ''; GR.critDocs = (b.critDocs || []).map(d => ({ name: String(d.name || ''), text: String(d.text || '') })); GR.createdAt = b.createdAt || 0; GR.calibrated = !!b.calibrated;
   if (b.settings) { const { except, ...rest } = b.settings; Object.assign(GR.settings, rest); GR.settings.ratio = { ...GR.settings.ratio, ...(b.settings.ratio || {}) }; }
+  if (grPutRec(b)) GRStore.save();
+  GR.showRes = true; $('#grView').classList.add('show-pane');
+  renderGR();
+}
+/* 기록의 학생·채점 결과를 화면 상태로(제목·기준 같은 공통 칸은 부른 쪽이). 고친 것이 있으면 true */
+function grPutRec(b) {
   let fixed = 0;
   GR.students = (b.students || []).map(s => {
     // 예전 기록의 '~할 수 있음.' 끝맺음 고치기
     const text = s.text ? fixEnding(s.text) : s.text;
     if (text !== s.text) fixed++;
-    return { ...s, score0: s.score0 ?? s.score ?? null, text, pages: [], skip: !!s.skip, status: s.score == null ? 'idle' : 'done', manual: !!s.manual, stale: !!s.stale, d: s.d ? 1 : 0 };
+    return { ...s, score0: s.score0 ?? s.score ?? null, text, pages: [], skip: !!s.skip, status: s.score == null && !s.given ? 'idle' : 'done', manual: !!s.manual, stale: !!s.stale, d: s.d ? 1 : 0 };
   });
   // 0.18.3 전 기록: 「채점에서 빼기」한 쪽이 스캔 차례 번호를 그대로 가져 다른 학생과 겹치면 번호 없음(0번)으로 (나이스 칸이 밀리지 않게)
   const taken = new Set(GR.students.filter(s => !s.skip && s.no > 0).map(s => s.no));
@@ -5464,9 +5921,7 @@ async function grOpenHistory(id) {
   // 채점할 때의 기준표 사본(예전 기록에는 없음 — 지금처럼). 학생 rb·rbBase는 위에서 그대로 옮김
   GR.rubric = b.rubric && typeof b.rubric === 'object' && Array.isArray(b.rubric.rows) ? b.rubric : null;
   GR.phase = grActive().every(s => s.text && !s.stale) ? 'done' : 'partial';
-  if (fixed) GRStore.save();
-  GR.showRes = true; $('#grView').classList.add('show-pane');
-  renderGR();
+  return fixed > 0;
 }
 document.addEventListener('click', async e => {
   if (S.mode !== 'gr' || !evalShown()) return;
@@ -5474,7 +5929,7 @@ document.addEventListener('click', async e => {
   // 수준별 기준표 줄: [보기]는 이 기록의 사본(읽기만), [보기·고치기]·[만들기]는 지금 기준표(저장하면 줄을 다시 그림)
   const rbb = t.closest('#grSetup [data-rb]');
   if (rbb) {
-    const R = RB(), locked = ['grading', 'ranking', 'writing'].includes(GR.phase), snap = grRbSnap(locked), u = grRbUnit(snap);
+    const R = RB(), locked = grBusy(), snap = grRbSnap(locked), u = grRbUnit(snap);
     if (!R || !u) return;
     if (rbb.dataset.rb === 'view') { if (snap) R.open(u, { readOnly: true, snapshot: snap }); }
     else if (!snap && !locked) R.open(u, { grade: S.plan && S.plan.grade, onSave: () => renderGRSetup() });
@@ -5484,12 +5939,12 @@ document.addEventListener('click', async e => {
   if (b && !b.disabled) {
     const a = b.dataset.gr;
     if (a === 'start') grStart();
-    else if (a === 'stop') { grStop(); toast('멈췄어요. 채점한 결과는 그대로 있어요.'); }
+    else if (a === 'stop') { if (JD.run) JD.run.stop = true; grStop(); toast('멈췄어요. 채점한 결과는 그대로 있어요.'); }
     else if (a === 'new') { grNew(false); GR.title = ''; GR.criteria = ''; GR.critImgs = []; GR.critDocs = []; GR.refs = []; GR.refsAll = false; renderGR(); }
     else if (a === 'mask') openGRMask();
     else if (a === 'noBox') openGRNoBox();
     else if (a === 'reverse') { const sk = grSkipPages(); GR.pages.reverse(); grBuildStudents(sk); renderGR(); toast('쪽 순서를 거꾸로 바꿨어요'); }
-    else if (a === 'clearPages') { grNew(false); renderGR(); }
+    else if (a === 'clearPages') { grNew(false); if (jdClass()) await jdGo(JD.set.cur, { again: true }); renderGR(); }
     else if (a === 'critImg') {
       const fs = await grPickFiles('.hwp,.hwpx,.pdf,image/*', true); if (!fs || !fs.length) return;
       await grAddCrit(fs);
@@ -5529,7 +5984,7 @@ document.addEventListener('click', async e => {
     if (!s.pages.length) { toast('스캔 이미지가 없어서 다시 채점할 수 없어요. 평가지를 다시 올려 주세요.', 4000); return; }
     if (!engineReady()) { openSettings(); return; }
     grAskMask(() => {
-      if (['grading', 'ranking', 'writing'].includes(GR.phase) || grStudent(s.id) !== s) return; // 묻는 사이 바뀜
+      if (grBusy() || grStudent(s.id) !== s) return; // 묻는 사이 바뀜
       GR.single = true; GR.phase = 'grading'; GR.queue.push(s.id); s.status = 'queued'; GR._critCache = null;
       // 다시 채점한 양만 사용량 줄에(지난 채점에 더하지 않음)
       GR.meter = window.SSAM_WIRE ? window.SSAM_WIRE.newMeter() : null; GR.usedNow = false;
@@ -5542,7 +5997,7 @@ document.addEventListener('click', async e => {
   const mx = t.closest('[data-grmix]'); if (mx) { GR.settings.mix = mx.dataset.grmix; grSaveSettings(); renderGRSetup(); if (GR.students.some(s => s.text)) toast('「평어 모두 다시 쓰기」를 누르면 새 방식으로 써요'); return; }
   const cdd = t.closest('[data-grcritdocdel]'); if (cdd) { GR.critDocs.splice(+cdd.dataset.grcritdocdel, 1); GRStore.save(); renderGRSetup(); return; }
   const cv = t.closest('[data-grcritview]'); if (cv) { openCritDoc(+cv.dataset.grcritview); return; }
-  const hi = t.closest('[data-grhist]'); if (hi) { if (!['grading', 'ranking', 'writing'].includes(GR.phase)) grOpenHistory(hi.dataset.grhist); return; }
+  const hi = t.closest('[data-grhist]'); if (hi) { if (!grBusy()) grOpenHistory(hi.dataset.grhist); return; }
   const hd = t.closest('[data-grhistdel]');
   if (hd) {
     if (!hd.dataset.armed) { hd.dataset.armed = '1'; hd.classList.add('armed'); hd.title = '한 번 더 누르면 지워요'; toast('한 번 더 누르면 이 채점 기록을 지워요'); return; }
@@ -5591,8 +6046,9 @@ document.addEventListener('change', e => {
     if (rec) { /* 기록의 번호 그대로 */ }
     else if (!GR.settings.byNo) grRenumber(); // 적힌 번호로 맞추면 읽은 번호를 그대로 둠(예외 번호는 명단 점검에만 씀)
     else if (GR.noSig && GR.noSig === grNoSig()) { grFillNos(GR.settings.except); GR.noSig = grNoSig(); } // 결석 자리만 다시 맞춤
+    if (jdClass()) { GR.settings.except = GR.settings.except.filter(n => n <= jdClass().count); jdClass().except = GR.settings.except.slice(); }
     grSaveSettings(); renderGR();
-    setClass(CLASS.count, GR.settings.except, 'gr'); // 학급 명단과 같이 씀
+    if (!JD.on) setClass(CLASS.count, GR.settings.except, 'gr'); // 학급 명단과 같이 씀(전담은 그 반 것만)
     toast(rec ? '결번을 바꿨어요. 기록의 번호는 그대로예요' : GR.settings.byNo ? '결번을 바꿨어요. 읽은 번호는 그대로예요' : GR.settings.except.length ? `${GR.settings.except.join(', ')}번(결번)을 건너뛰고 번호를 매겼어요` : '결번을 지웠어요');
   }
   else if (id === 'grAbsent') {
@@ -5635,10 +6091,10 @@ function neisSaveOpts(o, k = NEIS.src && NEIS.src.key) { Store.lsSet(neisOptKey(
 const grNeisText = s => (s && s.text && !s.skip ? s.text : '');
 // 번호를 모르는 쪽(적힌 번호로 맞출 때 채점에서 뺀 쪽, 0번)은 나이스 칸을 차지하지 않음.
 // 예외 번호(전출 등)도 나이스에 칸이 없음 — 지난 채점 기록을 연 뒤 예외 번호를 넣으면 그 학생 글을 넣지 않아야 뒤 학생 칸이 밀리지 않음
-function grNeisList() { const ex = new Set(GR.settings.except || []); return GR.students.filter(s => s.no > 0 && !ex.has(s.no)).sort((a, b) => a.no - b.no); }
+function grNeisList() { const ex = new Set(GR.settings.except || []), max = jdClass() ? jdClass().count : Infinity; return GR.students.filter(s => s.no > 0 && s.no <= max && !ex.has(s.no)).sort((a, b) => a.no - b.no); }
 // 붙여넣을 글의 출처: { key, what, text(id), no(id), mark(id), saved() }
 const GR_NEIS_SRC = {
-  key: 'gr', what: '평어',
+  key: 'gr', what: '평어', get title() { return jdClass() ? jdLabel() : ''; },
   text: id => grNeisText(grStudent(id)),
   no: id => { const s = grStudent(id); return s ? s.no : 0; },
   mark: id => { const s = grStudent(id); if (grNeisText(s)) s.d = 1; },
@@ -6772,6 +7228,7 @@ async function pronCollect() {
           dirty.set('g:' + h.id, open ? () => GRStore.save() : () => {
             if (Store.mode === 'db') writeDoc(Store.base() + '/g_' + h.id, b);
             else if (Store.mode === 'local') Store.lsSet('ssam:gr:' + h.id, b);
+            jdSync(h.id, b);
           });
           return true;
         }
@@ -7021,6 +7478,7 @@ async function checkApply(ref, from, to) {
     s.text = t; delete s.trv;
     if (Store.mode === 'db') writeDoc(Store.base() + '/g_' + gid, b);
     else if (Store.mode === 'local' && !Store.lsSet('ssam:gr:' + gid, b)) return false;
+    jdSync(gid, b); // 전담: 다른 반 사본도(그 반으로 돌아가 저장할 때 고친 글이 되돌아가지 않게)
     return true;
   }
   return false;
@@ -7047,7 +7505,7 @@ async function checkShow(ref) {
     focus([`#ccResults [data-cccopy="${+p[2]}"]`, `#ccResults [data-ccsel="${+p[2]}"]`]);
   } else if (p[0] === 'gr') {
     if (p[1] !== GR.id) {
-      if (GR.running.size || ['grading', 'ranking', 'writing'].includes(GR.phase)) { toast('채점하는 중이라 그 기록은 열지 않았어요'); return; }
+      if (GR.running.size || grBusy()) { toast('채점하는 중이라 그 기록은 열지 않았어요'); return; }
       await grOpenHistory(p[1]);
     } else { GR.rvw = null; GR.showRes = true; $('#grView').classList.add('show-pane'); renderGR(); } // 채점 확인 화면을 열어 두었으면 닫고 결과로
     focus([`#grResults [data-grcopy="${CSS.escape(p[2])}"]`]);
@@ -7065,7 +7523,7 @@ window.SSAM = {
       catch (e) { toast(READ_MSG[e && e.message] || '평가계획을 읽지 못했어요. 교과 평어에서 표를 붙여넣어 보세요.', 6000); }
     },
     grPages: files => grAddPages(files),
-    grBusy: () => GR.running.size > 0 || ['grading', 'ranking', 'writing'].includes(GR.phase)
+    grBusy: () => GR.running.size > 0 || grBusy()
   },
   setMode, getMode: () => S.mode,
   // 「쌤」 채팅의 한 줄 관찰 메모(core/chat.js): 행동특성 그 번호 메모를 next(지금 메모)로 바꿈(학생 줄이 없으면 만듦), 되돌리기, 읽기.
@@ -7111,12 +7569,12 @@ window.SSAM = {
   evalCheck: { items: checkItems, apply: checkApply, show: checkShow, pyStudents: () => { PYR.view = 'stu'; PYR.edit = false; PYR.recs = null; } },
   storeMode: () => Store.mode, // 둘러보기: 평가 자료가 계정 저장소(db)면 체험 학년도로 나뉘지 않음
   // 평가지 채점 한꺼번에 넣기(gr-bundle.js)
-  gr: { putBundle: b => grPutBundle(b), refresh: () => { if (S.mode === 'gr') renderGRSetup(); }, mask: () => (GR.settings.maskOn ? GR.settings.mask : []),
+  gr: { putBundle: b => grPutBundle(b), jdInit: () => jdInit(), refresh: () => { if (S.mode === 'gr') renderGRSetup(); }, mask: () => (GR.settings.maskOn ? GR.settings.mask : []),
     // 평가 › 한눈에서 지난 채점 열기(채점·순위·평어 쓰는 중이면 열지 않음 — 지난 채점 목록 단추와 같은 규칙)
-    open: id => { if (id && !['grading', 'ranking', 'writing'].includes(GR.phase)) return grOpenHistory(id); },
+    open: id => { if (id && !grBusy()) return grOpenHistory(id); },
     // 평가 › 한눈에 [선생님 차례]: 그 채점 기록의 「채점 확인」(판단을 미룬 것만 하나씩, 스펙 2026-11-14-eval-redesign §4) — 확인할 것이 있으면 true
     async review(id) {
-      if (['grading', 'ranking', 'writing'].includes(GR.phase) || GR.running.size) return false;
+      if (grBusy() || GR.running.size) return false;
       if (id && id !== GR.id) await grOpenHistory(id);
       if ((id && GR.id !== id) || !GR.students.length) return false;
       return grRvOpen();
@@ -7137,6 +7595,7 @@ window.SSAM = {
   busy: () => workBusy(),
   async flush() {
     const jobs = [];
+    if (JD.t) jdSave();
     for (const st of [HKStore, GRStore, CCStore]) if (st && st.t) { clearTimeout(st.t); jobs.push(st.write()); }
     if (Store._lf) for (const k of Object.keys(Store._lf)) { clearTimeout(Store._lt[k]); Store._lf[k](); }
     await Promise.all(jobs);

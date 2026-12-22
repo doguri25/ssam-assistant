@@ -62,9 +62,27 @@ export function acceptActivity(a) {
   return n;
 }
 
+/* 전담 모드(스펙 2026-12-22): 반마다 채점 기록이 하나라, 한눈에·오늘 화면에서는 한 묶음을 한 줄로.
+   recs [{ id, title, students, jd: { set, ban } }] → 우리 반 기록은 그대로, 묶음은 { …, id(반을 더해도 그대로인 첫 반), title 「평가 · n개 반」, students 모두, parts 반 기록들 } */
+export function mergeSets(recs) {
+  const out = [], by = new Map();
+  for (const b of recs || []) {
+    const k = b && b.jd && b.jd.set;
+    if (!k) { if (b) out.push(b); continue; }
+    if (by.has(k)) by.get(k).push(b); else { by.set(k, [b]); out.push(k); }
+  }
+  return out.map(x => {
+    if (typeof x !== 'string') return x;
+    const parts = by.get(x).sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1)), a = parts[0];
+    const base = String(a.title || '').replace(` · ${a.jd.ban}반`, '');
+    return { ...a, title: parts.length > 1 ? `${base} · ${parts.length}개 반` : a.title, students: parts.flatMap(p => (Array.isArray(p.students) ? p.students : [])), parts };
+  });
+}
+// given: 전담 모드에서 수준만 넣은 학생(점수가 없을 수 있음) — 채점한 것으로 봄
+export const grScored = s => !!s && (s.score != null || !!s.given);
 export function grStage(b) {
   const st = live(b && b.students);
-  const scored = st.filter(s => s.score != null).length;
+  const scored = st.filter(grScored).length;
   if (!scored) return 'prep';
   if (scored < st.length) return 'grade';
   const texts = st.filter(s => s.text).length;

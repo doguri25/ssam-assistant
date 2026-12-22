@@ -6,7 +6,7 @@
    단계·확인 수 규칙은 eval-stage.js(순수). 학생 이름은 쓰지 않음(번호·수만) */
 import { onEnter, go, REC } from '../../core/shell.js';
 import { getSchool } from '../../core/settings.js';
-import { STAGES, closedView, unitStage, unitPending, activityStage, activityPending, grStage, grPending } from './eval-stage.js';
+import { STAGES, closedView, unitStage, unitPending, activityStage, activityPending, grStage, grPending, grScored, mergeSets } from './eval-stage.js';
 import { isClosed, setClosed } from './eval-close.js';
 import { toast } from '../../core/ui.js';
 import { listTests, getTest, loadTests, getSet, getPyeongeo, graded } from './unit/unit-model.js';
@@ -29,7 +29,7 @@ function grRecords() {
   if (SSAM().storeMode && SSAM().storeMode() === 'db') return [];
   const read = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
   const ids = read('ssam:grs');
-  return (Array.isArray(ids) ? ids : []).map(id => { const b = read('ssam:gr:' + id); return b && { ...b, id }; }).filter(Boolean);
+  return mergeSets((Array.isArray(ids) ? ids : []).map(id => { const b = read('ssam:gr:' + id); return b && { ...b, id }; }).filter(Boolean));
 }
 
 function unitItems() {
@@ -63,7 +63,7 @@ function activityItems() {
 }
 function grItems() {
   return grRecords().map(b => {
-    const st = live(b.students), m = st.length, n = st.filter(x => x.score != null).length, texts = st.filter(x => x.text).length;
+    const st = live(b.students), m = st.length, n = st.filter(grScored).length, texts = st.filter(x => x.text).length;
     const closed = isClosed('gr', b.id), { stage, pending } = closedView(grStage(b), grPending(b), closed);
     const line = stage === 'prep' ? '평가지를 넣을 차례' : stage === 'grade' ? (pending ? `확인할 학생 ${pending}명` : '') : stage === 'result' ? (pending ? `확인할 학생 ${pending}명` : '평어를 쓸 차례')
       : `${pending ? `확인할 학생 ${pending}명 · ` : ''}평어 ${texts}/${m}명`;
@@ -94,7 +94,11 @@ function openItem(kind, id) {
 function openTurn(kind, id) {
   if (kind === 'unit') { go('evaluate', 'unit'); openUnitReview(id); }
   else if (kind === 'activity') { go('evaluate', 'activity'); openActivityReview(id); }
-  else if (kind === 'gr' && SSAM().gr && SSAM().gr.review) { go('evaluate', 'gr'); SSAM().gr.review(id); }
+  else if (kind === 'gr' && SSAM().gr && SSAM().gr.review) {
+    // 전담 묶음이면 확인할 학생이 있는 반으로
+    const b = grRecords().find(x => x.id === id), p = b && b.parts && b.parts.find(x => grPending(x));
+    go('evaluate', 'gr'); SSAM().gr.review(p ? p.id : id);
+  }
   else openItem(kind, id);
 }
 
