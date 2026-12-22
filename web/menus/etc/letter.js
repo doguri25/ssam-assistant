@@ -33,7 +33,7 @@ const ROLE_NAMES = [['title', '제목'], ['bodyStart', '본문 시작'], ['bodyE
 export const F = { list: [], form: null, busy: false, adding: 0, mapOpen: false, mapSel: -1, store: null, trLang: '', trBusy: '', trEdits: null };
 const formsSig = () => JSON.stringify([F.list.map(f => [f.id, f.name, f.kind]), F.form ? [F.form.rec.id, F.form.rec.kind, !!F.form.parsed, !!F.form.temp] : null]);
 let box = null, cur = null;
-const blank = () => ({ id: newLetterId(), sources: [], memo: '', related: [], target: '', out: null, send: { title: '', body: '' }, sendEdited: false, collect: { mask: [], rows: [] }, tr: {} });
+const blank = () => ({ id: newLetterId(), sources: [], memo: '', related: [], target: '', out: null, send: { title: '', body: '' }, sendEdited: false, outEdited: false, collect: { mask: [], rows: [] }, tr: {} });
 const SS = () => window.SSAM || {};
 /* 회신서 스캔(화면에만): pages, busy, tok(읽는 중 다른 가정통신문·새 스캔이면 버림) */
 const RC = { pages: [], busy: false, tok: 0, adding: false, batch: '', checked: '' }; // batch: 이번 스캔 묶음 id, checked: 가린 모습을 모든 장에서 본 묶음
@@ -153,32 +153,38 @@ function sampleOf() {
   if (f.rec.kind === 'plain') return cleanSample(f.rec.plain.sample || '');
   return f.parsed ? formSample(f.parsed.lines, f.rec.roles) : '';
 }
-/* [가정통신문 쓰기]: 바로 상태를 돌려주고(쌤 채팅이 맞는 말을 하게) 쓰기는 이어서 → 'started' | 'busy'(쓰는 중) | 'empty'(넣을 것 없음) | 'no-ai' */
+/* [가정통신문 쓰기]: 바로 상태를 돌려주고(쌤 채팅이 맞는 말을 하게) 쓰기는 이어서 → 'started' | 'busy'(쓰는 중) | 'empty'(넣을 것 없음) | 'no-ai' | 'cancel'(고친 글이 있어 물었더니 그만둠) */
 export function write() {
   if (F.busy) return 'busy';
   const x = c();
   if (!cleanSheet(x.memo).text.trim() && !x.sources.some(s => s.text.trim())) { toast('넣을 내용을 적거나 공문·계획 파일을 넣어 주세요.', 5000); return 'empty'; }
   if (!ai.ready()) { toast('설정 › AI에서 키를 넣어 주세요', 5000); return 'no-ai'; }
+  if (x.out && (x.outEdited || x.sendEdited) && !confirm('손으로 고친 가정통신문(제목·본문·회신서·알림 글·발송 기안)이 없어지고 새로 써요. 다시 쓸까요?')) return 'cancel';
   F.busy = true; render();
   writeJob(x);
   return 'started';
 }
 let writing = null; // AI가 쓰는 중인 가정통신문(최근에서 그 글을 다시 열면 이 글을 엶 — 옛 글 사본을 열면 다 쓴 글이 화면에 오지 않고, 고치면 최근 글이 옛 글로 덮임)
+// 쓰는 동안 고쳤는지 견줄 글(발행일은 다시 써도 그대로라 뺌)
+const editsOf = x => (x.out ? JSON.stringify([{ ...x.out, date: '' }, x.sendEdited ? x.send : '']) : '');
 async function writeJob(x) {
   writing = x;
+  const before = editsOf(x);
   try {
     // 학년도: 오늘이 든 학년도(1·2월은 앞 해, 쪽지·공문 처리와 같게). 설정의 계획 학년도는 1월부터 다음 해라 쓰지 않음
     const year = schoolYearOf(today());
     const v = await ai.generateJSON(letterPrompt({ sources: x.sources, memo: cleanSheet(x.memo).text, sample: sampleOf(), today: today(), year }),
       { task: 'letter', valid: o => !!o && typeof o === 'object' && !Array.isArray(o) });
     const n = normLetter(v, { year, today: today() });
-    x.related = n.related; x.target = n.target;
+    // 쓰는 동안 고친 글은 덮지 않고 최근에 따로 남김
+    const kept = before && editsOf(x) !== before && pushLetter({ ...x, id: newLetterId() });
+    x.related = n.related; x.target = n.target; x.outEdited = false;
     x.out = { title: n.title, date: (x.out && x.out.date) || today(), body: composeBody(n), replyOn: n.reply.need,
       reply: { title: n.reply.title || '회신서', fields: n.reply.fields, due: n.reply.due }, short: n.short };
     // 기다리는 동안 다른 가정통신문을 열었으면 그 글은 건드리지 않고, 쓴 글은 최근에 넣음
     resend(true, x);
     save(x, { push: true });
-    toast(c() === x ? '가정통신문을 썼어요. 날짜·장소·금액은 꼭 확인해 주세요.' : `「${x.out.title}」을 다 써서 최근 가정통신문에 넣었어요.`, 5000);
+    toast((c() === x ? '가정통신문을 썼어요. 날짜·장소·금액은 꼭 확인해 주세요.' : `「${x.out.title}」을 다 써서 최근 가정통신문에 넣었어요.`) + (kept ? ' 쓰는 동안 고친 글은 최근 가정통신문에 따로 남겼어요.' : ''), kept ? 8000 : 5000);
   } catch (e) {
     toast(e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요. 다시 눌러 주세요.' : ai.errorMessage(e && e.code, e), 6000);
   }
@@ -664,7 +670,7 @@ document.addEventListener('change', e => {
   if (el.id === 'lfFormFile') { const f = el.files[0]; el.value = ''; if (f) addForm(f); return; }
   if (el.id === 'lfFile') { const fs = [...el.files]; el.value = ''; if (fs.length) addSources(fs); return; }
   if (el.id === 'lfForm') { selectForm(el.value); return; }
-  if (el.id === 'lfReplyOn' && x.out) { x.out.replyOn = el.checked; save(x, { push: true }); render(); return; }
+  if (el.id === 'lfReplyOn' && x.out) { x.out.replyOn = el.checked; x.outEdited = true; save(x, { push: true }); render(); return; }
   if (el.id === 'lfRcFile') { const fs = [...el.files]; el.value = ''; if (fs.length) rcAdd(fs); return; }
   if (el.dataset.rcA != null) { const r = x.collect.rows[+el.dataset.rcA], f = el.dataset.rcF; if (r) { r.answers[f] = el.value; r.unsure = r.unsure.filter(u => u !== f); save(x, { push: true }); render(); } return; }
   if (el.dataset.rcNo != null) { const r = x.collect.rows[+el.dataset.rcNo], n = +el.value; if (r) { r.no = Number.isInteger(n) && n >= 1 && n <= 99 ? n : null; save(x, { push: true }); rcLater(); } return; }
@@ -687,11 +693,12 @@ document.addEventListener('input', e => {
     const k = el.dataset.lo;
     x.out[k] = k === 'body' ? el.value.split('\n') : el.value;
     if (k === 'body') { const tb = box.querySelector('#lfTbl'); if (tb) tb.innerHTML = tablesHTML(x.out.body); }
+    if (k !== 'date') x.outEdited = true; // 발행일은 다시 써도 그대로
     if (k === 'title' || k === 'date') { resend(); refreshSend(); }
     save(x, { push: true }); refreshTr(); return;
   }
-  if (el.dataset.lr) { const k = el.dataset.lr; x.out.reply[k] = k === 'fields' ? el.value.split('\n').map(s => s.trim()).filter(Boolean) : el.value; save(x, { push: true }); refreshTr(); return; }
-  if (el.id === 'lfShort') { x.out.short = el.value; save(x, { push: true }); refreshTr(); return; }
+  if (el.dataset.lr) { const k = el.dataset.lr; x.out.reply[k] = k === 'fields' ? el.value.split('\n').map(s => s.trim()).filter(Boolean) : el.value; x.outEdited = true; save(x, { push: true }); refreshTr(); return; }
+  if (el.id === 'lfShort') { x.out.short = el.value; x.outEdited = true; save(x, { push: true }); refreshTr(); return; }
   if (el.id === 'lfSendTitle' || el.id === 'lfSendBody') { x.send = { ...x.send, [el.id === 'lfSendTitle' ? 'title' : 'body']: el.value }; x.sendEdited = true; save(x, { push: true }); refreshSend(); }
 });
 document.addEventListener('dragover', e => { const z = box && e.target.closest && e.target.closest('[data-lf-drop]'); if (z && box.contains(z)) { e.preventDefault(); z.classList.add('over'); } });

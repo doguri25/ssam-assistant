@@ -89,7 +89,8 @@ const RULES = [
   ['hk', /행특|행동\s*특성|종합\s*의견/, 3],
   ['cc', /창체|창의적\s*체험|자율\s*활동|동아리\s*활동|진로\s*활동/, 3],
   ['check', /기재\s*점검|(?:생기부|학생부|생활\s*기록부)\s*점검|기재\s*요령|쓰면\s*안\s*되는\s*(?:말|표현|낱말|단어)|금지어/, 4],
-  ['weekly', /주간\s*학습|주학|다음\s*주\s*안내|주안(?!점)/, 3.5],
+  // 줄임말 「주안」은 낱말 처음이나 「다음·이번·1학기 …」 뒤에서만(「제주안내문」「경주안내문」「음주안전」은 아님)
+  ['weekly', /주간\s*학습|주학|다음\s*주\s*안내|(?:(?<![가-힣])|(?<=다음|이번|지난|저번|학기|학년|학급)|(?<=(?<![가-힣])금))주안(?![점전])/, 3.5],
   ['today', /오늘\s*(?:수업|시간표)/, 3.5],
   // 학급 손보기(2026-11-18): 교체·보강·수업 메모는 오늘 수업, 전담·시수만 교과는 진도표·시수
   ['today', /교체\s*수업|수업\s*교체|보강\s*(?:넣|기록|체크|수업)|수업\s*메모/, 3.2], ['progress', /(?:교과\s*)?전담\s*(?:시수|시간|교과|수업|체크)|시수만/, 3],
@@ -212,6 +213,21 @@ const KW = {
 const VIEW_W = /기한|마감|목록|확인|정리|보기|쓰기|보여|보자|열어|열기|다시|이어서|이어|쓰던|쓴|지난|보낸|받은|밀린|남은|급한|이번\s*주|오늘|어제|거|것|좀|(?:이번|다음|지난|저번)\s*(?:달|주)|저번(?:에)?|\d{1,2}\s*월(?:에)?|[12]\s*학기|내일|모레|까지|아직|안\s*낸|낼|제출할|내야\s*할/g;
 // 품의: 쓰던 품의·최근 작성·저장한 템플릿을 보거나 다시 여는 말(「쓰던 품의 이어서」「최근 품의 보여 줘」「저장한 품의 템플릿」)
 const PC_VIEW = /최근|작성(?:한|했던)?|템플릿|양식|저장(?:한|된|해\s*둔)?|기록|내역|쓰는|불러(?:와|오기)?|전에|(?:^|\s)새로?(?=\s|$)/g;
+/* 쓰던 것을 고치거나 다시 보는 말(「품의 수정해 줘」「한글 파일로 내려받아 줘」「어제 만든 가정통신문」): 넣을 글이 아님.
+   낱말(띄어쓰기)째로만 봄 — 「복사지·수정테이프·인쇄용지·클리어 파일」은 물건 이름. 「취소·변경」 같은 이름씨는 글 끝에서만(「시간 변경 안내 쪽지」는 넣을 내용) */
+const EDIT_N = '수정|삭제|취소|복사|인쇄|출력|저장|변경|교정|다운로드|다운';
+const EDIT_END = new RegExp(`^(?:${EDIT_N})$`);
+const EDIT_W = new RegExp(`^(?:(?:${EDIT_N})(?:을|를)?(?:해|했던|한|할|하(?:고|기|게|려|려고|는|자|면|여))(?:야|서|요|줘|둔)?|(?:지워|바꿔|고쳐|내려받아|다운받아|뽑아|없애|되돌려)(?:야|서|요|줘|봐)?|(?:지우|바꾸|고치|내려받|다운받|없애|되돌리)(?:고|기|게|려|려고|는|자|면)|(?:지울|바꿀|고칠|내려받을)(?:래|게)?|만든|만들었던|만들어둔|아까|짧게|길게|간단하게|간단히)$`);
+// 고치는 말이 있을 때만 빼는 말(무엇을·어떻게)
+const EDIT_OBJ = /^(?:(?:한글|한컴|워드|pdf|hwpx?|엑셀|파일|제목|본문|내용|글|문구|문장|초안|날짜|금액|단가|수량|품목|사유|이거|그거|이것|그것|처음)(?:을|를|은|는|이|가|도|만|의|로|으로|에|에서|부터)?|이|그|더|좀|다시|새로|전부|모두|다|을|를|은|는|가|도|만|의|로|으로|에|에서|해|돼|싶어|싶어요|싶은데)$/i;
+const wordsOf = s => s.replace(/(내려|다운)\s+받/g, '$1받').split(/\s+/).map(meat).filter(Boolean);
+/* 글(s)에서 할 일 낱말(kw)과 고치는 말을 뺀 남은 글. 고치는 말이 없으면 할 일 낱말만 뺌 */
+function leftOf(s, kw) {
+  const b = s.replace(new RegExp(`\\s*${PLEASE}\\s*[.!?~]*$`), ''), rest = s.replace(kw, ' ');
+  const ws = wordsOf(b.replace(kw, ' ')), last = wordsOf(b).pop() || '', end = EDIT_END.test(last);
+  if (!end && !ws.some(w => EDIT_W.test(w))) return rest;
+  return ws.filter((w, i) => !(EDIT_W.test(w) || EDIT_OBJ.test(w) || (end && i === ws.length - 1))).join(' ');
+}
 const MEMO_MIN = 15; // 한 줄 글은 회의록 낱말을 빼고 이만큼 넘게 남아야 메모(줄을 바꿔 쓴 글은 내용이 있으면 메모)
 // 글 앞의 「가정통신문 써 줘」「쪽지:」「공문 처리」+줄바꿈 (뒤에 내용이 이어질 때)
 const LEAD_W = '(?:가정\\s*통신문|안내장|(?:안내\\s*)?쪽지|공문(?:[ \\t]*처리)?|결과\\s*보고(?:서)?|회의록|협의록)';
@@ -227,8 +243,9 @@ export function payloadFor(intent, text) {
   if (intent === 'purchase') {
     const s = trimTail(tidy(t.replace(KW.purchase, ' ')));
     // 한 줄 글이 보는 말뿐이면(「쓰던 품의 이어서」「품의 목록」) 품목이 아님 — 쓰던 품의를 치우고 AI를 부르지 않게 그 탭만(템플릿·최근 작성은 그 탭)
-    if (!/\n/.test(t) && meat(s.replace(VIEW_W, ' ').replace(PC_VIEW, ' ')).length < 2)
-      return { text: '', view: /템플릿|양식/.test(s) ? 'templates' : !/쓰던|이어/.test(s) && /최근|기록|목록|내역|지난|어제|쓴|작성/.test(s) ? 'recent' : '' };
+    // 「품의 수정해 줘」「품의 한글 파일로 내려받아 줘」「어제 만든 품의」도(leftOf)
+    if (!/\n/.test(t) && meat(leftOf(trimTail(t), KW.purchase).replace(VIEW_W, ' ').replace(PC_VIEW, ' ')).length < 2)
+      return { text: '', view: /템플릿|양식/.test(s) ? 'templates' : !/쓰던|이어/.test(s) && /최근|기록|목록|내역|지난|어제|쓴|작성|만든|만들었던|아까/.test(s) ? 'recent' : '' };
     return { text: meat(s).length >= 2 ? s : '' };
   }
   if (['message', 'letter', 'gongmun', 'report', 'minutes'].includes(intent)) {
@@ -238,7 +255,8 @@ export function payloadFor(intent, text) {
     // 회의록: 짧은 말(「3학년 협의회 회의록 보여 줘」「회의 내용 정리해 줘」)은 회의록 탭만 엶 — 메모로 넣어 AI를 부르지 않게
     if (intent === 'minutes') return { text: rest.length >= (/\n/.test(t) ? 2 : MEMO_MIN) ? s : '' };
     // 한 줄 글: 목록·기한을 보거나 다시 여는 말(「공문 기한 확인」「밀린 공문 정리」「지난 쪽지 다시 보기」「가정통신문 쓰던 거 이어서」)은 넣을 내용이 아님 — 그 탭만 엶
-    const left = /\n/.test(t) ? rest : meat(s.replace(KW[intent], ' ').replace(VIEW_W, ' '));
+    // 쓰던 것을 고치는 말(「쪽지 수정해 줘」「어제 만든 가정통신문」)도(leftOf)
+    const left = /\n/.test(t) ? rest : meat(leftOf(s, KW[intent]).replace(VIEW_W, ' '));
     return { text: rest.length >= 4 && left.length >= 2 ? s : '' };
   }
   if (intent === 'translate') {
@@ -309,6 +327,41 @@ const NOT_MEMO = /^(?:문항|문제|단원|차시|교시|째|쪽|페이지)/;
 /* 학생 관찰 메모 꼴(「3번 …」, 「3번 문항·단원평가 …」는 아님)이면 { nos, body }, 아니면 null */
 export const memoParts = text => { const m = parseMemo(text); return m && !NOT_MEMO.test(m.body) ? m : null; };
 
+/* 여러 학생을 한 번에 쓴 글(한 학생의 관찰이 다른 학생 메모에 들어가지 않게 — 2026-12-22):
+   줄마다 「n번 …」이고 줄마다 메모로 넣을 글이 있으면 { list: [{ nos, body }] }, 다른 학생이 섞였지만 분명히 나눌 수 없으면 { ask: true }(넣지 않고 되물음), 한 학생 글이면 null.
+   한 줄 안에서는 나누지 않음(「지각 2번 함, 3번 결석함」의 「3번」은 횟수일 수도) */
+// 번호 뒤 횟수 말(「2번 연속 성공」)은 학생이 아님
+const TIMES = /^(?:정도|이상|넘게|연속|씩|만에|이나)/;
+// 앞 이야기가 끝난 자리(쉼표·마침표·「… 함」「… 하고」) 뒤의 「n번 …」은 다른 학생일 수 있음
+const SPLIT_AT = /(?:[,.;/·、，。!?~→|()]|(?:함|(?<![처다마])음|(?<!모)임|됨|짐|봄|줌|옴|남|했다|한다|였다|이다|어요|아요|해요|고|며|지만|는데))\s*$/;
+function otherNo({ nos, body }) {
+  for (const m of body.matchAll(/(?<!\d)(\d{1,2})\s*번(?:\s*학생)?(은|는|이가|이는|이|도|의)?(?=\s|[,:.]|$)/g)) {
+    if (nos.includes(+m[1])) continue;
+    const after = body.slice(m.index + m[0].length).replace(/^[\s,:.]+/, '');
+    if (NOT_MEMO.test(after) || TIMES.test(after) || meat(after).length < 2) continue;
+    if (/^(?:은|이는)$/.test(m[2] || '') || SPLIT_AT.test(body.slice(0, m.index))) return true;
+  }
+  return false;
+}
+// 둘째 줄부터의 「8번이 놀려서 …」「8번의 발표를 …」「8번 때문에 …」는 앞 학생 이야기의 이어짐일 수 있음
+const CONT = /^\d{1,2}\s*번(?:\s*학생)?(?:(?:이|이가|의)(?=\s)|\s+(?:때문|덕분|대신|옆|뒤|앞|자리|짝|학생))/;
+export function memoSplit(text) {
+  const lines = String(text || '').split('\n').map((l, i) => (i ? l.replace(/^[\s\-•*·○●▪□■※]+/, '') : l).trim()).filter(Boolean);
+  // 끝 줄이 「메모해 줘」뿐이면 뺌
+  const tail = lines.length > 1 && MEMO_PUT.exec(lines[lines.length - 1]);
+  if (tail && !tail.index) lines.pop();
+  const first = lines.length ? memoParts(lines.join('\n')) : null;
+  if (!first) return null;
+  const numbered = lines.slice(1).filter(l => /^\d{1,2}\s*번(?!째)/.test(l) && !(parseMemo(l) && !memoParts(l)));
+  if (!numbered.length) return otherNo({ nos: first.nos, body: first.body }) ? { ask: true } : null;
+  const list = lines.map((l, i) => {
+    const p = i && CONT.test(l) ? null : memoParts(l), how = p && memoAsk(p.body);
+    if (!how || how.body == null || meat(how.body).length < 2 || (isQuestion(l) && !MEMO_END.test(how.body)) || otherNo({ nos: p.nos, body: how.body })) return null;
+    return { nos: p.nos, body: how.body };
+  });
+  return list.every(Boolean) ? { list } : { ask: true };
+}
+
 /* 번호 목록 → 「3번」「3·5번」, 넷 이상 이어지면 「1~25번」 */
 export function nosText(nos) {
   const a = [...new Set(nos)].sort((x, y) => x - y), out = [];
@@ -349,7 +402,7 @@ export function routeText(text, { docFile = false } = {}) {
     if (meat(memo.body).length >= 2 && (!ask || MEMO_END.test(memo.body))) {
       const other = Object.entries(scores).filter(([id]) => !['briefing'].includes(id)).sort((a, b) => b[1] - a[1]);
       // 번호 뒤 글에 다른 할 일 낱말이 크게 있으면(「3번 단원평가 채점」) 애매함
-      if (!other.length || other[0][1] < SURE || MEMO_END.test(memo.body)) return { intent: 'memo', payload: { nos: memo.nos, body: memo.body }, confidence: 0.9, candidates: [], question: false };
+      if (!other.length || other[0][1] < SURE || MEMO_END.test(memo.body)) return { intent: 'memo', payload: { nos: memo.nos, body: memo.body, ...memoSplit(raw) }, confidence: 0.9, candidates: [], question: false };
       return { intent: null, payload: {}, confidence: 0.4, candidates: ['memo', ...other.slice(0, 2).map(o => o[0])], question: ask };
     }
   }

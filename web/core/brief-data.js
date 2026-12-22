@@ -49,7 +49,11 @@ export async function goRoute(r) {
   else if (r.to === 'today') go('class', 'today');
   else if (r.to === 'progress') go('class', 'progress');
   else if (r.to === 'weekly') go('class', 'weekly');
-  else if (r.to === 'gr') go('evaluate', 'gr');
+  else if (r.to === 'gr') {
+    go('evaluate', 'gr');
+    // 그 채점 기록으로(전담 모드면 그 묶음의 그 반) — 이미 열려 있으면 다시 열지 않고 결과만 보임(올려 둔 평가지가 비워지지 않게)
+    if (r.id && SS().evalCheck) await SS().evalCheck.show(`gr:${encodeURIComponent(r.id)}:`);
+  }
   else if (r.to === 'hk') { go('evaluate', 'hk'); if (r.no && SS().hk) SS().hk.select(r.no); }
   else if (r.to === 'unit') { go('evaluate', 'unit'); if (r.id) { try { (await import('../menus/evaluate/unit/unit.js')).openTest(r.id, r.step); } catch (e) {} } }
   else if (r.to === 'activity') { go('evaluate', 'activity'); if (r.id) { try { (await import('../menus/evaluate/activity/activity.js')).openActivity(r.id); } catch (e) {} } }

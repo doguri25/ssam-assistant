@@ -14,7 +14,7 @@ import { go, MENUS } from './shell.js';
 import * as ai from './ai.js';
 import { maskContacts } from './privacy.js';
 import { weekday } from './calendar.js';
-import { routeText, payloadFor, isSure, INTENT_IDS, intentLabel, LANGS, langLabel, parseMemo, memoAsk, maskMemo, memoLine, appendMemo, nosText, safeText, handoffText, policyAsk, TOKTOK_NOTE, WRITE_IDS, MEMO_END } from './chat-route.js';
+import { routeText, payloadFor, isSure, INTENT_IDS, intentLabel, LANGS, langLabel, parseMemo, memoAsk, memoSplit, maskMemo, memoLine, appendMemo, nosText, safeText, handoffText, policyAsk, TOKTOK_NOTE, WRITE_IDS, MEMO_END } from './chat-route.js';
 import { assistPrompt, parseAssist, replyHTML, mentionedNos, planActions, offlineWay } from './chat-assist.js';
 import { offlineAnswer } from './chat-knowledge.js';
 import { dataQuestion, answerFor } from './chat-data.js';
@@ -215,9 +215,10 @@ export async function send(text) {
   // 메뉴에 넘길 글: 전화번호·전자 우편·사람 이름만 그 자리에서 가림(줄을 통째로 빼면 같은 줄의 내용까지 없어짐), 줄바꿈은 그대로
   const said = handoffText(raw);
   // 기록에 남길 「3번 …」 글도 전자 우편·주민등록번호·전화번호를 먼저 그 자리만 가림(maskMemo는 이름만 가림)
-  const r = routeText(said), pm = parseMemo(maskContacts(raw));
+  const r = routeText(said), pm = parseMemo(maskContacts(raw)), many = pm && memoSplit(maskContacts(raw)); // many: 여러 학생을 한 번에 쓴 메모
   // 기록에는 이름을 가린 글: 「3번 …」(학생 이야기)은 관찰 메모에 저장하는 모양, 그 밖은 AI로 보내는 글과 같게(명단 줄 빼기·전화번호·이름 가리기). 너무 긴 글은 줄여서
-  const shown = (pm ? `${nosText(pm.nos)} ${maskMemo(pm.body).text}` : safeText(raw)) || '(이름·전화번호만 있는 글)';
+  const one = m => `${nosText(m.nos)} ${maskMemo(m.body).text}`;
+  const shown = (many && many.list ? many.list.map(one).join('\n') : pm ? one(pm) : safeText(raw)) || '(이름·전화번호만 있는 글)';
   const me = push({ who: 'me', text: shown.length > 1000 ? shown.slice(0, 1000) + '…' : shown });
   mem.set(me.id, { text: said, raw });
   // 「이 화면에서 뭐 해?」: 채팅 창 뒤 화면(메뉴 › 탭·단계·화면 설명·다음 할 일)으로 AI 없이(스펙 2026-11-14 §3)
@@ -234,7 +235,7 @@ export async function send(text) {
     // 관찰 메모는 이름을 가리기 전 글로 넘김(메모에 넣을 때 가리고 가린 수를 알림 — 전화번호만 먼저 가림)
     // 「… 메모해 줘」「메모에 … 넣어 줘」는 넣어 달라는 꼬리를 뺀 글(routeText와 같은 규칙 — memoAsk)
     const memo = r.intent === 'memo' && parseMemo(maskContacts(raw)), mb = memo && memoAsk(memo.body);
-    await run(r.intent, memo ? { nos: memo.nos, body: mb && mb.body != null ? mb.body : memo.body } : r.intent === 'minutes' ? payloadFor('minutes', raw) : r.payload);
+    await run(r.intent, memo && many ? many : memo ? { nos: memo.nos, body: mb && mb.body != null ? mb.body : memo.body } : r.intent === 'minutes' ? payloadFor('minutes', raw) : r.payload);
     return;
   }
   await assist({ raw, said, r, me });
@@ -499,21 +500,29 @@ async function run(intent, p = {}) {
 }
 
 /* ---------- 한 줄 관찰 메모 (F) ---------- */
-async function addMemo({ nos = [], body = '' }) {
+/* list: 여러 학생을 한 번에 쓴 메모(학생마다 따로 — memoSplit), ask: 다른 학생이 섞였는데 나눌 수 없음(넣지 않고 되물음) */
+async function addMemo({ nos = [], body = '', list = null, ask = false }) {
   const hk = SS().hk;
-  if (!nos.length) { say('몇 번 학생인지 「3번 …」처럼 앞에 번호를 써 주세요.'); return; }
-  const m = maskMemo(body);
-  if (m.text.replace(/[^가-힣a-zA-Z0-9]/g, '').length < 2) { say('이름·전화번호로 보이는 말을 빼니 남은 글이 없어 넣지 않았어요.'); return; }
+  if (ask) { say('여러 학생 이야기가 섞여 있는 것 같아 메모에 넣지 않았어요. 한 줄에 한 학생씩 줄을 바꿔 다시 써 주세요. 예)\n5번 청소 열심히 함\n8번 발표 잘함'); return; }
+  if (!list && !nos.length) { say('몇 번 학생인지 「3번 …」처럼 앞에 번호를 써 주세요.'); return; }
+  const items = (list || [{ nos, body }]).map(x => ({ nos: x.nos, m: maskMemo(x.body) }));
+  const full = items.filter(x => x.m.text.replace(/[^가-힣a-zA-Z0-9]/g, '').length >= 2), bare = items.filter(x => !full.includes(x)).flatMap(x => x.nos);
+  if (!full.length) { say('이름·전화번호로 보이는 말을 빼니 남은 글이 없어 넣지 않았어요.'); return; }
   if (!hk) { say('행동특성 메모를 열지 못했어요. 평가 › 행동특성에서 넣어 주세요.'); return; }
-  const line = memoLine(m.text, today());
-  const done = await hk.addMemo(nos, prev => appendMemo(prev, line));
-  // 학급 명단에 없는 번호(학생 수 밖·예외 번호)는 행동특성이 만들지 않음(목록에 보이지 않는 메모가 생기지 않게)
-  const put = done.filter(d => !d.skipped), out = done.filter(d => d.skipped).map(d => d.no);
+  const put = [], out = [], lines = [];
+  for (const x of full) {
+    const line = memoLine(x.m.text, today()), done = await hk.addMemo(x.nos, prev => appendMemo(prev, line));
+    // 학급 명단에 없는 번호(학생 수 밖·예외 번호)는 행동특성이 만들지 않음(목록에 보이지 않는 메모가 생기지 않게)
+    const ok = done.filter(d => !d.skipped);
+    put.push(...ok); out.push(...done.filter(d => d.skipped).map(d => d.no));
+    if (ok.length) lines.push(`${list ? `${nosText(ok.map(d => d.no))} ` : ''}「${line}」`);
+  }
   if (!put.length) { say(`${nosText(out)}은(는) 학급 명단에 없는 번호라 메모를 넣지 않았어요. 번호를 확인해 주세요.`); return; }
-  const msg = say([`${nosText(put.map(d => d.no))} 행동특성 메모에 넣었어요.`, `「${line}」`, m.masked ? '이름처럼 보이는 말은 ○○○로 가렸어요.' : '',
+  const msg = say([`${nosText(put.map(d => d.no))} 행동특성 메모에 ${list ? '따로 ' : ''}넣었어요.`, ...lines, full.some(x => x.m.masked) ? '이름처럼 보이는 말은 ○○○로 가렸어요.' : '',
+    bare.length ? `${nosText(bare)}은(는) 이름·전화번호로 보이는 말을 빼니 남은 글이 없어 넣지 않았어요.` : '',
     out.length ? `${nosText(out)}은(는) 학급 명단에 없는 번호라 넣지 않았어요.` : ''].filter(Boolean).join('\n'),
   { links: [{ label: '행동특성 보기', route: { to: 'hk', no: put[0].no } }] });
-  mem.set(msg.id, { undo: put });
+  mem.set(msg.id, { undo: put.reverse() }); // 되돌리기는 나중에 넣은 것부터(같은 번호를 두 줄 썼을 때)
   draw();
 }
 async function viewMemo({ nos = [] }) {

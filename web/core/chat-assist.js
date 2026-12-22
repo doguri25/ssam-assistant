@@ -2,7 +2,7 @@
    {"reply","actions","choices"} JSON으로 답을 받음. 화면 없이 돌아감(시험).
    AI로 보내는 글(선생님 글·대화·상태)은 모두 이름·전화번호를 가림(safeText). 답의 할 일은 아는 할 일만, 2개까지.
    답 글은 HTML로 넣지 않고 글자를 바꾼 뒤 줄·목록·굵게만 살림(replyHTML) */
-import { INTENTS, INTENT_IDS, LANGS, safeText, handoffText, payloadFor, memoParts, memoAsk, HOW, HOWTO } from './chat-route.js';
+import { INTENTS, INTENT_IDS, LANGS, safeText, handoffText, payloadFor, memoParts, memoAsk, memoSplit, HOW, HOWTO } from './chat-route.js';
 import { maskContacts } from './privacy.js';
 import { guideText } from './chat-knowledge.js';
 
@@ -132,6 +132,9 @@ export function planActions(actions, { raw = '', said = '', question = false } =
       if (question || !pm || !pm.body.trim()) continue;
       // 「3번 메모 보여 줘」는 메모 보기(메모에 넣지 않음), 「… 메모해 줘」는 꼬리를 뺀 글(memoAsk). 다른 부탁(null)은 AI가 메모로 골랐으면 선생님 글 그대로
       const how = memoAsk(pm.body);
+      // 여러 학생을 한 번에 썼으면 학생마다 따로, 분명히 나눌 수 없으면 되물음(memoSplit)
+      const many = memoSplit(maskContacts(String(raw || '')));
+      if (many) { run.push({ intent: 'memo', payload: many }); continue; }
       if (how && how.view) continue;
       const nos = (a.nos || []).filter(n => pm.nos.includes(n));
       run.push({ intent: 'memo', payload: { nos: nos.length ? nos : pm.nos, body: how && how.body ? how.body : pm.body } });
@@ -143,8 +146,8 @@ export function planActions(actions, { raw = '', said = '', question = false } =
 
 /* 선생님 글의 학생 번호: 글 맨 앞 「3번 …」「3·5번 …」「3~5번 …」 메모 꼴만(붙여 넣은 공문의 「붙임 1번」「2번 신청서」, 「1번 문항」은 학생 번호가 아님 — 검토 I2) */
 export function mentionedNos(text) {
-  const m = memoParts(String(text || ''));
-  return m ? m.nos : [];
+  const m = memoParts(String(text || '')), many = m && memoSplit(text);
+  return many && many.list ? [...new Set(many.list.flatMap(x => x.nos))] : m ? m.nos : [];
 }
 
 /* AI 없이 답하는 길(chat.js offline): 'pick'(애매한 명령 — 후보 버튼) | 'greet'(인사) | 'briefing'(할 일·일정을 물음 → 오늘 할 일) | 'guide'(안내에서 찾음).

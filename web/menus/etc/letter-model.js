@@ -34,7 +34,7 @@ function normTr(t) {
   }
   return out;
 }
-/* { id, sources: [{ name, text }], memo, related, target, out: { title, date, body: [줄], replyOn, reply: { title, fields, due }, short }, send: { title, body }, sendEdited, tr } */
+/* { id, sources: [{ name, text }], memo, related, target, out: { title, date, body: [줄], replyOn, reply: { title, fields, due }, short }, send: { title, body }, sendEdited, outEdited(제목·본문·회신서·알림 글을 손으로 고침), tr } */
 function norm(d) {
   if (!isObj(d) || typeof d.id !== 'string') return null;
   const o = isObj(d.out) ? d.out : {}, rp = isObj(o.reply) ? o.reply : {}, sd = isObj(d.send) ? d.send : {};
@@ -44,7 +44,7 @@ function norm(d) {
     related: (Array.isArray(d.related) ? d.related : []).filter(isObj).slice(0, 3).map(r => ({ no: str(r.no, 40), date: str(r.date, 10), title: str(r.title, 100) })),
     out: o.title || (o.body || []).length ? { title: str(o.title, 100), date: str(o.date, 10), body: strs(o.body, 200, 2000), replyOn: !!o.replyOn,
       reply: { title: str(rp.title, 60), fields: strs(rp.fields, 8, 120), due: str(rp.due, 120) }, short: str(o.short, 1200) } : null,
-    send: { title: str(sd.title, 200), body: str(sd.body, 4000) }, sendEdited: !!d.sendEdited, collect: normCollect(d.collect), tr: normTr(d.tr) };
+    send: { title: str(sd.title, 200), body: str(sd.body, 4000) }, sendEdited: !!d.sendEdited, outEdited: !!d.outEdited, collect: normCollect(d.collect), tr: normTr(d.tr) };
 }
 export const getCurrent = () => norm(get(CUR, null));
 export const saveCurrent = d => { const n = norm(d); return n ? set(CUR, n) : false; };
