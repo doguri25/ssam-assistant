@@ -11,9 +11,10 @@ import { toast } from '../../core/ui.js';
 import { keepFiles } from '../../core/keep-files.js';
 import * as ai from '../../core/ai.js';
 import { readText, fileMessage } from '../../core/files.js';
+import { readSheets } from '../../core/sheet.js';
 import { getSchool } from '../../core/settings.js';
 import { redactText } from '../../core/redact.js';
-import { normName, periodStart, lessonYear, parseJindo, parseTimetable, jindoYear } from './class-import.js';
+import { normName, periodStart, lessonYear, parseJindo, parseTimetable, jindoYear, sheetsText } from './class-import.js';
 import {
   getInfo, setInfo, getTimetable, setTimetable, listSubjects, saveSubject, removeSubject, setSubjects, resetRecords,
   nextLessonOf, makeCtx, progressOf, setNext, today, normLessons, normTimetableAI, hasTimetable, importSubjects, termStart, replaceLessons, addSubject,
@@ -156,13 +157,20 @@ function ttMsgHTML() {
   return `<div class="banner ${ttMsg.err ? 'err' : 'warn'}"><span class="grow">${esc(ttMsg.text)}</span>${ttMsg.ai
     ? `<button class="btn" type="button" data-c="ttAi"${ttMsg.busy ? ' disabled' : ''}>${ttMsg.busy ? 'AI가 읽는 중…' : 'AI로 읽기'}</button>` : ''}</div>`;
 }
+/* 진도표·시간표 파일 글. 엑셀은 모든 시트를(교과마다·반마다 시트가 따로인 파일 — readText는 첫 시트만), grade: 진도표에서 우리 학년 시트만 */
+async function fileText(file, opts) {
+  if (/\.xlsx$/i.test(String(file && file.name || ''))) {
+    try { const t = sheetsText(await readSheets(new Uint8Array(await file.arrayBuffer())), opts); if (t) return t; } catch (e) { /* 아래에서 까닭을 알림 */ }
+  }
+  return readText(file);
+}
 const drawTtMsg = () => { const el = box && box.querySelector('#clsTtMsg'); if (el) el.innerHTML = ttMsgHTML(); };
 
 /* ---------- 시간표 파일 ---------- */
 async function importTt(file) {
   const info = getInfo();
   let text;
-  try { text = await readText(file); } catch (err) { toast(fileMessage(err && err.code), 5000); return; }
+  try { text = await fileText(file); } catch (err) { toast(fileMessage(err && err.code), 5000); return; }
   const t = parseTimetable(text, info);
   if (t) {
     ttMsg = null;
@@ -240,7 +248,7 @@ function putCell(el, d, p) {
 /* ---------- 진도표 파일: 교과 고르기 ---------- */
 async function importJindo(file) {
   let text;
-  try { text = await readText(file); } catch (err) { toast(fileMessage(err && err.code), 5000); return; }
+  try { text = await fileText(file, { grade: getInfo().grade }); } catch (err) { toast(fileMessage(err && err.code), 5000); return; }
   lastFile = { name: file.name, text };
   const r = parseJindo(text, { today: today(), year: currentYear() });
   if (!r.subjects.length) {
@@ -290,7 +298,7 @@ function openAdd() {
     sh.querySelector('#clsNewFile').addEventListener('change', async e => {
       const f = e.target.files[0]; e.target.value = '';
       if (!f) return;
-      try { lastFile = { name: f.name, text: await readText(f) }; sh.querySelector('#clsNewFileName').textContent = `읽은 파일: ${f.name}`; msg(''); }
+      try { lastFile = { name: f.name, text: await fileText(f, { grade: getInfo().grade }) }; sh.querySelector('#clsNewFileName').textContent = `읽은 파일: ${f.name}`; msg(''); }
       catch (err) { msg(fileMessage(err && err.code)); }
     });
     sh.addEventListener('click', e => {

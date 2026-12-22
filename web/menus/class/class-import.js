@@ -10,11 +10,17 @@ export const normName = s => String(s == null ? '' : s).replace(/\s+/g, '');
 const PERIOD = /^(\d{1,2})\s*(?:[./]|월)\s*(\d{1,2})\s*[.일]?\s*(?:\([^)]{1,3}\))?\s*[~∼〜～–-]\s*(\d{1,2})\s*(?:[./]|월)\s*(\d{1,2})\s*[.일]?\s*(?:\([^)]{1,3}\))?$/;
 // 뒤쪽 월을 뺀 「3월 2일~6일」
 const PERIOD_DAY = /^(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*(?:\([^)]{1,3}\))?\s*[~∼〜～–-]\s*(\d{1,2})\s*일\s*(?:\([^)]{1,3}\))?$/;
-/* 기간 칸 → [글, 월, 일, 끝 월, 끝 일] 또는 null */
+// 뒤쪽 월을 뺀 점 꼴 「8.24~28」 — 한 주 안일 때만
+const PERIOD_DOT = /^(\d{1,2})\s*[./]\s*(\d{1,2})\s*\.?\s*(?:\([^)]{1,3}\))?\s*[~∼〜～–-]\s*(\d{1,2})\s*\.?\s*(?:\([^)]{1,3}\))?$/;
+// 주와 기간을 한 칸에 적은 꼴의 주 「1주(8.24~8.28)」
+const WEEK_LEAD = /^제?\s*(\d{1,2})\s*주차?\s*(?=[(（\d])/;
+/* 기간 칸 → [글, 월, 일, 끝 월, 끝 일] 또는 null. 앞의 주(「1주(8.24~8.28)」)·바깥 괄호·연도(「2026. 8. 24. ~ 2026. 8. 28.」「2026-08-24~2026-08-28」)는 빼고 읽음 */
 function periodOf(v) {
-  const s = String(v == null ? '' : v).trim(), m = PERIOD.exec(s);
+  const s = String(v == null ? '' : v).trim().replace(WEEK_LEAD, '').replace(/^[(（]\s*(\d.*\d[.일]?\s*(?:\([^)]{1,3}\))?)\s*[)）]$/, '$1')
+    .replace(/20\d{2}\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})/g, '$1.$2').replace(/20\d{2}\s*[./년]\s*(?=\d{1,2}\s*[./월])/g, '');
+  const m = PERIOD.exec(s);
   if (m) return m;
-  const d = PERIOD_DAY.exec(s);
+  const dot = PERIOD_DOT.exec(s), d = PERIOD_DAY.exec(s) || (dot && +dot[3] > +dot[2] && +dot[3] - +dot[2] < 7 && +dot[3] < 32 ? dot : null);
   return d && [d[0], d[1], d[2], d[1], d[3]];
 }
 // 차시 칸 「5/14」, 두 시간 줄 「2~3/4」(물결표·줄표는 기간 칸 PERIOD와 같은 글자 — 「2～3/4」「2–3/4」)
@@ -79,6 +85,29 @@ function headName(line) {
   return { source, name: n === '창의적체험활동' ? '창체' : n, n };
 }
 
+const NEXT_SHEET = '\u001d'; // 엑셀 시트 사이
+/* 엑셀 시트들(core/sheet.js readSheets) → 글(시트 사이는 NEXT_SHEET 줄 — parseJindo가 앞 시트의 교과를 잇지 않게). 교과마다·반마다 시트가 따로인 파일에서 첫 시트만 읽지 않게.
+   표 제목 없이 시트 이름만 「국어」「수학과」「국어 2학기」면 그 이름을 제목으로 붙임.
+   grade를 주면(진도표) 학년마다 시트가 있는 파일은 그 학년 시트만(모르는 학년이면 첫 시트의 학년) — 여러 학년의 같은 교과가 한 교과로 이어지지 않게 */
+export function sheetsText(sheets, { grade } = {}) {
+  let list = (sheets || []).map(s => {
+    const rows = (s.rows || []).map(r => (r || []).map(c => String(c == null ? '' : c).replace(/\s*\r?\n\s*/g, ' ')).join('\t').replace(/\t+$/, ''));
+    const lines = rows.map(l => l.trim()), isRow = r => cells(r).some(x => LESSON_NO.test(x));
+    const head = lines.map(l => headName(l)).find(Boolean), named = headName(`${String(s.name || '').replace(/[()（）\[\]_-]+/g, ' ').replace(/\s*\d+\s*$/, '').trim()} 연간지도계획`);
+    const known = named && (KNOWN.includes(named.name) || named.name === '창체') && rows.some(isRow);
+    const g = /(?:^|[^\d])([1-6])\s*학년(?!도)/.exec(`${s.name || ''} ${head ? head.source : ''} ${lines.slice(0, 5).filter(l => !isRow(l)).join(' ')}`);
+    const use = !!head || rows.some(r => isRow(r) || /차시|교시/.test(r) || DAYS.every(d => cells(r).includes(d)));
+    return { g: g ? +g[1] : 0, use, text: [...(!head && known ? [`${named.name} 연간지도계획`] : []), ...rows].join('\n').trim() };
+  }).filter(x => x.text);
+  // 진도표·시간표가 아닌 시트(명렬표 등)는 뺌 — 규칙으로 못 읽으면 이 글이 AI로 감. 하나도 없으면 예전처럼 첫 시트만
+  list = list.some(x => x.use) ? list.filter(x => x.use) : list.slice(0, 1);
+  if (grade !== undefined && new Set(list.map(x => x.g).filter(Boolean)).size > 1) {
+    const g = list.some(x => x.g === grade) ? grade : (list.find(x => x.g) || {}).g;
+    list = list.filter(x => !x.g || x.g === g);
+  }
+  return list.map(x => x.text).join(`\n${NEXT_SHEET}\n`);
+}
+
 /* 단원 칸이 아닌 칸: 성취기준(「[6과01-01] …」), 월 칸이 따로 있는 표의 날짜만 적은 기간(「2~6」「2일~6일」) */
 const NOT_UNIT = /^\[?\s*\d[가-힣]{1,3}\d{2}\s*-\s*\d{2}|^\d{1,2}\s*일?\s*[~∼〜～–-]\s*\d{1,2}\s*일?$/;
 /* 표 머리 줄에서 「차시」 칸이 「학습 주제·학습 내용·제재」 칸보다 앞인 표 → 차시 칸부터 센 자리 { title, pages, len }, 주제가 앞인 표는 {}, 머리 줄이 아니면 null.
@@ -104,6 +133,7 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
   const subjects = [], secs = new Map(); // 교과 → 표마다 { total, n }
   let cur = null, sec = null, week = null, period = '', unit = '', cols = {};
   for (const raw of src.split(/\r?\n/)) {
+    if (raw === NEXT_SHEET) { cur = null; continue; }
     const line = raw.trim();
     const head = headName(line);
     if (head) {
@@ -132,7 +162,7 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
       const w = /^제?\s*(\d+)\s*(?:주차?)?$/.exec(x);
       if (!x || /^\d{1,2}\s*월(?:\s*\d\s*주차?)?$/.test(x)) continue; // 「4월」「3월 2주」 칸은 단원이 아님
       if (w) week = +w[1];
-      else if (periodOf(x)) period = x;
+      else if (periodOf(x)) { period = x; const lead = WEEK_LEAD.exec(x); if (lead) week = +lead[1]; }
       else if (only < 0 ? !NOT_UNIT.test(x) : i === only) unit = x;
     }
     const no = c[k].replace(/\s+/g, ''), two = /^(\d+)[~∼〜～–-](\d+)\/(\d+)$/.exec(no);

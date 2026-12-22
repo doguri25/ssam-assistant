@@ -49,6 +49,7 @@ export function lessonCard(view, time, { hasTimetable = true } = {}) {
   const rows = slots.map(s => {
     let text = s.kind === 'staff' ? '전담' : '진도표 없음';
     if (s.sub && s.lesson) { const p = unitPos(s.sub, s.index); text = `${p.n}/${p.of}차시 · ${s.lesson.title}`; }
+    else if (s.sub && s.early) text = '새 진도표 시작 전';
     else if (s.sub) text = '진도표를 다 마쳤어요';
     const marked = ['done', 'part', 'skip'].includes(s.status);
     const status = !s.sub ? (marked && s.kind !== 'staff' ? s.status : 'none') : marked ? s.status : 'left';
