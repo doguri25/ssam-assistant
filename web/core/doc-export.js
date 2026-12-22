@@ -1,6 +1,7 @@
 /* 문서 내보내기: 같은 문서 꼴(core/hwpx.js의 { title, blocks })을 한글(hwpx)·워드(docx)·PDF(인쇄 창의 「PDF로 저장」)로.
    고른 형식은 기억해(학년도와 상관없이) 모든 메뉴의 [○○로 내려받기] 단추가 같이 씀. ▾로 형식을 바꾸면 바로 그 형식으로 내려받음.
    메뉴는 exportButton(속성)으로 단추를 그리고, 그 단추를 누르면 exportDoc(doc, 파일 이름)을 부르면 됨 */
+import { ico } from './icons.js';
 import { makeHwpx, photoList, fitBox, colWidths } from './hwpx.js';
 import { zipStore } from './zip.js';
 import { get, set } from './store.js';
@@ -222,7 +223,7 @@ export async function exportDoc(doc, name, f = getFormat()) {
 export function exportButton(attrs, { disabled = false, cls = '', prefix = '' } = {}) {
   const pre = prefix ? ` data-exp-prefix="${hesc(prefix)}"` : '';
   return `<span class="exp-split"><button class="btn${cls ? ' ' + cls : ''}" type="button" ${attrs} data-exp-main${pre}${disabled ? ' disabled' : ''}>${hesc(prefix)}${buttonLabel()}</button>`
-    + `<button class="btn${cls ? ' ' + cls : ''} exp-more" type="button" data-exp-menu aria-haspopup="menu" aria-label="파일 형식 고르기" title="파일 형식 고르기"${disabled ? ' disabled' : ''}>▾</button></span>`;
+    + `<button class="btn${cls ? ' ' + cls : ''} exp-more" type="button" data-exp-menu aria-haspopup="menu" aria-label="파일 형식 고르기" title="파일 형식 고르기"${disabled ? ' disabled' : ''}>${ico('down')}</button></span>`;
 }
 /* ---------- [다운로드 폴더] (Windows 앱): 내려받은 파일이 쌓이는 다운로드 폴더를 탐색기로 엶. 웹판은 폴더를 열 수 없어 그리지 않음 ---------- */
 const FOLDER_SVG = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5.5M9.5 13.5 12 16l2.5-2.5"/></svg>';

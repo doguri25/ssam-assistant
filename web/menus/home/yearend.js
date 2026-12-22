@@ -1,5 +1,6 @@
 /* 학년말 마감 도우미 화면 (스펙 2026-11-19-yearend-design §1): 이미 있는 계산을 모아(gatherYearend) 점검표 시트로. 규칙은 yearend-model.js.
    [data-ye-open]이 달린 단추(오늘 화면 카드·설정 › 학년도)·「쌤」 채팅이 openYearend를 부름. [했어요]는 학년도 저장소 yearend:done */
+import { ico } from '../../core/icons.js';
 import { get, set } from '../../core/store.js';
 import { goRoute } from '../../core/brief-data.js';
 import { toast } from '../../core/ui.js';
@@ -40,7 +41,7 @@ export async function gatherYearend(t = todayStr()) {
 }
 export async function yearendState(t = todayStr()) { const rows = Y.yearendRows(await gatherYearend(t), doneSet()); return { rows, ...Y.yearendScore(rows) }; }
 
-const ICON = { done: '✓', todo: '!', none: '–' };
+const ICON = { done: ico('check'), todo: '!', none: '–' };
 function rowsHTML(rows) {
   return rows.map(r => `<li class="ye-row ye-${r.state}" data-ye-row="${esc(r.id)}"><span class="ye-ic" aria-hidden="true">${ICON[r.state]}</span>
     <div class="ye-t"><b>${esc(r.label)}</b><span class="muted">${esc(r.line)}</span></div>

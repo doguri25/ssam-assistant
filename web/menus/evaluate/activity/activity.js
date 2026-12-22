@@ -1,5 +1,6 @@
 /* 평가 › 활동지 (스펙 4장): 목록과 1단계(활동지 넣기)·2단계(기준 확인). 3·4단계는 activity-grading.js, 5단계(한눈에 카드·표)·모아 보기는 activity-results.js,
    채점 확인(판단을 미룬 칸만 하나씩, 스펙 2026-11-14-eval-redesign §4)은 activity-review.js가 registerStep·registerView로 붙임. 학생 이름은 저장·전송하지 않음(번호만) */
+import { ico } from '../../../core/icons.js';
 import { onEnter, go } from '../../../core/shell.js';
 import { registerInbox } from '../../../core/inbox.js';
 import { stepsHTML } from '../../../core/steps.js';
@@ -68,6 +69,12 @@ export function startNew(meta = {}) {
 /* ---------- 그리기 ---------- */
 let pendingRefresh = false;
 const editing = () => { const e = document.activeElement; return !!(e && box && box.contains(e) && (e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || (e.tagName === 'INPUT' && !/^(file|checkbox|radio|button)$/.test(e.type)))); };
+/* 수업 아이디어 화면(목록의 [수업 아이디어], 빠른 찾기) */
+export function openIdea() {
+  if (!views.idea) return;
+  A.view = 'idea'; if (views.idea.open) views.idea.open();
+  render(); box.scrollIntoView({ block: 'start' });
+}
 export function refresh(id) {
   if (!visible() || (id && (!curAct() || curAct().id !== id))) return;
   if (editing()) { pendingRefresh = true; return; }
@@ -113,7 +120,7 @@ function itemsHTML(a) {
   const inp = (it, f, ph) => `<textarea class="field" rows="2" data-it="${it.no}" data-f="${f}" aria-label="${it.no}번 ${ph}" placeholder="${ph}">${esc(it[f])}</textarea>`;
   const rows = a.items.map(it => `<tr><td class="no">${it.no}</td><td>${typeSel(it)}</td><td>${inp(it, 'ask', '묻는 말')}</td><td>${inp(it, 'answer', ['choice', 'match', 'short'].includes(it.type) ? '정답' : '예시 답안')}</td>
     <td>${inp(it, 'ok', '○ 기준')}</td><td>${inp(it, 'part', '△ 기준')}</td><td><span class="chip src-${it.src}">${SRC[it.src] || ''}</span></td>
-    <td><button class="icon-btn" type="button" data-ac="delItem" data-no="${it.no}" aria-label="${it.no}번 빼기">✕</button></td></tr>`).join('');
+    <td><button class="icon-btn" type="button" data-ac="delItem" data-no="${it.no}" aria-label="${it.no}번 빼기">${ico('x')}</button></td></tr>`).join('');
   return a.items.length ? `<div class="act-items-wrap"><table class="act-items" id="actItems"><thead><tr><th>번호</th><th>종류</th><th>묻는 말</th><th>정답·예시 답안</th><th>○ 기준</th><th>△ 기준</th><th>출처</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '';
 }
 function step2HTML(a) {
@@ -134,7 +141,7 @@ function step2HTML(a) {
 }
 function actHTML(a) {
   const body = A.step === 1 ? step1HTML(a) : A.step === 2 ? step2HTML(a) : stepViews[A.step] ? stepViews[A.step].html(a) : '<div class="yp-card"><p class="muted" style="margin:0">준비 중이에요.</p></div>';
-  return `<div class="un-top"><button class="btn text" type="button" data-ac="back">‹ 목록</button><b class="un-title">${esc(a.meta.title || '새 활동지')}</b>${a.meta.subject ? `<span class="muted">${esc(a.meta.subject)}</span>` : ''}</div>
+  return `<div class="un-top"><button class="btn text" type="button" data-ac="back">${ico('left')}목록</button><b class="un-title">${esc(a.meta.title || '새 활동지')}</b>${a.meta.subject ? `<span class="muted">${esc(a.meta.subject)}</span>` : ''}</div>
     ${stepsHTML(STEPS, A.step, reach(a))}<div class="un-body">${body}</div>`;
 }
 /* 휴대폰에서 한 줄로 밀어 넘기는 단계 탭: 지금 단계가 보이게 탭 줄만 옆으로 밂(화면은 위아래로 움직이지 않음) */
@@ -308,7 +315,7 @@ document.addEventListener('click', e => {
   // 활동지 만들기(스펙 2026-11-15-docedit-minutes-quiz §3): activity-maker.js가 registerView('make')로 붙임
   else if (act === 'make' && views.make) { A.view = 'make'; if (views.make.open) views.make.open(); render(); box.scrollIntoView({ block: 'start' }); }
   // 수업 아이디어(스펙 2026-11-18-lesson-idea-design): idea.js가 registerView('idea')로 붙임
-  else if (act === 'idea' && views.idea) { A.view = 'idea'; if (views.idea.open) views.idea.open(); render(); box.scrollIntoView({ block: 'start' }); }
+  else if (act === 'idea') openIdea();
   else if (act === 'del') {
     const id = b.dataset.id, s = listActivities().find(x => x.id === id);
     SS().openSheet(`<h3>「${esc((s && s.title) || '활동지')}」를 지울까요?</h3><p class="muted" style="margin:0">채점 결과와 학생별 기록도 함께 지워져요.</p>

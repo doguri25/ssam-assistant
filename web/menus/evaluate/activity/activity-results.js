@@ -1,5 +1,6 @@
 /* 평가 › 활동지 5단계(결과·확정, 스펙 4.5)와 학생별 모아 보기(4.6), 교과 평어에 참고하기(4.7). 표·쪽지·기록은 번호만.
    5단계 첫 화면은 활동지 한눈에(스펙 2026-11-14-eval-redesign §5): 숫자 타일(누르면 거름)·학생 카드·반 전체로 보면. 지금까지의 표는 [표로 보기] */
+import { ico } from '../../../core/icons.js';
 import { toast, copyText } from '../../../core/ui.js';
 import { exportButton, exportDoc, downloadsButton } from '../../../core/doc-export.js';
 import { linkHTML, openLinkSheet } from '../../../core/eval-link.js';
@@ -111,7 +112,7 @@ function recordsHTML() {
   const body = !nos.length ? '<p class="muted" style="margin:0">아직 확정한 활동지가 없어요. 5단계에서 [확정]을 누르면 여기에 남아요.</p>'
     : list.length ? `<table class="ac-grid" id="recTable"><thead><tr><th>날짜</th><th>교과</th><th>활동</th><th>수준</th><th>잘한 점</th><th>더 해 볼 점</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.subject)}</td><td>${esc(r.title)}</td><td>${esc(LEVEL[r.level] || '')}</td><td class="ac-good">${esc(r.good)}</td><td class="ac-good">${esc(r.next)}</td></tr>`).join('')}</tbody></table>`
     : '<p class="muted" style="margin:0">고른 조건의 기록이 없어요.</p>';
-  return `<div class="un-top"><button class="btn text" type="button" data-ac="back">‹ 목록</button><b class="un-title">학생별 모아 보기</b></div>
+  return `<div class="un-top"><button class="btn text" type="button" data-ac="back">${ico('left')}목록</button><b class="un-title">학생별 모아 보기</b></div>
     <div class="yp-card"><div class="act-set">
       <label class="yp-f"><span class="lab">번호</span><select class="field" id="recNo">${nos.map(n => `<option value="${n}"${n === R.no ? ' selected' : ''}>${n}번</option>`).join('')}</select></label>
       <label class="yp-f"><span class="lab">교과</span><select class="field" id="recSubject"><option value="">모든 교과</option>${subs.map(s => `<option${s === R.subject ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>

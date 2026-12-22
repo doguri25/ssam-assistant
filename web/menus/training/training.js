@@ -1,5 +1,6 @@
 /* 연수 메뉴 화면 (스펙 2026-11-18-training-design): 내 필수연수(mine) · 연수 현황판(board). 규칙·저장은 training-model.js.
    AI를 부르지 않음 — 이수증·명단은 이 컴퓨터 안에서만 읽고(core/files readText), 파일은 저장하지 않음(이름·이수일·시간만) */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { toast, copyText, saveFile } from '../../core/ui.js';
 import { introHTML } from '../../core/ui-parts.js';
@@ -65,7 +66,7 @@ function pendHTML(list, items) {
 function renderMine() {
   const t = today(), list = T.listMine(), s = T.mineSummary(list, t), y = currentYear(t);
   const head = `<div class="m-head m-head-row"><div><h2>내 필수연수 <span class="muted">(${y}학년도)</span></h2>
-    ${introHTML('training-mine', '올해 들어야 하는 연수의 기한을 챙기고 이수증을 넣어 이수를 기록해요. 이수증은 이 컴퓨터에서만 읽고(AI로 보내지 않아요) 이수번호·이수일·시간만 남겨요 — 파일은 보관하지 않으니 컴퓨터에 그대로 두세요. 사진·스캔은 글을 읽지 못해 [고치기]에서 이수번호를 넣어요. 공문 처리에서 연수 공문을 넣으면 [내 필수연수에 넣기]가 떠요.')}</div>
+    ${introHTML('training-mine', '올해 들어야 하는 연수의 기한을 챙기고, 이수증을 넣어 이수를 기록해요.', ['이수증은 이 컴퓨터에서만 읽고(AI로 보내지 않아요) 이수번호·이수일·시간만 남겨요. 파일은 보관하지 않으니 컴퓨터에 그대로 두세요.', '사진·스캔은 글을 읽지 못해요. [고치기]에서 이수번호를 넣어 주세요.', '공문 처리에서 연수 공문을 넣으면 [내 필수연수에 넣기]가 떠요.'])}</div>
     <div class="m-head-act"><button class="btn" type="button" data-tr="defaults">기본 목록 넣기</button><button class="btn" type="button" data-tr="add">+ 연수 더하기</button>
       <button class="btn primary" type="button" data-tr="certs" data-drop-pick${busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>읽는 중…' : '이수증 넣기'}</button>
       <input type="file" id="trMineFiles" hidden multiple accept="${CERT_ACCEPT}"></div></div>`;
@@ -184,7 +185,7 @@ function boardPendHTML(b) {
 function renderBoard() {
   const t = today(), b = T.getBoard(), y = currentYear(t);
   const head = `<div class="m-head m-head-row"><div><h2>연수 현황판 <span class="muted">(${y}학년도)</span></h2>
-    ${introHTML('training-board', '연수 담당 선생님이 교직원 이수증을 수합해요. 메신저로 받은 이수증(구글 드라이브 ZIP도)을 한꺼번에 끌어 놓으면 파일 이름·이수증 글에서 이름과 연수를 찾아 「제출」로 체크하고 이수번호(「중앙교육연수원-유초중-직무-2026-…」「충남-특직-2026-…」)만 남겨요 — 이수증 파일은 보관하지 않아요. 구글 폼은 이수번호를 받는 폼의 응답 엑셀·CSV를 넣어요. 종이·사진은 칸을 누르거나 연수 이름을 눌러 이수번호를 넣어요. 다 모으면 아래 「수합 마무리」에서 결과 보고·교육청 실적 표·엑셀 명단표를 만들어요. 명단과 이수번호는 이 컴퓨터에만 두고 AI로 보내지 않아요.')}</div>
+    ${introHTML('training-board', '연수 담당 선생님이 교직원 이수증을 모아요. 받은 이수증을 한꺼번에 끌어 놓으면 이름과 연수를 찾아 「제출」로 체크해요.', ['메신저로 받은 이수증(구글 드라이브 ZIP도)은 이수번호만 남기고 파일은 보관하지 않아요.', '구글 폼으로 받았으면 이수번호가 든 응답 엑셀·CSV를 [구글 폼 응답 넣기]로 넣어요.', '종이·사진은 칸이나 연수 이름을 눌러 이수번호를 넣어요.', '다 모으면 아래 「수합 마무리」에서 결과 보고·교육청 실적 표·엑셀 명단표를 만들어요.', '명단과 이수번호는 이 컴퓨터에만 두고 AI로 보내지 않아요.'])}</div>
     <div class="m-head-act"><button class="btn" type="button" data-tr="staff">명단 ${b.staff.length ? `고치기 (${b.staff.length}명)` : '넣기'}</button><button class="btn" type="button" data-tr="addCourse">+ 연수 더하기</button>
       ${b.staff.length && b.courses.length ? `<button class="btn text" type="button" data-tr="formGuide">구글 폼 만들기 안내</button><button class="btn" type="button" data-tr="form" data-drop-pick>구글 폼 응답 넣기</button>
       <button class="btn primary" type="button" data-tr="bcerts" data-drop-pick${busy ? ' disabled' : ''}>${busy ? '<span class="spin"></span>읽는 중…' : '이수증 한꺼번에 넣기'}</button>` : ''}
@@ -227,7 +228,7 @@ function staffSheet() {
     <div class="row"><button class="btn" type="button" id="trStaffPick" data-drop-pick>명단 파일 넣기(엑셀·CSV)</button><span class="grow"></span><button class="btn primary" type="button" id="trStaffAdd">더하기</button></div>
     ${b.staff.length ? `<h4 style="margin:6px 0 0">지금 명단 ${b.staff.length}명 <span class="muted">— 구분(교원·직원·공무직)은 부서로 짐작했어요. 다르면 고쳐 주세요(교육청 실적 표에 써요).</span></h4><ul class="tr-staff">${b.staff.map(s => `<li><span>${esc(s.name)}${s.dept ? ` <span class="muted">${esc(s.dept)}</span>` : ''}</span>
       <select class="field tiny" data-tr-kind="${esc(s.id)}" aria-label="${esc(s.name)} 구분">${[['', '구분 없음'], ...T.KINDS.map(k => [k, k])].map(([v, l]) => `<option value="${v}"${s.kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <button class="icon-btn tiny" type="button" data-tr-rmstaff="${esc(s.id)}" aria-label="${esc(s.name)} 빼기">×</button></li>`).join('')}</ul>` : ''}
+      <button class="icon-btn tiny" type="button" data-tr-rmstaff="${esc(s.id)}" aria-label="${esc(s.name)} 빼기">${ico('x')}</button></li>`).join('')}</ul>` : ''}
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>닫기</button></div></div>`, sh => {
     sh.querySelector('#trStaffAdd').addEventListener('click', () => {
       const list = T.parseStaff(sh.querySelector('#trStaffText').value);

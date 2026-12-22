@@ -79,11 +79,13 @@
 .eb-head .ev-sub{margin-top:4px;font-size:14.5px}
 .eb-acts{display:flex;flex-wrap:wrap;gap:8px}
 .eb-scroll{overflow-x:auto;padding-bottom:4px}
-.eb-cols{display:grid;grid-template-columns:repeat(5,minmax(172px,1fr));gap:10px;align-items:start;min-width:900px}
-.eb-col{background:var(--surface3,#e9ebef);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:280px}
+.eb-cols{display:grid;grid-template-columns:var(--cols,repeat(5,minmax(172px,1fr)));gap:10px;min-width:860px}
+.eb-col{background:var(--surface3,#e9ebef);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:260px}
+.eb-col.none{background:transparent;border:1.5px dashed var(--line);padding:10.5px}
+.eb-col.none .eb-col-h{color:var(--ink3)}
 .eb-col-h{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 2px;margin:0;font:800 15.5px/1.3 var(--f-display,inherit)}
 .eb-col-h .ev-num{font-size:14px;color:var(--ink3,#5c6170);font-weight:700}
-.eb-empty{font-size:13px;color:var(--ink3,#5c6170);padding:6px 6px 0}
+.eb-empty{margin:0;font-size:13px;line-height:1.55;color:var(--ink3,#5c6170);padding:0 6px;word-break:keep-all}
 .eb-card{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:16px;background:var(--surface,#fff);border:1px solid var(--line,#e4e6eb)}
 .eb-card.turn{border:2px solid var(--turn);padding:13px}
 .eb-card .eb-kind{align-self:flex-start}

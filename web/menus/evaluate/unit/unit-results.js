@@ -2,6 +2,7 @@
    오른쪽 반이 약한 영역 · 도달하지 못한 학생 · 교과 평어로. 번호를 누르면 그 학생의 누적이 그 자리에 펼쳐짐. 교과·학기 거르기, 엑셀·한글 내려받기.
    교과 평어로 넘기기는 [평어 쓰러 가기]로 여는 따로 보기(R.rv 'pyeongeo'). 평가 하나의 「반 약한 부분」은 평가 화면 3단계(unit-grading.js)로 옮김.
    채점을 마친 평가만 모음(채점 중인 평가는 카드 줄에만) */
+import { ico } from '../../../core/icons.js';
 import { toast, copyText, saveFile } from '../../../core/ui.js';
 import * as ai from '../../../core/ai.js';
 import { aiRowHTML } from '../../../core/ai-roles.js';
@@ -240,7 +241,7 @@ function html() {
   const all = doneTests(), list = filterTests(all, { subject: R.subject, term: R.term }), tests = loaded(list);
   if (R.rv === 'pyeongeo') {
     const body = all.length ? pyHTML(loaded(all)) : '';
-    return `<div class="un-results un-pyview"><div class="un-top"><button class="btn text" type="button" data-rv="table">‹ 결과</button></div><div class="m-head"><h2 tabindex="-1">교과 평어로 넘기기</h2><p class="ev-sub">채점을 마친 단원평가로 학생마다 수준과 평어를 써요.</p></div>${body || (all.length ? NO_SUBJECT : EMPTY)}</div>`;
+    return `<div class="un-results un-pyview"><div class="un-top"><button class="btn text" type="button" data-rv="table">${ico('left')}결과</button></div><div class="m-head"><h2 tabindex="-1">교과 평어로 넘기기</h2><p class="ev-sub">채점을 마친 단원평가로 학생마다 수준과 평어를 써요.</p></div>${body || (all.length ? NO_SUBJECT : EMPTY)}</div>`;
   }
   if (R.stuNo != null && !summaryTable(tests).rows.some(r => r.no === R.stuNo)) R.stuNo = null;
   const main = tests.length ? `<div class="un-rgrid">${tableHTML(tests)}<aside class="un-rside" aria-label="반 전체">${domainHTML(tests)}${gapHTML(tests, { subject: R.subject })}${pyCardHTML(tests)}</aside></div>` : EMPTY;

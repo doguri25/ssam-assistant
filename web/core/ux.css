@@ -1,0 +1,103 @@
+/* 쓰기 편하게(스펙 2026-12-23-ux-upgrade-design): 작은 그림 .ico, 빠른 찾기, 글자 크기, 시트·화면 바뀜, 여러 메뉴가 같이 쓰는 모양.
+   마지막에 부름(다른 모양보다 앞섬). 색은 테마 값만 씀 */
+.ico{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em}
+.icon-btn .ico{width:18px;height:18px;vertical-align:0}
+.icon-btn.tiny .ico{width:15px;height:15px}
+kbd{font:600 11.5px/1 var(--f-body);padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink3)}
+
+/* ---------- 빠른 찾기 ---------- */
+.find-top{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 8px 0 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);color:var(--ink3);font:500 13.5px/1 var(--f-body);cursor:pointer;transition:border-color .15s,color .15s}
+.find-top:hover{border-color:var(--ink3);color:var(--ink)}
+.find-top .find-t{min-width:64px;text-align:left}
+.find-top kbd{border:0;background:var(--surface2);font-size:11.5px}
+.fi-bg{position:fixed;inset:0;z-index:72;display:grid;justify-items:center;align-items:start;padding:min(12vh,110px) 16px 16px;background:rgba(15,17,22,.38)}
+.fi-bg[hidden]{display:none}
+.fi{width:min(620px,100%);max-height:min(620px,100%);display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 24px 64px -12px rgba(10,14,28,.45);animation:fi-in .16s cubic-bezier(.2,.8,.2,1)}
+@keyframes fi-in{from{opacity:0;transform:translateY(-8px)}}
+.fi-in{flex:none;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 18px;border-bottom:1px solid var(--line)}
+.fi-in>.ico{width:20px;height:20px;color:var(--ink3)}
+.fi-in input{flex:1;min-width:0;height:44px;border:0;background:transparent;outline:0;font:500 16.5px/1.4 var(--f-body);color:var(--ink)}
+.fi-in input::placeholder{color:var(--ink3);font-weight:400;font-size:14.5px}
+.fi-list,.fi-list ul{list-style:none;margin:0;padding:0}
+.fi-list{flex:1;min-height:0;overflow:auto;padding:8px 8px 10px;overscroll-behavior:contain}
+.fi-g{margin:0;padding:10px 12px 4px;font:600 12.5px/1.4 var(--f-body);color:var(--ink3)}
+.fi-row{display:flex;align-items:center;gap:12px;min-height:46px;padding:6px 12px;border-radius:10px;cursor:pointer}
+.fi-row[aria-selected="true"]{background:var(--accent-soft)}
+.fi-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--surface2);color:var(--ink2)}
+.fi-row[aria-selected="true"] .fi-ic{background:var(--surface);color:var(--accent)}
+.fi-ic .ico{width:17px;height:17px}
+.fi-t{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px}
+.fi-t b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14.5px}
+.fi-t small{flex:none;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--ink3)}
+.fi-row[aria-selected="true"] small{color:var(--ink2)}
+.fi-ask{margin-top:6px}
+.fi-none{padding:18px 12px 8px;font-size:14px;color:var(--ink2)}
+.fi-foot{flex:none;display:flex;gap:18px;margin:0;padding:10px 18px;border-top:1px solid var(--line2);background:var(--surface2);font-size:12.5px;color:var(--ink3)}
+.fi-foot span{display:inline-flex;align-items:center;gap:5px}
+@media (max-width:1180px){.find-top kbd,.find-top .find-t{display:none}.find-top{width:36px;padding:0;justify-content:center;border-color:transparent;background:transparent;border-radius:50%}}
+@media (max-width:760px){.fi-foot{display:none}.fi-bg{padding:12px}}
+
+/* ---------- 글자 크기(설정 › 화면 — core/size.js) ---------- */
+:root{--z:1}
+:root[data-size="big"]{--z:1.1}
+:root[data-size="xl"]{--z:1.2}
+@media (min-width:761px){
+  :root[data-size] .app-shell,:root[data-size] .sheet,:root[data-size] .fi,:root[data-size] .toast{zoom:var(--z)}
+  :root[data-size] .chat-panel{zoom:var(--z);right:calc(22px/var(--z));bottom:calc(92px/var(--z));height:min(560px,calc((100vh - 116px)/var(--z)))}
+  :root[data-size] .chat-panel.nofab{bottom:calc(16px/var(--z));height:min(600px,calc((100vh - 32px)/var(--z)))}
+}
+
+/* ---------- 가운데 창: 처음 열릴 때만 떠오름(core/sheet-focus.js) ---------- */
+.sheet-in .sheet-bg{animation:bg-in .14s ease-out}
+.sheet-in .sheet{animation:fi-in .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes bg-in{from{background:rgba(0,0,0,0)}}
+@media (prefers-reduced-motion:reduce){.fi,.sheet-in .sheet-bg,.sheet-in .sheet{animation:none}}
+
+/* ---------- 펼침 표시(글자 ▸▾ 대신 같은 그림): 접힘 →, 펼침 ↓ ---------- */
+:root{--chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 6l6 6-6 6'/%3E%3C/svg%3E")}
+.ai-note-sum::after,.kwg-sum::before,.ai-log-mark::before,summary:not([class])::before,.intro-how-sum::before{content:'';flex:none;width:15px;height:15px;background:currentColor;opacity:.75;-webkit-mask:var(--chev) center/contain no-repeat;mask:var(--chev) center/contain no-repeat;transition:transform .15s}
+.ai-note[open]>.ai-note-sum::after,.kwg[open]>.kwg-sum::before,details[open]>.ai-log-sum .ai-log-mark::before,details[open]>summary:not([class])::before,.intro-how[open]>.intro-how-sum::before{transform:rotate(90deg)}
+summary:not([class]){display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer}
+summary:not([class])::-webkit-details-marker{display:none}
+.evd-chev,.un-flow-chev{display:inline-grid;place-items:center}
+.evd-chev .ico{width:14px;height:14px}
+.un-flow-chev .ico{width:16px;height:16px}
+
+/* 화면 설명 안의 [사용법]: 긴 사용법은 눌러야 펼쳐짐 */
+.intro-how-sum{display:inline-flex;align-items:center;gap:4px;min-height:32px;list-style:none;cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)}
+.intro-how-sum::-webkit-details-marker{display:none}
+.intro-how ul{margin:2px 0 4px;padding-left:20px;display:grid;gap:4px;max-width:72ch}
+
+/* ---------- 「AI: …」 한 줄과 「AI로 가는 것」은 한 줄에 ---------- */
+.ai-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px}
+.ai-line>.ai-note[open]{flex-basis:100%}
+.ai-note-sum{min-height:36px}
+.ai-row .btn.text{min-height:32px}
+
+/* ---------- 오늘 수업: 공문 기한 띠는 옅게(수업 목록이 먼저 보이게) ---------- */
+.gm-band{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:6px 14px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);font-size:13px}
+.gm-band-h{margin-right:6px;color:var(--ink2)}
+.gm-band .btn{max-width:320px;min-height:36px;padding:0 10px;font-weight:500;color:var(--ink)}
+.gm-band .btn b{color:var(--warn)}
+
+/* 카드 첫머리의 글자 단추는 글과 왼쪽을 맞춤 */
+.yp-card>.row>.btn.text:first-child,.un-top>.btn.text:first-child,.act-top>.btn.text:first-child{margin-left:-10px}
+@media (prefers-reduced-motion:reduce){.ai-note-sum::after,.kwg-sum::before,.ai-log-mark::before,summary::before{transition:none}}
+
+/* 찾아간 줄·카드를 잠깐 표시(core/brief-data.js spot) */
+.spot{animation:spot 1.6s ease-out}
+@keyframes spot{0%,55%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
+
+/* ---------- 글 칸: 처음 높이는 줄 수(rows)만큼, 쓰는 만큼 저절로 커짐(칸 안 스크롤이 생기지 않게) ---------- */
+@supports (field-sizing:content) and (width:calc(attr(rows type(<number>),1)*1px)){
+  textarea.field[rows]:not(#chatText){field-sizing:content;height:auto;min-height:calc(attr(rows type(<number>),3)*1lh + 22px);max-height:max(70vh,calc(attr(rows type(<number>),3)*1lh + 22px))}
+}
+/* 카드 안 작은 제목: 위를 아래보다 넓게(묶음이 나뉘어 보이게) */
+.pc-card>h3:not(:first-child){margin-top:12px}
+:is(.m-page,.pc-card,.yp-card)>:is(div,p,ul,span):empty:not([role]):not([aria-live]){display:none}
+.intro-text{text-wrap:pretty}
+.steps-n{color:var(--ink2)}
+.steps li.cur .steps-n{background:var(--on-accent);color:var(--accent)}
+.logo-sub{font-size:12px}
+/* 큰 글자에서는 품의의 두 칸을 위아래로(단가 칸이 너무 좁아지지 않게). 폭은 core/size.js가 글자 크기만큼 키워 봄 */
+@media (max-width:1100px){:root[data-size] .pc-grid{grid-template-columns:minmax(0,1fr)}}

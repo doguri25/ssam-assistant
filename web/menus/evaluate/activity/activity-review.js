@@ -1,6 +1,7 @@
 /* 평가 › 활동지 › 채점 확인(스펙 2026-11-14-eval-redesign §4): 쌤비서가 판단을 미룬 칸(노란 칸)과 검토 AI가 다르게 본 칸만 하나씩.
    왼쪽 확인할 칸 목록(번호 · 문항), 가운데 문항과 학생 답(읽은 글)·피드백, 오른쪽 기준과 쌤비서 생각 — 정하면 다음 칸.
    ← → 는 이 화면 안에 초점이 있을 때만 앞뒤로. 저장은 4단계 칸 고치기와 같은 함수(saveCell·saveNote). 스캔 그림은 저장하지 않아 없음. 학생은 번호만 */
+import { ico } from '../../../core/icons.js';
 import { A, registerView, curAct, render, esc, getBox, visible, reach } from './activity.js';
 import { saveCell, saveNote, quickFinish } from './activity-grading.js';
 import { reviewQueue, needsLook, nextOpen } from './activity-board.js';
@@ -96,7 +97,7 @@ function html() {
   sync(a);
   const openNow = RV.list.map(q => isOpen(a, q)), left = openNow.filter(Boolean).length;
   const q = RV.list[RV.cur];
-  const top = `<div class="un-top"><button class="btn text" type="button" data-ac="rvBack">‹ 결과로</button><b class="un-title">${esc(a.meta.title || '활동지')}</b>${a.meta.subject ? `<span class="muted">${esc(a.meta.subject)}</span>` : ''}</div>
+  const top = `<div class="un-top"><button class="btn text" type="button" data-ac="rvBack">${ico('left')}결과로</button><b class="un-title">${esc(a.meta.title || '활동지')}</b>${a.meta.subject ? `<span class="muted">${esc(a.meta.subject)}</span>` : ''}</div>
     <div class="ac-rv-head"><div><span class="ev-sub">${esc([a.meta.subject && `${a.meta.subject} 활동지`, `문항 ${a.items.length}개`, `학생 ${graded(a).length}명`].filter(Boolean).join(' · '))}</span><h2 class="ac-rv-title">채점 확인</h2></div>
       <p class="ev-sub ac-rv-say">쌤비서가 ${graded(a).length}명을 채점했어요${left ? ` · <b class="ac-turn-ink">판단을 미룬 칸 ${left}개</b>만 봐 주세요` : ''}</p></div>`;
   return `${top}<div class="ev-rv ac-rv" data-ac-rv role="region" aria-label="채점 확인 — ← → 로 앞뒤 칸">

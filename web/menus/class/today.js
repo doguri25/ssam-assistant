@@ -3,6 +3,7 @@
    하루 한꺼번에([남은 칸 모두 완료]·[이 날 모두 못 함]), 교시마다 [교과 바꾸기](교체·보강 — 그날 기록에만)·[메모](다음 시간 줄에 「지난 시간」).
    [완료]를 누를 때 같은 날 앞 교시의 같은 교과를 체크하지 않았으면 함께 완료할지 물음(2026-11-21 다른 선생님 변경분 — 「앞 교시도 함께 묻기」 스위치로 끔),
    함께 완료한 칸은 누른 칸의 [완료]를 다시 누르면 같이 해제 */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { toast } from '../../core/ui.js';
 import { listEvents, addDays, isDate, DUE_ONLY } from '../../core/calendar.js';
@@ -16,6 +17,7 @@ import { introHTML } from '../../core/ui-parts.js';
 import { listDocs } from '../etc/gongmun-model.js';
 import { ddayText } from '../etc/gongmun-ai.js';
 import { dueBand } from '../home/home-model.js';
+import { goRoute } from '../../core/brief-data.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = () => window.SSAM || {};
@@ -89,7 +91,7 @@ function missingHTML(ctx) {
    누르면 문서·소통 › 공문 처리 */
 function bandHTML() {
   const b = dueBand(listDocs(), today());
-  return b.items.length ? `<div class="gm-band banner warn" id="gmBand"><b>공문 기한</b>${b.items.map(d => `<button class="btn text" type="button" data-gm-band><b>${esc(ddayText(d.n))}</b> ${esc(d.title || d.name || '공문')}</button>`).join('')}${b.more ? `<button class="btn text" type="button" data-gm-band>외 ${b.more}건</button>` : ''}</div>` : '';
+  return b.items.length ? `<div class="gm-band" id="gmBand"><b class="gm-band-h">공문 기한</b>${b.items.map(d => `<button class="btn text" type="button" data-gm-band="${esc(d.id)}"><b>${esc(ddayText(d.n))}</b> ${esc(d.title || d.name || '공문')}</button>`).join('')}${b.more ? `<button class="btn text" type="button" data-gm-band>외 ${b.more}건</button>` : ''}</div>` : '';
 }
 function render() {
   if (!box) return;
@@ -102,9 +104,9 @@ function render() {
   }
   box.innerHTML = `<div class="m-page cls-page">${head}
     <div class="cls-day-nav">
-      <button class="icon-btn" type="button" data-t="prev" aria-label="전날">‹</button>
+      <button class="icon-btn" type="button" data-t="prev" aria-label="전날">${ico('left')}</button>
       <b class="cls-day" aria-live="polite">${fmtDay(date)}</b>
-      <button class="icon-btn" type="button" data-t="next" aria-label="다음 날">›</button>
+      <button class="icon-btn" type="button" data-t="next" aria-label="다음 날">${ico('right')}</button>
       <button class="btn text" type="button" data-t="today">오늘</button>
       <input class="field" type="date" id="clsDate" value="${date}" aria-label="날짜 고르기">
     </div>
@@ -282,7 +284,8 @@ document.addEventListener('click', e => {
     const f = memoAt && box.querySelector(`[data-memo="${p}"]`); if (f) f.focus();
     return;
   }
-  if (e.target.closest('[data-gm-band]')) { go('etc', 'gongmun'); return; }
+  const gb = e.target.closest('[data-gm-band]');
+  if (gb) { if (gb.dataset.gmBand) goRoute({ to: 'gongmun', id: gb.dataset.gmBand }); else go('etc', 'gongmun'); return; }
   const g = e.target.closest('[data-go-day]');
   if (g) { setDate(g.dataset.goDay); return; }
   const b = e.target.closest('[data-t]');

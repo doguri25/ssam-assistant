@@ -15,8 +15,8 @@
 .set-msg{margin:0;font-weight:700}
 .set-msg.err{color:var(--err)}
 .set-msg.ok{color:var(--ok)}
-.theme-grid{display:flex;flex-wrap:wrap;gap:14px}
-.theme-card{flex:1 1 180px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px}
+.theme-card{min-width:0;padding:12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);display:flex;flex-direction:column;gap:8px;cursor:pointer}
 .theme-card:has(input:checked){border:2px solid var(--accent);padding:11px}
 .theme-card .tn{display:flex;align-items:center;gap:8px;font-weight:700}
 .theme-card .tn input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
@@ -31,12 +31,20 @@
 .font-card .fs{font-size:14.5px;color:var(--ink2)}
 .tp{height:88px;border-radius:8px;overflow:hidden;border:1px solid var(--line);display:grid;grid-template-columns:26% 1fr;grid-template-rows:24% 1fr}
 .tp.narrow{grid-template-columns:12% 1fr}
-.tp i{display:block}
+.tp i{min-width:0}
 .tp-side{grid-row:1/3;background:var(--tf);border-right:1px solid var(--tl)}
 .tp-top{background:var(--tp);border-bottom:1px solid var(--tl)}
 .tp-body{background:var(--tp);padding:8px;display:flex;gap:6px}
 .tp-body b{flex:1;border-radius:4px;background:var(--tc);border:1px solid var(--tl)}
-.tp-body b.acc{border-top:3px solid var(--ta)}
+.tp-body b.acc{flex:.55;background:var(--ta);border-color:transparent}
+.size-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.size-card{display:flex;align-items:center;gap:14px;min-width:0;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);cursor:pointer}
+.size-card:has(input:checked){border:2px solid var(--accent);padding:11px 15px}
+.size-card .sz{flex:none;width:34px;text-align:center;font-weight:700;line-height:1}
+.sz-base{font-size:18px}.sz-big{font-size:23px}.sz-xl{font-size:29px}
+.size-card .sz-t{display:grid;gap:2px;min-width:0}
+.size-card .tn{display:flex;align-items:center;gap:8px;font-weight:700}
+.size-card .tn input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
 section[data-menu="settings"] .credit{margin-top:8px}
 @media (max-width:760px){ .break-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .break-row span{display:none} .break-row .field{min-width:0} }
 /* 학년도 */
@@ -59,9 +67,7 @@ section[data-menu="settings"] .credit{margin-top:8px}
 .ai-log-row:first-child{border-top:0}
 .ai-log-sum{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 0;cursor:pointer;list-style:none;font-weight:600;font-size:14px}
 .ai-log-sum::-webkit-details-marker{display:none}
-.ai-log-mark{flex:none;width:1em;color:var(--ink2)}
-.ai-log-mark::before{content:'▸'}
-details[open] > .ai-log-sum .ai-log-mark::before{content:'▾'}
+.ai-log-mark{flex:none;display:grid}
 .ai-log-line{min-width:0;overflow-wrap:anywhere}
 .ai-log-body{display:flex;flex-direction:column;gap:8px;padding:0 0 12px;min-width:0}
 .ai-log-to,.ai-log-imgs{margin:0}

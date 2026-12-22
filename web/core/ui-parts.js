@@ -25,13 +25,14 @@ function seen(key) {
 const INFO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
 const LOCK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
-/* key: 화면마다 다른 이름(예: 'unit'), text: 한두 문장 */
-export function introHTML(key, text) {
+/* key: 화면마다 다른 이름(예: 'unit'), text: 한두 문장, steps: 더 긴 사용법(글 목록) — [사용법]을 눌러야 펼쳐짐 */
+export function introHTML(key, text, steps = null) {
   const t = String(text == null ? '' : text).trim();
   if (!t) return '';
   const n = seen(key), mem = opened.get('intro:' + key);
   const open = mem != null ? mem : n < INTRO_SHOW;
-  return `<details class="intro" data-ui-open="intro:${esc(key)}"${open ? ' open' : ''}><summary class="intro-sum">${INFO}<span>화면 설명</span></summary><p class="intro-text">${esc(t)}</p></details>`;
+  const hk = 'how:' + key, how = Array.isArray(steps) && steps.length ? `<details class="intro-how" data-ui-open="${esc(hk)}"${opened.get(hk) ? ' open' : ''}><summary class="intro-how-sum">사용법</summary><ul>${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : '';
+  return `<details class="intro" data-ui-open="intro:${esc(key)}"${open ? ' open' : ''}><summary class="intro-sum">${INFO}<span>화면 설명</span></summary><p class="intro-text">${esc(t)}</p>${how}</details>`;
 }
 
 /* text: 이 화면에서 AI로 보내는 것(번호·점수만, 이름은 보내지 않음 등) */

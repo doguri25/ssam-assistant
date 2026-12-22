@@ -4,6 +4,7 @@
    결과 보고서 단계 위에는 「사전·사후 점수」 카드(camp-growth.js, 스펙 2026-11-13-gap-evidence §2-2 — 단원평가 「도달하지 못한 학생」에서 넣은 사전 점수, 뒤 단원평가로 사후 자동).
    자료는 학년도 키 camp(camp-model.js), 넣은 양식은 IndexedDB forms('camp')(다른 메뉴 양식과 따로).
    AI 일(일정·관찰·보고서·양식 읽기)은 다른 메뉴·캠프로 가도 이어지고, 끝나면 시작한 캠프에 넣음. AI에는 학생 이름 대신 학생A·학생B */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import * as ai from '../../core/ai.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
@@ -99,7 +100,7 @@ function infoHTML(c) {
   const rows = c.students.map((s, i) => `<tr><td class="muted">${al[s.id]}</td>
     ${['grade', 'cls', 'no'].map(k => `<td><input class="field num" data-st="${esc(s.id)}" data-k="${k}" value="${s[k] == null ? '' : s[k]}" inputmode="numeric" aria-label="${i + 1}번째 학생 ${{ grade: '학년', cls: '반', no: '번호' }[k]}"></td>`).join('')}
     <td><input class="field" data-st="${esc(s.id)}" data-k="name" value="${esc(s.name)}" aria-label="${i + 1}번째 학생 이름" autocomplete="off"></td>
-    <td><button class="icon-btn" type="button" data-cp="delStudent" data-id="${esc(s.id)}" aria-label="${i + 1}번째 학생 빼기">×</button></td></tr>`).join('');
+    <td><button class="icon-btn" type="button" data-cp="delStudent" data-id="${esc(s.id)}" aria-label="${i + 1}번째 학생 빼기">${ico('x')}</button></td></tr>`).join('');
   return `<section class="yp-card">
       ${planRow(c, 'info')}
       <div class="cp-grid">${f('name', '프로그램 이름', '예) 3-2 기초학력 중점학급, 겨울방학 교과 교실', 'wide')}${f('teacher', '지도교사', '선생님 이름(AI로 보내지 않아요)')}${f('target', '대상', '예) 3학년')}
@@ -128,13 +129,13 @@ function schedHTML(c) {
     ${per ? `<td><input class="field num cp-per" data-ss="${esc(s.id)}" data-k="periods" value="${s.periods || ''}" placeholder="${M.rowHours(c, { ...s, periods: null })}" inputmode="numeric" aria-label="${i + 1}번째 줄 교시 수" autocomplete="off"></td>` : ''}
     <td><input class="field" data-ss="${esc(s.id)}" data-k="subject" value="${esc(s.subject)}" list="cpSubs" aria-label="${i + 1}번째 줄 교과" autocomplete="off"></td>
     <td><input class="field wide" data-ss="${esc(s.id)}" data-k="content" value="${esc(s.content)}" aria-label="${i + 1}번째 줄 지도 내용" autocomplete="off"></td>
-    <td><button class="icon-btn" type="button" data-cp="delRow" data-id="${esc(s.id)}" aria-label="${i + 1}번째 줄 지우기">×</button></td></tr>`).join('');
+    <td><button class="icon-btn" type="button" data-cp="delRow" data-id="${esc(s.id)}" aria-label="${i + 1}번째 줄 지우기">${ico('x')}</button></td></tr>`).join('');
   return `<section class="yp-card cp-ai">
       ${planRow(c, 'sched')}
       <label class="yp-f"><span class="lab">AI로 만들기</span><textarea class="field" id="cpSchedPrompt" rows="3" placeholder="예) 1/8~1/23 평일, 9:00~12:40 하루 5교시(40분·쉬는 5분), 국어·수학, 3학년 2명, 아이스크림 홈런">${esc(drafts[c.id] || '')}</textarea></label>
       <div class="row"><button class="btn tonal" type="button" data-cp="schedAi"${busy[k] ? ' disabled' : ''}>${btnBusy(k, 'AI로 만들기', 'AI가 만드는 중…')}</button>
         <span class="muted">날짜는 앱이 세고 주말·공휴일은 빼요.</span></div>
-      ${aiRowHTML('plan')}${aiNoteHTML('적은 글(또는 운영 계획서)과 대상·교과만 보내요. 이름은 학생A·지도교사처럼 바꿔 보내요. 사진·스캔 계획서는 그림이라 이름을 가리지 못해 보내기 전에 물어요.')}
+      <div class="ai-line">${aiRowHTML('plan')}${aiNoteHTML('적은 글(또는 운영 계획서)과 대상·교과만 보내요. 이름은 학생A·지도교사처럼 바꿔 보내요. 사진·스캔 계획서는 그림이라 이름을 가리지 못해 보내기 전에 물어요.')}</div>
     </section>
     <section class="yp-card">
       <div class="cls-card-h"><h3>수업 일정 <span class="muted cp-count">${countText(c)}</span></h3>
@@ -181,9 +182,9 @@ function attHTML(c) {
   return `<div class="cp-att-wrap"><div class="cp-att-main">
     <section class="yp-card">
       ${toggle}
-      ${all ? allHTML(c) : `<div class="cp-day-nav"><button class="icon-btn cp-day-arrow" type="button" data-cp="attPrev" aria-label="앞 수업 날"${i > 0 ? '' : ' disabled'}>‹</button>
+      ${all ? allHTML(c) : `<div class="cp-day-nav"><button class="icon-btn cp-day-arrow" type="button" data-cp="attPrev" aria-label="앞 수업 날"${i > 0 ? '' : ' disabled'}>${ico('left')}</button>
         <div class="cp-days" role="group" aria-label="수업 날 고르기">${ds.map(chip).join('')}</div>
-        <button class="icon-btn cp-day-arrow" type="button" data-cp="attNext" aria-label="다음 수업 날"${i < ds.length - 1 ? '' : ' disabled'}>›</button></div>
+        <button class="icon-btn cp-day-arrow" type="button" data-cp="attNext" aria-label="다음 수업 날"${i < ds.length - 1 ? '' : ' disabled'}>${ico('right')}</button></div>
       <div class="row cp-att-bar"><b class="cp-att-day">${esc(M.fmtDate(attDate))}</b><span class="muted cp-att-rest">${rest ? `남은 칸 ${rest}개` : '다 체크했어요 ✓'}</span><span class="grow"></span>
         <button class="btn text" type="button" data-cp="attToday">오늘</button>
         <button class="btn tonal" type="button" data-cp="attAll"${rest ? '' : ' disabled'}>남은 칸 모두 출석</button></div>
@@ -227,7 +228,7 @@ function readyHTML(c) {
     <div class="cls-card-h"><h3 id="cpReadyH">문서 준비</h3><span class="muted">${n} / ${list.length} 준비됨</span></div>
     <ul class="cp-rd-list">${list.map(d => { const to = d.state === 'ready' ? 'docs' : d.sec; return `<li class="cp-rd ${d.state}" data-ready="${d.id}"><span class="cp-dot" aria-hidden="true">${d.state === 'ready' ? '✓' : ''}</span>
       <span class="cp-rd-t"><b>${esc(d.label)}</b><span class="cp-rd-s"><span class="sr">${READY_SR[d.state]}</span>${esc(d.note)}</span></span>
-      ${to !== sec ? `<button class="btn text cp-rd-go" type="button" data-sec="${to}" aria-label="${esc(SEC_LABEL[to])} 단계로 가기">${esc(SEC_LABEL[to])} ›</button>` : ''}</li>`; }).join('')}</ul>
+      ${to !== sec ? `<button class="btn text cp-rd-go" type="button" data-sec="${to}" aria-label="${esc(SEC_LABEL[to])} 단계로 가기">${esc(SEC_LABEL[to])}${ico('right')}</button>` : ''}</li>`; }).join('')}</ul>
   </aside>`;
 }
 const chipDate = d => `${M.fmtShort(d)}${(/\(.\)$/.exec(M.fmtDate(d)) || [''])[0]}`;
@@ -298,11 +299,11 @@ function reportHTML(c) {
         <p class="muted" style="margin:0">${esc(note)} · 글 머리: ${heads.map(h => `「${esc(h)}」`).join(' ')}</p></div>
       <label class="yp-f"><span class="lab">목적·성과 메모</span><textarea class="field" id="cpRPrompt" rows="4" placeholder="예) 받아쓰기 평균 60점 → 85점, 수학 연산 속도가 빨라짐, 학생 스스로 학습 습관">${esc(r.prompt)}</textarea></label>
       <div class="row"><button class="btn tonal" type="button" data-cp="reportAi"${busy[k] ? ' disabled' : ''}>${btnBusy(k, 'AI로 쓰기', 'AI가 쓰는 중…')}</button></div>
-      ${aiRowHTML('plan')}${aiNoteHTML('수업 일정·출석·관찰 기록·사전·사후 점수와 이 메모를 학생A·학생B로 보내요.')}
+      <div class="ai-line">${aiRowHTML('plan')}${aiNoteHTML('수업 일정·출석·관찰 기록·사전·사후 점수와 이 메모를 학생A·학생B로 보내요.')}</div>
     </section>
     <section class="yp-card">
       <label class="yp-f"><span class="lab">제목</span><input class="field" id="cpRTitle" value="${esc(r.title)}" placeholder="${esc(docTitle('report', c))}" autocomplete="off"></label>
-      ${r.sections.length ? r.sections.map((s, i) => `<div class="cp-rsec"><div class="row"><input class="field" data-rh="${i}" data-rid="${esc(s.id)}" value="${esc(s.head)}" placeholder="글 머리" aria-label="${i + 1}번째 글 머리" autocomplete="off"><button class="icon-btn" type="button" data-cp="delRSec" data-id="${esc(s.id)}" aria-label="${i + 1}번째 칸 지우기">×</button></div>
+      ${r.sections.length ? r.sections.map((s, i) => `<div class="cp-rsec"><div class="row"><input class="field" data-rh="${i}" data-rid="${esc(s.id)}" value="${esc(s.head)}" placeholder="글 머리" aria-label="${i + 1}번째 글 머리" autocomplete="off"><button class="icon-btn" type="button" data-cp="delRSec" data-id="${esc(s.id)}" aria-label="${i + 1}번째 칸 지우기">${ico('x')}</button></div>
         <textarea class="field" data-rt="${i}" data-rid="${esc(s.id)}" rows="6" aria-label="${esc(s.head || `${i + 1}번째 칸`)} 글">${esc(s.text)}</textarea></div>`).join('')
     : `<p class="muted" style="margin:0">[AI로 쓰기]를 누르면 제목과 칸이 채워져요. [+ 칸]을 누르면 ${heads.map(h => `「${esc(h)}」`).join(' ')} 칸이 생겨 직접 쓸 수 있어요(AI 키가 없어도 돼요).</p>`}
       <div class="row"><button class="btn" type="button" data-cp="addRSec"${r.sections.length >= M.MAX_SECTIONS ? ' disabled' : ''}>+ 칸</button>${r.sections.length >= M.MAX_SECTIONS ? `<span class="muted">칸은 ${M.MAX_SECTIONS}개까지예요.</span>` : ''}</div>
@@ -316,7 +317,7 @@ const ro = w => { const k = String(w).charCodeAt(String(w).length - 1) - 0xac00;
 function docStateHTML(r) {
   return `<div class="cp-rd cp-doc-state ${r.state}" data-doc-state="${r.id}"><span class="cp-dot" aria-hidden="true">${r.state === 'ready' ? '✓' : ''}</span>
       <span class="cp-rd-t"><span class="cp-rd-s"><span class="sr">${READY_SR[r.state]}</span>${esc(r.state === 'ready' ? '준비됨' : r.note)}</span></span>
-      ${r.state === 'ready' ? '' : `<button class="btn text cp-rd-go" type="button" data-sec="${r.sec}" aria-label="${esc(SEC_LABEL[r.sec])} 단계로 가기">${esc(SEC_LABEL[r.sec])} ›</button>`}</div>`;
+      ${r.state === 'ready' ? '' : `<button class="btn text cp-rd-go" type="button" data-sec="${r.sec}" aria-label="${esc(SEC_LABEL[r.sec])} 단계로 가기">${esc(SEC_LABEL[r.sec])}${ico('right')}</button>`}</div>`;
 }
 /* 내려받기 전: 아직 빈 문서(학생·수업이 없음·아무것도 안 씀)면 알리고 그 단계로 가거나 그래도 내려받기 */
 function exportCheck(doc) {

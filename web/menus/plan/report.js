@@ -1,6 +1,7 @@
 /* 계획 › 결과 보고 (스펙 2026-11-03 5장): 계획서·관련 공문·작년 보고서(파일·글), 한 일 메모, 사진 → AI 한 번 →
    결과 보고 공문(에듀파인 기안 꼴)과 결과 보고서(개요 표·소제목·사진 자료, 한글·워드·PDF).
    원본 파일·사진은 이 화면에만 둠(저장 안 함). 글은 명단·전화번호 줄을 빼고 저장·AI로 보냄. 사진은 AI가 봄(선생님 동의) */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import * as ai from '../../core/ai.js';
 import { toast, copyText, saveFile } from '../../core/ui.js';
@@ -153,12 +154,12 @@ async function writeJob(x, scans) {
 /* ---------- 그리기 ---------- */
 const srcHTML = x => (x.sources.length ? `<ul class="rp-src" id="rpSrc">${x.sources.map((s, i) => `<li><span class="rp-name" title="${esc(s.name)}">${esc(s.name)}</span>
     <select class="field" data-rp-kind="${i}" aria-label="${esc(s.name)} 종류">${SOURCE_KINDS.map(([k, l]) => `<option value="${k}"${s.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
-    <span class="muted">${s.text ? `${s.text.length.toLocaleString('ko-KR')}자` : R.scans.some(e => e.src === s) ? '쪽 그림' : '쪽 그림 · 다시 넣어 주세요'}</span><button class="icon-btn tiny" type="button" data-rp-del="${i}" aria-label="${esc(s.name)} 빼기" title="빼기">✕</button></li>`).join('')}</ul>`
+    <span class="muted">${s.text ? `${s.text.length.toLocaleString('ko-KR')}자` : R.scans.some(e => e.src === s) ? '쪽 그림' : '쪽 그림 · 다시 넣어 주세요'}</span><button class="icon-btn tiny" type="button" data-rp-del="${i}" aria-label="${esc(s.name)} 빼기" title="빼기">${ico('x')}</button></li>`).join('')}</ul>`
   : '<p class="muted" id="rpSrc" style="margin:0">계획서·관련 공문·작년 보고서를 넣으면 종류를 짐작해 칩으로 보여요.</p>');
 const photosHTML = x => (R.photos.length ? `<ul class="rp-photos" id="rpPhotos">${R.photos.map((p, i) => `<li>
     <img src="${p.url}" alt="사진 ${i + 1}"><input class="field" data-rp-cap="${i}" value="${esc(x.captions[i] || '')}" placeholder="사진 설명(AI가 채워요)" aria-label="사진 ${i + 1} 설명" autocomplete="off">
-    <span class="row"><button class="icon-btn tiny" type="button" data-rp-move="${i}:-1" aria-label="앞으로"${i ? '' : ' disabled'}>◀</button><button class="icon-btn tiny" type="button" data-rp-move="${i}:1" aria-label="뒤로"${i < R.photos.length - 1 ? '' : ' disabled'}>▶</button>
-    <button class="icon-btn tiny" type="button" data-rp-pdel="${i}" aria-label="사진 ${i + 1} 빼기">✕</button></span></li>`).join('')}</ul>`
+    <span class="row"><button class="icon-btn tiny" type="button" data-rp-move="${i}:-1" aria-label="앞으로"${i ? '' : ' disabled'}>${ico('left')}</button><button class="icon-btn tiny" type="button" data-rp-move="${i}:1" aria-label="뒤로"${i < R.photos.length - 1 ? '' : ' disabled'}>${ico('right')}</button>
+    <button class="icon-btn tiny" type="button" data-rp-pdel="${i}" aria-label="사진 ${i + 1} 빼기">${ico('x')}</button></span></li>`).join('')}</ul>`
   : `<p class="muted" id="rpPhotos" style="margin:0">${x.r && x.captions.length ? '사진은 저장하지 않아요. 보고서에 넣으려면 사진을 다시 넣어 주세요.' : `사진을 넣으면 보고서 끝 「사진 자료」에 2장씩 들어가요(${MAX_PHOTOS}장까지).`}</p>`);
 const f = (k, label, v, ph = '', type = 'text') => `<label class="yp-f"><span class="lab">${label}</span><input class="field" data-rf="${k}" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}" autocomplete="off"></label>`;
 function reportCardHTML(x) {
@@ -224,9 +225,8 @@ export function render() {
 function pageHTML() {
   const x = c(), l = x.letter;
   return `<div class="m-page rp-page">
-    <div class="m-head"><div><h2>결과 보고</h2>${introHTML('report', '계획서·공문과 한 일·사진으로 결과 보고 공문과 보고서를 써요.')}</div>
-      <div class="row"><button class="btn text" type="button" data-rp="new">새 결과 보고</button></div></div>
-    ${aiRowHTML('report')}
+    <div class="m-head m-head-row"><div><h2>결과 보고</h2>${introHTML('report', '계획서·공문과 한 일·사진으로 결과 보고 공문과 보고서를 써요.')}</div>
+      <div class="m-head-act">${aiRowHTML('report')}<button class="btn text" type="button" data-rp="new">새 결과 보고</button></div></div>
     ${aiNoteHTML('넣은 문서 글·한 일·사진을 보내요. 명단·전화번호가 적힌 줄은 빼고, 교직원 이름은 ○○○로 가려서 보내요.')}
     <div class="msg-grid">
       <section class="pc-card"><h3>넣기</h3>

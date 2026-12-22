@@ -136,7 +136,7 @@ section[data-menu="evaluate"][hidden]{display:none}
 /* 머리 한 줄: 왼쪽 제목·설명, 오른쪽 AI 줄·[새 …] (기타 메뉴) */
 .m-head.m-head-row{flex-direction:row;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:6px 16px}
 .m-head-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;min-width:0}
-.m-head-act .ai-row{display:flex;align-items:center;gap:4px;font-size:.88rem;color:var(--muted);min-width:0}
+.m-head-act .ai-row{min-width:0}
 
 /* 파일 칸 끌어 놓기(core/file-drop.js): 놓을 칸은 점선 테, 그 칸의 단추는 진한 테, 오른쪽 위에 「놓으면 「양식 넣기」」 */
 .fd-over{outline:2px dashed var(--accent);outline-offset:3px;box-shadow:0 0 0 6px var(--accent-soft)}
@@ -178,8 +178,6 @@ section[data-menu="evaluate"][hidden]{display:none}
 .ai-note{margin:0;font-size:13px;color:var(--ink3)}
 .ai-note-sum{display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--ink2)}
 .ai-note-sum::-webkit-details-marker{display:none}
-.ai-note-sum::after{content:'▸';font-size:11px;color:var(--ink3)}
-.ai-note[open] .ai-note-sum::after{content:'▾'}
 .ai-note-body{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:2px 0 6px 22px}
 .ai-note-body p{margin:0;max-width:72ch;line-height:1.6}
 /* 설정 접기: 요약 한 줄 + [바꾸기] */

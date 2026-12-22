@@ -90,7 +90,7 @@ function setupHTML() {
         <button type="button" data-rb-act="lv" data-lv="3" aria-pressed="${!four}"${dis}>3단계</button><button type="button" data-rb-act="lv" data-lv="4" aria-pressed="${four}"${dis}>4단계</button></div></div>
       <button class="btn primary rb-make" type="button" data-rb-act="make"${dis}><span aria-hidden="true">✦</span> <span class="rb-make-t">${makeLabel()}</span></button>
     </div>
-    ${aiRowHTML('plan')}${aiNoteHTML(NOTE)}
+    <div class="ai-line">${aiRowHTML('plan')}${aiNoteHTML(NOTE)}</div>
     ${R.busy ? '<p class="muted rb-busy" id="rbBusy" role="status"><span class="spin"></span> AI가 기준표를 만들고 있어요…</p>' : ''}
     ${R.ask === 'remake' ? askHTML('remake') : ''}
     ${R.msg ? `<div class="banner err" role="alert" id="rbMsg"><span class="grow">${esc(R.msg)}</span></div>` : ''}

@@ -9,6 +9,7 @@ import { renderPlaceholder } from '../menus/placeholder.js';
 import { ensureYears, isDemoYear } from './years.js';
 import { freeze, onFail, FULL_MSG, flushAll, usage } from './store.js';
 import { TABS_KEY, parseTabs, pickTab } from './nav-tabs.js';
+import { RECENT_KEY, pushRecentKey } from './find-model.js';
 import './file-drop.js'; // 파일 고르기 단추(data-drop-pick)가 있는 칸에 끌어 놓기 — window에 먼저 걸어 둠(쌤 버튼의 막기보다 앞)
 
 export const MENUS = [
@@ -103,8 +104,10 @@ export function go(menuId, tabId) {
   const m = find(menuId) || MENUS[0];
   setActions('');
   const tab = pickTab(m, tabId, readTabs(), m.id === 'evaluate' ? { legacy: LEGACY, mode: SSAM().getMode && SSAM().getMode() } : {});
-  // 다른 메뉴로 가면 본문을 맨 위부터 (본문 칸 하나를 메뉴가 같이 써서, 아래로 내린 채 다른 메뉴가 열리지 않게)
-  if (cur && cur.menu !== m.id && $('#app')) $('#app').scrollTop = 0;
+  // 화면(메뉴·탭)마다 보던 자리를 기억: 처음 가는 화면은 맨 위부터, 돌아오면 보던 자리로 (본문 칸 하나를 모든 화면이 같이 씀)
+  const app = $('#app'), moved = !cur || cur.menu !== m.id || cur.tab !== tab;
+  if (moved && cur && app) scrolls.set(keyOf(cur), app.scrollTop);
+  if (moved && app) app.scrollTop = 0;
   cur = { menu: m.id, tab };
   if (m.id === 'evaluate' && REC.includes(tab)) lastRec = tab;
   document.querySelectorAll('section[data-menu]').forEach(s => { s.hidden = s.dataset.menu !== m.id; });
@@ -133,6 +136,19 @@ export function go(menuId, tabId) {
     if (ph) ph.remove();
     fns.forEach(fn => fn(tab, section(m.id)));
   } else if (m.id !== 'evaluate') renderPlaceholder(section(m.id), m, tab);
+  if (moved && app) {
+    const y = scrolls.get(keyOf(cur)) || 0;
+    if (y && app.scrollTop === 0) app.scrollTop = y; // 화면이 스스로 옮긴 자리(그 줄로 가기 등)는 그대로
+    keepRecent(keyOf(cur));
+  }
+}
+/* 화면 열쇠 「메뉴/탭」, 보던 자리(이 실행 동안), 최근에 연 화면(빠른 찾기 첫 목록 — core/find.js) */
+const keyOf = c => (c.tab ? `${c.menu}/${c.tab}` : c.menu);
+const scrolls = new Map();
+let settled = false; // 켤 때 저절로 여는 「오늘」은 최근 화면으로 세지 않음
+function keepRecent(key) {
+  if (!settled) { settled = true; return; }
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(pushRecentKey(JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'), key))); } catch (e) {}
 }
 
 function drawTabs(m) {
@@ -223,6 +239,7 @@ function drawAi() {
 }
 
 function init() {
+  if (window.SSAM) window.SSAM.here = () => (cur ? { ...cur } : null);
   drawSide();
   drawBottom();
   drawYear();

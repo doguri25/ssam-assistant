@@ -2,6 +2,7 @@
    시간표·진도표가 있으면 탭에 들어올 때 접어 두고 진도표·시수 맨 위 [시간표·진도표 고치기]로 엶('class:setup' { open } → 'class:setup-state').
    시간표 칸을 고칠 때 지난 체크 기록이 있으면 한 번 물음: [오늘부터 바꾸기](지난날은 그때 시간표 그대로) / [처음부터 고치기].
    저장하면 'class:changed'를 보내고, 다른 학급 화면은 그것을 듣고 다시 그림 */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML } from '../../core/ui-parts.js';
 import { registerInbox } from '../../core/inbox.js';
@@ -378,7 +379,7 @@ const COLS = [['week', '주', 'num'], ['period', '기간', ''], ['unit', '단원
 function edRows() {
   return ed.lessons.map((l, i) => `<tr><td class="muted num">${i + 1}</td>${COLS.map(([k, , cls]) =>
     `<td><input class="field ${cls}" data-l="${i}-${k}" value="${esc(l[k] == null ? '' : l[k])}" aria-label="${i + 1}번째 줄 ${COLS.find(c => c[0] === k)[1]}"></td>`).join('')}
-    <td><button class="icon-btn" type="button" data-c="delRow" data-i="${i}" aria-label="${i + 1}번째 줄 지우기">×</button></td></tr>`).join('');
+    <td><button class="icon-btn" type="button" data-c="delRow" data-i="${i}" aria-label="${i + 1}번째 줄 지우기">${ico('x')}</button></td></tr>`).join('');
 }
 export function openEditor(sub) {
   ed = { id: sub.id || '', name: sub.name || '', lessons: sub.lessons.map(l => ({ ...l })), base: sub };

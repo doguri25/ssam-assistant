@@ -3,6 +3,7 @@
    4단계는 unit-feedback.js, 결과 한 화면은 unit-results.js, 채점 확인은 unit-confirm.js가 registerStep·registerResults·registerReview로 붙임.
    첫 화면: 채점을 마친 평가가 있으면 결과 한 화면, 없으면 평가 목록(시작 안내). 평가를 열었다가 [‹]로 나오면 열기 전 화면으로.
    단추는 이름대로: [답안 넣기]에 학생 문제지 스캔을, [학생 문제지 넣기]에 답안 한글 파일을 넣어도 맞는 곳에 옮겨 넣음(unit-route.js) */
+import { ico } from '../../../core/icons.js';
 import { onEnter, go } from '../../../core/shell.js';
 import { registerInbox } from '../../../core/inbox.js';
 import { toast } from '../../../core/ui.js';
@@ -150,7 +151,7 @@ function keyTableHTML(t) {
   const inp = (it, f, attrs = '') => `<input class="field" data-k="${it.no}-${f}" value="${esc(it[f])}" aria-label="${it.no}번 ${f}" ${attrs}>`;
   const rows = items.map(it => `<tr><td class="no">${it.no}</td><td>${inp(it, 'content')}</td><td>${inp(it, 'domain')}</td><td>${typeSel(it)}</td>
     <td>${inp(it, 'answer')}</td><td>${inp(it, 'points', 'type="number" min="0" max="100"')}</td><td>${inp(it, 'criteria')}</td><td>${inp(it, 'pages')}</td>
-    <td><button class="icon-btn" type="button" data-un="delItem" data-no="${it.no}" aria-label="${it.no}번 빼기">✕</button></td></tr>`).join('');
+    <td><button class="icon-btn" type="button" data-un="delItem" data-no="${it.no}" aria-label="${it.no}번 빼기">${ico('x')}</button></td></tr>`).join('');
   return `<div class="yp-card">
     <div class="un-sum">${sumHTML(items)}</div>
     ${items.length ? `<div class="un-key-wrap"><table class="un-key"><thead><tr><th>번호</th><th>평가 내용</th><th>영역</th><th>유형</th><th>정답</th><th>배점</th><th>채점 기준</th><th>교과서 쪽</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">답안을 넣으면 문항이 여기에 나와요. 직접 더해도 돼요.</p>'}
@@ -183,7 +184,7 @@ function keyHTML(t) {
 }
 function testHTML(t) {
   const body = U.step === 1 ? keyHTML(t) : stepViews[U.step] ? stepViews[U.step].html(t) : '<div class="yp-card"><p class="muted" style="margin:0">준비 중이에요.</p></div>';
-  return `<div class="un-top"><button class="btn text" type="button" data-un="back">‹ 단원평가</button><b class="un-title">${esc(makeTitle(t.meta))}</b></div>
+  return `<div class="un-top"><button class="btn text" type="button" data-un="back">${ico('left')}단원평가</button><b class="un-title">${esc(makeTitle(t.meta))}</b></div>
     ${band ? band.html(t) : ''}${stepsHTML(STEPS, U.step, reach(t))}<div class="un-body">${body}</div>`;
 }
 /* 휴대폰에서 한 줄로 밀어 넘기는 단계 탭: 지금 단계가 보이게 탭 줄만 옆으로 밂(화면은 위아래로 움직이지 않음) */
@@ -511,6 +512,8 @@ function paperless(text) {
   if (!m.subject) return list[0] || null;
   return list.find(t => t.meta.subject === m.subject && (!m.unitNo || !t.meta.unitNo || t.meta.unitNo === m.unitNo)) || null;
 }
+/* 빠른 찾기 「새 단원평가 만들기」: 저장 전인 새 평가를 만들고 있으면 그대로 두고 그 화면만 */
+export function startNew() { go('evaluate', 'unit'); if (!U.draft) openNew(); }
 function openNew() {
   const t = newTest();
   drafts.add(t);

@@ -6,6 +6,7 @@
      오른쪽 채점 기준(정답·채점 기준·배점)·점수 단추(쌤비서 생각 주황)·「왜 미뤘나요」(미룬 까닭·AI 까닭·검토 AI 의견)와 [n점으로 정하기].
    - 저장은 칸 확인 창과 같은 함수(unit-grading.js setCell·pickRv — ok·manual·rv 처리 그대로). 정하면 다음 칸, 다 정하면 「다 확인했어요」.
    - ← → 키: 초점이 이 화면 안에 있을 때만(글 칸 안은 빼고) 앞뒤 칸으로. 학생은 번호로만 보임 */
+import { ico } from '../../../core/icons.js';
 import { getTest, makeTitle, graded } from './unit-model.js';
 import { ITEM_TYPES, gradeCell } from './unit-grade.js';
 import { parsePaper } from './unit-key.js';
@@ -102,7 +103,7 @@ function html(t) {
   const left = RV.keys.filter(k => isOpen(t, k)).length, g = graded(t).length;
   const x = RV.keys.length ? cellOf(t, RV.keys[RV.at]) : null;
   const fin = !RV.keys.length || (RV.fin && !left) || !x || !x.s || !x.it;
-  const head = `<div class="un-top"><button class="btn text" type="button" data-rvw="map">‹ 문항 지도</button><b class="un-title">${esc(makeTitle(t.meta))}</b></div>
+  const head = `<div class="un-top"><button class="btn text" type="button" data-rvw="map">${ico('left')}문항 지도</button><b class="un-title">${esc(makeTitle(t.meta))}</b></div>
     <div class="un-rv-head"><div><p class="ev-sub">단원평가 · ${t.key.items.length}문항 · ${t.students.filter(s => !s.skip).length}명</p><h2>채점 확인</h2></div>
       <p class="un-rv-sum">쌤비서가 ${g}명을 채점했어요 · ${left ? `<b class="un-turn-ink">판단을 미룬 칸 ${left}개</b>만 봐 주세요` : '판단을 미룬 칸을 모두 정했어요'}</p></div>`;
   return `${head}<div class="ev-rv un-rv" id="unRv">${listHTML(t)}${fin ? finHTML(t) : mainHTML(t, x) + sideHTML(t, x)}</div>`;

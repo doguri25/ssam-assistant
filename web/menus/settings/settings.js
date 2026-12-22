@@ -2,6 +2,7 @@
 import { onEnter, go as goMenu } from '../../core/shell.js';
 import { introHTML } from '../../core/ui-parts.js';
 import { THEMES, getTheme, setTheme } from '../../core/theme.js';
+import { SIZES, getSize, setSize } from '../../core/size.js';
 import { FONTS, getFont, setFont, previewFonts, themeFamily } from '../../core/font.js';
 import { getSchool, setSchool, defaultYear, getPurchaseLimit, setPurchaseLimit, getMeetCap, setMeetCap, getPurchaseFlow, setPurchaseFlow } from '../../core/settings.js';
 import * as ai from '../../core/ai.js';
@@ -41,6 +42,12 @@ function fontCard() {
       <span class="fs"${famStyle(famOf(f))}>단원평가 결과를 한눈에 봐요 123</span>
       <span class="muted">${esc(f.desc)}</span></label>`).join('')}</div>
     <p class="muted" style="margin:0">프리텐다드·SUIT는 앱에 들어 있어 인터넷이 없어도 보여요. 본고딕·나눔고딕·고운돋움·고운바탕은 인터넷에서 받아요(안 되면 맑은 고딕으로 보여요). 종이 문서 테마의 명조 제목은 그대로예요.</p>`);
+}
+function sizeCard() {
+  const cur = getSize();
+  return card('글자 크기', `<div class="size-grid" role="radiogroup" aria-label="글자 크기">${SIZES.map(s => `<label class="size-card" data-size-pick="${s.id}">
+      <span class="sz sz-${s.id}" aria-hidden="true">가</span>
+      <span class="sz-t"><span class="tn"><input type="radio" name="size" value="${s.id}" ${s.id === cur ? 'checked' : ''}>${esc(s.label)}</span><span class="muted">${esc(s.desc)}</span></span></label>`).join('')}</div>`);
 }
 /* 테마를 바꾸면 「테마 글꼴」 칸을 새 테마 글꼴로(그 글꼴도 부름) */
 function themeFont(id) {
@@ -171,8 +178,8 @@ const VIEWS = {
   screen: () => {
     previewFonts(document.documentElement.dataset.theme);
     const cur = getTheme();
-    return page('화면', '고른 테마·글꼴은 이 컴퓨터에 저장되고 바로 바뀌어요.',
-      card('테마', `<div class="theme-grid" role="radiogroup" aria-label="테마">${THEMES.map(t => {
+    return page('화면', '고른 크기·테마·글꼴은 이 컴퓨터에 저장되고 바로 바뀌어요.',
+      sizeCard() + card('테마', `<div class="theme-grid" role="radiogroup" aria-label="테마">${THEMES.map(t => {
         const [f, p, c, a, l] = PREVIEW[t.id];
         const narrow = t.id === 'rail' ? ' narrow' : '';
         return `<label class="theme-card" data-theme-pick="${t.id}">
@@ -518,6 +525,12 @@ document.addEventListener('click', e => {
       if (!r) { msg = '기준 금액은 1원 이상으로 넣어 주세요.'; again(); return; }
       msg = ''; again(); toast(`계약 기준 금액을 ${won(getPurchaseLimit())}원으로 정했어요`);
     }
+    return;
+  }
+  const sp = e.target.closest('[data-size-pick]');
+  if (sp) {
+    setSize(sp.dataset.sizePick);
+    box.querySelectorAll('[data-size-pick] input').forEach(i => { i.checked = i.value === sp.dataset.sizePick; });
     return;
   }
   const fp = e.target.closest('[data-font-pick]');

@@ -127,6 +127,8 @@ function cardHTML(x) {
     ${x.pending || x.stage === 'result' ? `<div class="eb-card-acts">${x.pending ? `<button type="button" class="ev-turn-btn" data-eb-turn aria-label="선생님 차례 ${x.pending}개 확인">선생님 차례 · ${x.pending}개</button>` : ''}${x.stage === 'result' ? `<button type="button" class="btn eb-close" data-eb-close aria-label="${esc(KIND[x.kind])} ${esc(x.title || '')} 마치기 — 끝난 평가로">마치기</button>` : ''}</div>` : ''}
   </article>`;
 }
+/* 비어 있는 단계: 무엇이 들어오는 칸인지 */
+const EMPTY = { prep: '문제지·활동지를 넣어 만들기 시작한 평가', grade: '답안을 채점하는 평가', result: '결과를 볼 차례인 평가', help: '복습 문제·기초학력으로 이을 평가', record: '평어를 쓸 차례인 평가' };
 function emptyHTML() {
   return `<div class="ev-card eb-none"><p class="ev-h">아직 평가가 없어요</p>
     <p class="ev-sub" style="margin:0">단원평가 정답지나 활동지, 수행평가 평가지를 넣으면 여기 단계별로 모여요.</p>
@@ -143,12 +145,14 @@ function render() {
     ${turn.slice(0, 4).map(x => `<button type="button" class="ev-turn-btn" data-eb-kind="${x.kind}" data-eb-id="${esc(x.id)}" data-eb-turn>${KIND[x.kind]} ${esc(x.title || '')} · ${x.pending}개</button>`).join('')}</div>` : '';
   const cols = STAGES.map(([id, label]) => {
     const list = live2.filter(x => x.stage === id);
-    return `<section class="eb-col" aria-label="${label}"><h3 class="eb-col-h">${label}<span class="ev-num">${list.length}</span></h3>
-      ${list.length ? list.map(cardHTML).join('') : '<p class="eb-empty">없어요</p>'}</section>`;
+    return `<section class="eb-col${list.length ? '' : ' none'}" aria-label="${label}"><h3 class="eb-col-h">${label}<span class="ev-num">${list.length}</span></h3>
+      ${list.length ? list.map(cardHTML).join('') : `<p class="eb-empty">${EMPTY[id]}</p>`}</section>`;
   }).join('');
+  // 빈 단계는 좁게, 평가가 있는 단계는 넓게(글이 잘리지 않게)
+  const wide = STAGES.map(([id]) => (live2.some(x => x.stage === id) ? 'minmax(196px,1.5fr)' : 'minmax(128px,1fr)')).join(' ');
   const fold = done.length ? `<details class="eb-done"${foldOpen ? ' open' : ''}><summary>끝난 평가 ${done.length}개 보기</summary><ul>${done.map(x => `<li data-eb-kind="${x.kind}" data-eb-id="${esc(x.id)}"><button type="button" data-eb-open>${KIND[x.kind]} · ${title(x)}</button>${x.closed ? `<span class="ev-chip">마침</span><button type="button" class="btn text eb-reopen" data-eb-reopen aria-label="${esc(KIND[x.kind])} ${esc(x.title || '')} 다시 열기">다시 열기</button>` : ''}</li>`).join('')}</ul></details>` : '';
   foldOpen = false;
-  box.innerHTML = `<div class="m-page eb-page">${head}${band}<div class="eb-scroll"><div class="eb-cols">${cols}</div></div>${fold}</div>`;
+  box.innerHTML = `<div class="m-page eb-page">${head}${band}<div class="eb-scroll"><div class="eb-cols" style="--cols:${wide}">${cols}</div></div>${fold}</div>`;
 }
 
 /* 가로 메뉴 끝 「선생님 차례 n」: 평가 메뉴를 볼 때만(평가에서 누른 단추로 다른 메뉴에 간 뒤 그 메뉴 가로 메뉴에 붙지 않게) */

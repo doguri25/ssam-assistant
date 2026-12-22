@@ -3,6 +3,8 @@
    저장은 평어 옆 ev: { list, sentences }. 복사·전체복사·나이스 붙여넣기에는 평어 글만 들어감(근거는 화면에만).
    단원평가 결과(unit-results.js)는 그대로 부르고, 기존 평가 화면(evaluate.js)은 window.SSAM.evidence로 씀 */
 
+import { ico } from './icons.js';
+
 /* 근거 글은 300자까지(평가지 채점의 요약·잘한 점이 80자에서 잘려 AI에 가던 것). 행특 메모 조각은 40개까지(넘으면 최근 조각) */
 export const EVIDENCE_MAX = 12, LABEL_MAX = 300, MEMO_MAX = 40;
 export const EVIDENCE_RULE = '근거 목록에 있는 사실만 쓰고, 문장마다 기대는 근거 번호를 src에 적어요. 근거가 없는 문장은 src를 비워요(지어내지 않음).';
@@ -122,7 +124,7 @@ export function evidenceHTML({ sentences, list, text, key } = {}) {
     const head = solo ? '' : `<span class="evd-n" aria-hidden="true">${i + 1}</span><span class="evd-t">${esc(s.t)}</span>`;
     if (!src.length) return `<li class="evd-s evd-none">${head}<span class="evd-no"><span aria-hidden="true">!</span> 근거 없음</span></li>`;
     const id = `evd-${++seq}`;
-    return `<li class="evd-s${open ? ' open' : ''}">${head}<button type="button" class="evd-btn" data-evd-toggle${k ? ` data-evd-key="${esc(k)}"` : ''} aria-expanded="${open}" aria-controls="${id}"><span class="evd-pill">근거 ${src.length}<span class="evd-chev" aria-hidden="true">▾</span></span></button>`
+    return `<li class="evd-s${open ? ' open' : ''}">${head}<button type="button" class="evd-btn" data-evd-toggle${k ? ` data-evd-key="${esc(k)}"` : ''} aria-expanded="${open}" aria-controls="${id}"><span class="evd-pill">근거 ${src.length}<span class="evd-chev" aria-hidden="true">${ico('down')}</span></span></button>`
       + `<ul class="evd-src" id="${id}"${open ? '' : ' hidden'}>${src.map(e => `<li><span class="evd-k">${esc(KIND_NAME[e.kind] || '참고')}</span>${esc(e.label)}</li>`).join('')}</ul></li>`;
   }).join('');
   return `<div class="evd" data-evd>${edited ? '<p class="evd-edit"><b>고친 글</b> · 근거는 처음 쓴 글 기준이에요</p>' : ''}<ol class="evd-ss" aria-label="문장별 근거">${rows}</ol></div>`;
@@ -138,7 +140,7 @@ export function evidenceRowsHTML({ rows, list, key, label } = {}) {
     const known = Array.isArray(r.src), src = known ? r.src.map(id => by.get(id)).filter(Boolean) : [];
     const k = key ? `${key}:${i}` : '', open = !!(k && OPEN.has(k) && src.length), id = `evd-${++seq}`;
     const chip = !known ? '' : !src.length ? '<span class="evd-no"><span aria-hidden="true">!</span> 근거 없음</span>'
-      : `<button type="button" class="evd-btn" data-evd-toggle${k ? ` data-evd-key="${esc(k)}"` : ''} aria-expanded="${open}" aria-controls="${id}"><span class="evd-pill">근거 ${src.map(e => e.n).join('·')}<span class="evd-chev" aria-hidden="true">▾</span></span></button>`;
+      : `<button type="button" class="evd-btn" data-evd-toggle${k ? ` data-evd-key="${esc(k)}"` : ''} aria-expanded="${open}" aria-controls="${id}"><span class="evd-pill">근거 ${src.map(e => e.n).join('·')}<span class="evd-chev" aria-hidden="true">${ico('down')}</span></span></button>`;
     const why = Array.isArray(r.why) && r.why.length ? `<ul class="evd-why">${r.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : '';
     const cls = ['evd-s', 'evd-row', r.bad ? 'evd-bad' : '', known && !src.length ? 'evd-none' : '', !known ? 'evd-unk' : '', open ? 'open' : ''].filter(Boolean).join(' ');
     return `<li class="${cls}" data-evd-i="${i}"><span class="evd-n" aria-hidden="true">${i + 1}</span><span class="evd-t">${esc(r.t)}</span>${chip}${why}${r.acts ? `<span class="evd-acts">${r.acts}</span>` : ''}`

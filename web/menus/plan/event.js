@@ -1,5 +1,6 @@
 /* 계획 › 행사계획: 1 행사 정보 → 2 구성안 → 3 문서 → 4 설문·결과 (PRD 5.4).
    연간계획(year.js)과 같은 틀: 지난 행사 목록 + 단계. AI 답은 시작할 때의 행사 id에 저장 */
+import { ico } from '../../core/icons.js';
 import { onFlush } from '../../core/store.js';
 import { onEnter, go as goMenu } from '../../core/shell.js';
 import { registerInbox } from '../../core/inbox.js';
@@ -143,7 +144,7 @@ function renderMain() {
   const s = ev.step;
   const body = s === 1 ? step1() : s === 2 ? step2() : s === 3 ? step3() : step4();
   const html = stepsHTML(STEPS, s, ev.maxStep)
-    + (s === 2 || s === 3 ? aiRowHTML('plan') + aiNoteHTML('행사 정보·참고 자료·작년 설문을 보내요. 명단·전화번호 줄과 개인정보 열은 빼고 이름은 가려서 보내요.') : '')
+    + (s === 2 || s === 3 ? '<div class="ai-line">' + aiRowHTML('plan') + aiNoteHTML('행사 정보·참고 자료·작년 설문을 보내요. 명단·전화번호 줄과 개인정보 열은 빼고 이름은 가려서 보내요.') + '</div>' : '')
     + (errs[ev.id] ? `<div class="banner err" role="alert"><span class="grow">${esc(errs[ev.id])}</span></div>` : '')
     + body
     + `<div class="row yp-nav">${s > 1 ? '<button class="btn" type="button" data-e="prev">이전</button>' : ''}<span class="grow"></span>${s < 4 ? '<button class="btn primary" type="button" data-e="next">다음</button>' : ''}</div>`
@@ -292,7 +293,7 @@ function step2() {
         <td><input class="field" data-tt="${j}" data-f="time" value="${esc(t.time)}" aria-label="시간"></td>
         <td><input class="field" data-tt="${j}" data-f="activity" value="${esc(t.activity)}" aria-label="활동"></td>
         <td><input class="field" data-tt="${j}" data-f="place" value="${esc(t.place)}" aria-label="장소"></td>
-        <td><button class="icon-btn" type="button" data-ttdel="${j}" aria-label="이 줄 빼기">×</button></td></tr>`).join('')}</tbody></table></div>
+        <td><button class="icon-btn" type="button" data-ttdel="${j}" aria-label="이 줄 빼기">${ico('x')}</button></td></tr>`).join('')}</tbody></table></div>
       <div class="row"><button class="btn text" type="button" data-e="ttAdd">+ 줄 더하기</button></div></div>` : '<p class="muted">하나를 골라 주세요. 고른 안으로 문서를 만들어요.</p>'}
     <div class="row"><button class="btn text" type="button" data-e="options">다시 만들기 (고른 안·고친 시간표는 사라져요)</button></div>`;
 }

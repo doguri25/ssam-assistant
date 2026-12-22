@@ -176,7 +176,7 @@ export function openRoleSheet(task) {
   });
 }
 
-const CSS = `.ai-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--ink3);margin:6px 0}
+const CSS = `.ai-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:13px;color:var(--ink3);margin:0}
 .ai-row:empty{display:none}.ai-row-t{font-weight:500}
 .ai-role-sheet{display:flex;flex-direction:column;gap:10px}.ar-f{display:flex;flex-direction:column;gap:4px}.ar-f .field{width:100%;box-sizing:border-box}.ar-f[hidden]{display:none}
 .set-roles{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.set-roles li{display:flex;gap:10px;flex-wrap:wrap}.set-roles b{min-width:110px}`;

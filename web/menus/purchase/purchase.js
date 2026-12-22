@@ -1,5 +1,6 @@
 /* 품의 메뉴 › 새 품의: 왼쪽 「메모」(입력) → 오른쪽 「에듀파인에 붙여넣을 초안」.
    AI는 제목과 사유 첫 문장만 쓰고, 가~라 줄·금액·합계는 앱이 만든다 (PRD 5.2) */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import { get, set, onFlush } from '../../core/store.js';
@@ -190,7 +191,7 @@ function itemRow(it, i) {
   return `<div class="pc-irow${fresh.has(it) ? ' new' : ''}" data-row="${i}">${inp('name', LEC() ? '강사(역할) 예) 외부 강사 1' : '품명')}${inp('spec', '규격')}${inp('unit', defaultUnit(st.form.type))}${inp('qty', c.qty, 'decimal')}${inp('price', c.price, 'numeric')}`
     + (showVendor() ? inp('vendor', '구입처') : '')
     + `<span class="pc-amt num" data-amt="${i}">${amt}</span>`
-    + `<button class="icon-btn pc-del" type="button" data-pc="delItem" data-i="${i}" aria-label="${i + 1}번째 품목 빼기" title="빼기">×</button></div>`;
+    + `<button class="icon-btn pc-del" type="button" data-pc="delItem" data-i="${i}" aria-label="${i + 1}번째 품목 빼기" title="빼기">${ico('x')}</button></div>`;
 }
 const showVendor = () => st.form.items.some(it => String(it.vendor || '').trim());
 const itemsHTML = () => `<div class="pc-irow pc-ihead" aria-hidden="true"><span data-h="name">${COLS().name}</span><span data-h="spec">규격</span><span data-h="unit">단위</span><span data-h="qty">${COLS().qty}</span><span data-h="price">${COLS().price}</span>${showVendor() ? '<span data-h="vendor">구입처</span>' : ''}<span data-h="amt">금액</span></div>`
@@ -224,7 +225,7 @@ function attachHTML() {
   return `<div class="pc-attach" id="pcAttach"><span class="lab">붙임</span>
     <label class="pc-chk"><input type="checkbox" checked disabled> 지출품의서 1부 <span class="muted">(늘 1번)</span></label>
     ${list.map(a => `<label class="pc-chk"><input type="checkbox" data-attach="${a.id}"${st.form.attach.includes(a.id) ? ' checked' : ''}> ${esc(a.label)}</label>`).join('')}
-    ${st.form.attachMore.map((x, i) => `<span class="pc-chk">${esc(x)} <button class="icon-btn tiny" type="button" data-attach-del="${i}" aria-label="${esc(x)} 빼기">×</button></span>`).join('')}
+    ${st.form.attachMore.map((x, i) => `<span class="pc-chk">${esc(x)} <button class="icon-btn tiny" type="button" data-attach-del="${i}" aria-label="${esc(x)} 빼기">${ico('x')}</button></span>`).join('')}
     <div class="row pc-attach-add"><input class="field" id="pcAttachMore" placeholder="다른 붙임 서류 (예: 참고 자료)" autocomplete="off"><button class="btn text" type="button" data-pc="attachAdd">+ 붙임 더하기</button></div></div>`;
 }
 

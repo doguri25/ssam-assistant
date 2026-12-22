@@ -1,5 +1,6 @@
 /* 학급 › 주간학습안내: 교시별 학습 표(진도표대로 이어지는 예상 차시) + 요일별 알림(한주한장알림장 칸) → 한글 파일·인쇄·복사 (스펙 4.3).
    AI 알림은 시작할 때의 주(월요일)에, 비어 있는 칸만 채움 */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import * as ai from '../../core/ai.js';
 import { aiRowHTML, pick } from '../../core/ai-roles.js';
@@ -83,9 +84,9 @@ function render() {
   const b = busy[monday];
   box.innerHTML = `<div class="m-page cls-page">${head}
     <div class="cls-week-nav">
-      <button class="icon-btn" type="button" data-w="prev" aria-label="전 주">‹</button>
+      <button class="icon-btn" type="button" data-w="prev" aria-label="전 주">${ico('left')}</button>
       <b class="cls-day">${fmtDay(days[0].date)} ~ ${fmtDay(days[4].date)}</b>
-      <button class="icon-btn" type="button" data-w="next" aria-label="다음 주">›</button>
+      <button class="icon-btn" type="button" data-w="next" aria-label="다음 주">${ico('right')}</button>
       <span class="grow"></span>
       <button class="btn text" type="button" data-w="refill">다시 채우기</button>
       <button class="btn tonal" type="button" data-w="ai"${b ? ' disabled' : ''}>${b ? 'AI가 쓰는 중…' : 'AI로 알림 쓰기'}</button>
@@ -93,7 +94,7 @@ function render() {
       <button class="btn" type="button" data-w="print">인쇄</button>
       ${exportButton('data-w="hwpx"', { cls: 'primary' })}
     </div>
-    ${assumeHTML(ctx)}${aiRowHTML('notes')}${aiNoteHTML('요일별 교과·차시 칸, 교과서 비고, 학사일정, 이미 쓴 알림을 보내요. 사람 이름·전화번호는 가려 보내요. 학생 자료는 보내지 않아요.')}<div id="clsRvBox">${rvBoxHTML(monday)}</div>
+    ${assumeHTML(ctx)}<div class="ai-line">${aiRowHTML('notes')}${aiNoteHTML('요일별 교과·차시 칸, 교과서 비고, 학사일정, 이미 쓴 알림을 보내요. 사람 이름·전화번호는 가려 보내요. 학생 자료는 보내지 않아요.')}</div><div id="clsRvBox">${rvBoxHTML(monday)}</div>
     <div class="yp-card cls-sheet">
       <input class="field cls-w-title" id="clsWTitle" value="${esc(title)}" aria-label="제목">
       <p class="muted cls-w-range">${fmtDay(days[0].date)} ~ ${fmtDay(days[4].date)}</p>

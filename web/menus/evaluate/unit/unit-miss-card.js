@@ -2,6 +2,7 @@
    묶기·임시 번호·AI 답 정리·낡음은 unit-miss.js(화면 없음), 프롬프트는 unit-ai.js missPrompt, 문서는 unit-docs.js missDoc.
    [틀린 까닭 묶기]: 평가 하나에 AI 한 번(아직 AI로 묶지 않은 문항·채점이 바뀐 문항만), 문항마다 [다시 묶기]는 채점이 바뀐 문항에만.
    AI 키가 없으면 앱 묶음(고른 답·빈 답)만 보여 주고 활동 칸은 선생님이 써요. 이 카드의 일은 이 파일의 document 듣기만 함 */
+import { ico } from '../../../core/icons.js';
 import { toast, copyText } from '../../../core/ui.js';
 import * as ai from '../../../core/ai.js';
 import { exportButton, exportDoc } from '../../../core/doc-export.js';
@@ -29,7 +30,7 @@ function itemHTML(v, busy) {
   const hint = ai.ready() ? '[틀린 까닭 묶기]를 누르면 AI가 까닭으로 묶어요.' : 'AI 키를 넣으면 AI가 까닭으로 묶어요.';
   return `<section class="un-miss-it" data-miss-it="${v.no}">
       <h4 class="un-miss-h">${esc(missHead({ ...v, stale: false }))} <span class="muted">${esc(TYPE_NAME[v.it.type] || '')}</span></h4>
-      ${v.stale ? `<p class="un-miss-stale" role="status"><span aria-hidden="true">⚠</span> 채점이 바뀌었어요 · <button class="btn" type="button" data-un="missRe" data-no="${v.no}"${busy ? ' disabled' : ''}>다시 묶기</button></p>` : ''}
+      ${v.stale ? `<p class="un-miss-stale" role="status">${ico('warn')} 채점이 바뀌었어요 · <button class="btn" type="button" data-un="missRe" data-no="${v.no}"${busy ? ' disabled' : ''}>다시 묶기</button></p>` : ''}
       <ul class="un-miss-gs">${v.groups.map((g, i) => groupHTML(v, g, i)).join('')}${v.pending.length ? `<li class="un-miss-g pending"><div class="un-miss-gh"><b>${PENDING}</b> · ${v.pending.length}명 · ${esc(nosText(v.pending))}</div><p class="muted un-miss-guess">${hint}</p></li>` : ''}</ul>
     </section>`;
 }

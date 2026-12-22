@@ -7,6 +7,7 @@
    - 누르기(여섯 마디): 채점 → 3단계, 틀린 까닭·복습 문제 → 4단계 그 카드, 도달하지 못한 학생 → 결과 한 화면(이 평가의 교과·학기, 이 평가의 학생을 골라 둠),
      기초학력 → 학급 › 기초학력 그 학생이 든 프로그램의 기본 정보, 사전·사후 → 그 프로그램 결과 보고서 단계의 「사전·사후 점수」 카드.
      기초학력에 아무도 넣지 않았으면 두 마디는 넣는 곳(도달하지 못한 학생)으로 */
+import { ico } from '../../../core/icons.js';
 import { getSchool } from '../../../core/settings.js';
 import { toast } from '../../../core/ui.js';
 import { listTests, loadTests, getSet, getPyeongeo, graded } from './unit-model.js';
@@ -55,7 +56,7 @@ function flowSummary(nodes) {
 const sumHTML = nodes => `${esc(flowSummary(nodes))}${nodes.some(n => n.now) ? '' : '<span class="sr-only"> 다 됐어요</span>'}`;
 /* 여섯 마디를 펼쳤는지: 기본은 접힌 한 줄 — 이 실행 동안 기억(다른 평가·다시 그리기에도 그대로) */
 let open = false;
-const CHEV = on => (on ? '▾' : '▸');
+const CHEV = on => ico(on ? 'down' : 'right');
 let shown = { five: '', list: '', sum: '' }; // 그린 글(바뀐 것이 없으면 다시 그리지 않음)
 function html(t) {
   const nodes = stepsOf(t);
@@ -87,7 +88,7 @@ function toggle(el) {
   open = !open;
   el.classList.toggle('open', open);
   const b = el.querySelector('.un-flow-sum'), ol = el.querySelector('#unFlowL');
-  if (b) { b.setAttribute('aria-expanded', String(open)); const c = b.querySelector('.un-flow-chev'); if (c) c.textContent = CHEV(open); }
+  if (b) { b.setAttribute('aria-expanded', String(open)); const c = b.querySelector('.un-flow-chev'); if (c) c.innerHTML = CHEV(open); }
   if (ol) ol.hidden = !open;
 }
 let queued = false;

@@ -54,14 +54,14 @@ await run('ui-tidy-unit', [
     }, B);
     assert(await sumText() === want, `${await sumText()} ≠ ${want}`);
     assert((await sumText()).startsWith('평가 한 바퀴 1/6 · 다음: 틀린 까닭'), '예시 평가: ' + await sumText());
-    assert((await page.textContent(`${SUM} .un-flow-chev`)).trim() === '▸' && await page.getAttribute(`${SUM} .un-flow-chev`, 'aria-hidden') === 'true', '화살표는 읽지 않음');
+    assert((await page.getAttribute(`${SUM} .un-flow-chev path`, 'd')).startsWith('M9.5 6') && await page.getAttribute(`${SUM} .un-flow-chev`, 'aria-hidden') === 'true', '화살표는 읽지 않음');
     const h = await page.evaluate(s => document.querySelector(s).getBoundingClientRect().height, SUM);
     assert(h >= 44 && h < 60, '한 줄 44px: ' + h);
     assert(await page.evaluate(v => !!(document.querySelector(`${v} #unFlow`).compareDocumentPosition(document.querySelector(`${v} .steps`)) & Node.DOCUMENT_POSITION_FOLLOWING), V), '단계 탭 위');
   }],
   ['누르면 여섯 마디(aria-expanded=true·▾), 다시 누르면 접힘 — 키보드 Enter·Space로도, 초점은 단추에 그대로', async () => {
     await page.click(SUM);
-    assert(await expanded() === 'true' && (await page.textContent(`${SUM} .un-flow-chev`)).trim() === '▾', '펼침');
+    assert(await expanded() === 'true' && (await page.getAttribute(`${SUM} .un-flow-chev path`, 'd')).startsWith('M6 9.5'), '펼침');
     assert(await page.locator(`${B} [data-flow]`).count() === 6 && await page.isVisible(`${B} [data-flow="post"]`), '여섯 마디');
     await page.click(SUM);
     assert(await expanded() === 'false' && !(await page.isVisible(`${B} .un-flow-l`)), '접힘');

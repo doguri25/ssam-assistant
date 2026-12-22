@@ -1,6 +1,7 @@
 /* 계획 › 학급운영계획: 1 자료 넣기 → 2 목차 → 3 초안 → 4 첨부·내보내기 (스펙 2026-10-29-class-plan).
    작년 계획서 목차 그대로 올해 초안을 쓰고, 첨부한 진도표·평가계획을 읽어 표로 넣음.
    AI 답은 시작할 때의 계획 id에 저장해서, 그사이 다른 계획·메뉴로 가도 섞이지 않음 */
+import { ico } from '../../core/icons.js';
 import { onFlush, get } from '../../core/store.js';
 import { onEnter, go as goMenu } from '../../core/shell.js';
 import { registerInbox } from '../../core/inbox.js';
@@ -112,7 +113,7 @@ function renderMain() {
   const step = plan.step;
   const body = step === 1 ? step1() : step === 2 ? step2() : step === 3 ? step3() : step4();
   main.innerHTML = stepsHTML(STEPS, step, plan.maxStep)
-    + (step === 3 || step === 4 ? aiRowHTML('plan') + aiNoteHTML('작년 계획·지침·첨부 글을 보내요. 이름·전화번호가 적힌 줄은 빼고 이름은 ○○○로 가려서 보내요.') : '')
+    + (step === 3 || step === 4 ? '<div class="ai-line">' + aiRowHTML('plan') + aiNoteHTML('작년 계획·지침·첨부 글을 보내요. 이름·전화번호가 적힌 줄은 빼고 이름은 ○○○로 가려서 보내요.') + '</div>' : '')
     + (errs[plan.id] ? `<div class="banner err" role="alert"><span class="grow">${esc(errs[plan.id])}</span></div>` : '')
     + (notes[plan.id] && step === 3 ? `<div class="banner warn" role="status"><span class="grow">${esc(notes[plan.id])}</span></div>` : '')
     + body
@@ -169,7 +170,7 @@ function attachHTML() {
       <ul class="cp-attach" id="cpAttach">${plan.attach.map(a => `<li data-att="${esc(a.id)}">
         <span class="grow"><b>${esc(a.name)}</b> <span class="muted">${esc(attInfo(a))}</span></span>
         <select class="field" data-akind="${esc(a.id)}" aria-label="「${esc(a.name)}」 종류">${Object.entries(KIND_NAME).map(([k, n]) => `<option value="${k}"${a.kind === k ? ' selected' : ''}>${k === 'other' ? '기타' : n}</option>`).join('')}</select>
-        <button class="icon-btn" type="button" data-adel="${esc(a.id)}" aria-label="「${esc(a.name)}」 빼기">×</button></li>`).join('')}</ul>
+        <button class="icon-btn" type="button" data-adel="${esc(a.id)}" aria-label="「${esc(a.name)}」 빼기">${ico('x')}</button></li>`).join('')}</ul>
     </div>`;
 }
 /* 첨부 읽기: 종류 짐작, 진도표는 교과별 시수, 평가계획은 이름 줄 뺀 글을 지님 → { att, privacy(평가계획만) } */
@@ -262,9 +263,9 @@ function step2() {
         <input class="field" data-ot="${esc(x.id)}" value="${esc(x.title)}" aria-label="${i + 1}번째 칸 이름">
         ${x.role ? `<span class="cp-role">${ROLE[x.role]}</span>` : ''}
         <button class="btn text tiny" type="button" data-olv="${i}" title="큰 제목·작은 제목 바꾸기">${x.level === 1 ? '작게' : '크게'}</button>
-        <button class="icon-btn" type="button" data-oup="${i}" aria-label="위로"${i ? '' : ' disabled'}>↑</button>
-        <button class="icon-btn" type="button" data-odown="${i}" aria-label="아래로"${i < o.length - 1 ? '' : ' disabled'}>↓</button>
-        <button class="icon-btn" type="button" data-odel="${i}" aria-label="이 칸 빼기">×</button></li>`).join('')}</ol>
+        <button class="icon-btn" type="button" data-oup="${i}" aria-label="위로"${i ? '' : ' disabled'}>${ico('up')}</button>
+        <button class="icon-btn" type="button" data-odown="${i}" aria-label="아래로"${i < o.length - 1 ? '' : ' disabled'}>${ico('down')}</button>
+        <button class="icon-btn" type="button" data-odel="${i}" aria-label="이 칸 빼기">${ico('x')}</button></li>`).join('')}</ol>
       <div class="row"><button class="btn text" type="button" data-c="oAdd">+ 칸 더하기</button><span class="grow"></span>
         ${plan.sources.lastPlan.trim() ? '<button class="btn text" type="button" data-c="oLast">작년 목차로 다시</button>' : ''}<button class="btn text" type="button" data-c="oStd">표준 목차로 바꾸기</button></div>
       <p class="muted">시수표·평가 표·월별 표는 4단계에서 첨부한 진도표·평가계획을 읽어 그 칸 뒤에 넣어요.</p>
@@ -447,7 +448,7 @@ function evalHTML() {
       ${b ? '<p class="muted"><span class="spin"></span> 평가계획에서 평가 표를 읽고 있어요…</p>' : ''}
       ${rows.length ? `<div class="yp-tbl-wrap"><table class="yp-tbl cp-eval" id="cpEval"><thead><tr>${EVAL_COLS.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr>
         ${EVAL_COLS.map(([k, n]) => `<td><input class="field" data-ev="${i}" data-ek="${k}" value="${esc(r[k])}" aria-label="${i + 1}번째 줄 ${n}"></td>`).join('')}
-        <td><button class="icon-btn" type="button" data-evdel="${i}" aria-label="${i + 1}번째 줄 빼기">×</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+        <td><button class="icon-btn" type="button" data-evdel="${i}" aria-label="${i + 1}번째 줄 빼기">${ico('x')}</button></td></tr>`).join('')}</tbody></table></div>` : ''}
       ${rows.length && noSec('eval') ? '<p class="muted">목차에 「평가 계획」 칸이 없어 한글 파일에는 들어가지 않아요. 2단계에서 칸을 더해 주세요.</p>' : ''}
       <div class="row">${has && !b ? `<button class="btn tonal" type="button" data-c="evalRead">${rows.length ? 'AI로 다시 읽기 (고친 내용은 사라져요)' : 'AI로 평가 표 읽기'}</button>` : ''}<button class="btn text" type="button" data-c="evalAdd">+ 줄 더하기</button></div>
     </div>`;

@@ -4,6 +4,7 @@
    돌아온 글에 이름을 되돌려 넣음. 판서·메모 사진은 AI가 있을 때만 그림 그대로(쪽지처럼 알림). 메모 글·파일은 저장하지 않음(이 화면에만).
    내보내기: [복사](개조식), 쌤비서 기본 회의록 문서(한글·워드·PDF), 학교 양식(.hwpx — formSlotHTML·registerFormDoc 'minutes').
    끝내지 않은 할 일(7일 안·지남)은 「오늘」 기한 카드·채팅 「오늘 할 일」에 「회의 할 일」로(home-model minutesCard, core/briefing.js) */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
@@ -59,7 +60,7 @@ const fieldsHTML = x => `<div class="mn-fields" id="mnFields">
     <p class="muted mn-hint">참석 칸은 이 기기에만 남고 AI로 보내지 않아요.</p></div>`;
 const LINE = { discussion: '협의 내용', decisions: '결정 사항' };
 const lineHTML = (i, k, j, v) => `<li class="mn-line"><input class="field" data-mnl="${i}" data-mnk="${k}" data-mnj="${j}" value="${esc(v)}" aria-label="${i + 1}번째 안건 ${LINE[k]} ${j + 1}" autocomplete="off">
-    <button class="icon-btn tiny mn-x" type="button" data-mn-dell="${i}" data-mnk="${k}" data-mnj="${j}" aria-label="${i + 1}번째 안건 ${LINE[k]} ${j + 1}줄 빼기">✕</button></li>`;
+    <button class="icon-btn tiny mn-x" type="button" data-mn-dell="${i}" data-mnk="${k}" data-mnj="${j}" aria-label="${i + 1}번째 안건 ${LINE[k]} ${j + 1}줄 빼기">${ico('x')}</button></li>`;
 function agendaHTML(x) {
   if (!x.agenda.length) return '<p class="muted" style="margin:0">[정리하기]를 누르면 안건이 여기에 생겨요. [안건 더하기]로 직접 써도 돼요.</p>';
   return x.agenda.map((a, i) => `<div class="mn-ag" data-ag="${i}">
@@ -76,11 +77,11 @@ function todosHTML(x) {
       <input class="field mn-task" data-mnt="${j}" data-mnk="task" value="${esc(t.task)}" placeholder="할 일" aria-label="${j + 1}번째 할 일" autocomplete="off">
       <input class="field mn-who" data-mnt="${j}" data-mnk="who" value="${esc(t.who)}" placeholder="담당" aria-label="${j + 1}번째 할 일 담당" autocomplete="off">
       <input class="field mn-due" type="date" data-mnt="${j}" data-mnk="due" value="${esc(t.due)}" aria-label="${j + 1}번째 할 일 기한">
-      <button class="icon-btn tiny mn-x" type="button" data-mn-delt="${j}" aria-label="${j + 1}번째 할 일 빼기">✕</button></li>`).join('')}</ul>`;
+      <button class="icon-btn tiny mn-x" type="button" data-mn-delt="${j}" aria-label="${j + 1}번째 할 일 빼기">${ico('x')}</button></li>`).join('')}</ul>`;
 }
 const nextHTML = x => `<div class="mn-two" id="mnNext"><label class="yp-f"><span class="lab">날짜</span><input class="field" type="date" data-mnn="date" value="${esc(x.next.date)}"></label>
     <label class="yp-f"><span class="lab">안건</span><input class="field" data-mnn="topic" value="${esc(x.next.topic)}" placeholder="예) 체험학습 사전 교육" autocomplete="off"></label></div>`;
-const imgsHTML = () => `<div id="mnImgs">${M.images.length ? `<ul class="mn-imgs">${M.images.map((f, k) => `<li><span class="mn-img-n">${esc(f.name || `사진 ${k + 1}`)}</span><button class="icon-btn tiny mn-x" type="button" data-mn-img-del="${k}" aria-label="${esc(f.name || `사진 ${k + 1}`)} 빼기">✕</button></li>`).join('')}</ul>
+const imgsHTML = () => `<div id="mnImgs">${M.images.length ? `<ul class="mn-imgs">${M.images.map((f, k) => `<li><span class="mn-img-n">${esc(f.name || `사진 ${k + 1}`)}</span><button class="icon-btn tiny mn-x" type="button" data-mn-img-del="${k}" aria-label="${esc(f.name || `사진 ${k + 1}`)} 빼기">${ico('x')}</button></li>`).join('')}</ul>
     <p class="muted mn-hint">사진·스캔 ${M.images.length}개는 이름을 가릴 수 없어 그림 그대로 AI로 가요.</p>` : ''}</div>`;
 function recentHTML() {
   const l = listMinutes(), id = cur().id;
@@ -282,7 +283,7 @@ document.addEventListener('click', e => {
     x.agenda.push({ title: '', discussion: [], decisions: [] }); touch(x, 'agenda');
     renderKeep(`[data-mna="${x.agenda.length - 1}"]`);
   } else if (act === 'addTodo') {
-    if (x.todos.length >= MAX_TODOS) { toast(`할 일은 ${MAX_TODOS}개까지 넣을 수 있어요. 끝낸 할 일을 [✕]로 빼고 더해 주세요.`, 6000); return; }
+    if (x.todos.length >= MAX_TODOS) { toast(`할 일은 ${MAX_TODOS}개까지 넣을 수 있어요. 끝낸 할 일을 빼고 더해 주세요.`, 6000); return; }
     x.todos.push({ task: '', who: '', due: '', done: false }); touch(x, 'todos');
     renderKeep(`[data-mnt="${x.todos.length - 1}"][data-mnk="task"]`);
   } else if (act === 'copy') copyText(minutesText(x)).then(ok => toast(ok ? '회의록 글을 복사했어요. 쪽지·메신저에 붙여 넣으세요.' : '복사하지 못했어요'));

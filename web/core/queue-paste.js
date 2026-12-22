@@ -1,6 +1,7 @@
 /* 에듀파인에 차례로 붙여넣기 (스펙 2026-11-03 3장, Windows 앱): 품의·공문 기안의 조각(제목·품의 사유·산출 내역…)을
    받아 두고, 브라우저에서 칸을 누르고 Ctrl+V를 누를 때마다 다음 조각을 붙임(앱 Rust queue_arm).
    저장·결재·상신은 늘 선생님이 누름. 나이스 자동 붙여넣기와 Ctrl+V를 같이 맡지 않음(ssam:paste-owner 알림) */
+import { ico } from './icons.js';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const OPT = 'ssam:queue';
 const core = () => (window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core : null);
@@ -84,7 +85,7 @@ function render() {
   const nx = nextFilled(Q.next), live = Q.state === 'armed' || Q.state === 'arming';
   const list = `<ol class="qp-list">${Q.items.map((x, i) => {
     const st = !filled(i) ? 'empty' : i < Q.next || (Q.state === 'end') ? 'done' : i === nx && live ? 'next' : '';
-    return `<li class="qp-${st || 'wait'}"><button type="button" data-qp-go="${i}"${filled(i) && live ? '' : ' disabled'}>${st === 'done' ? '✓ ' : st === 'next' ? '▶ ' : ''}<b>${esc(x.label)}</b><span class="muted">${filled(i) ? esc(short(x.text)) : '(비어 있어 건너뜀)'}</span></button></li>`;
+    return `<li class="qp-${st || 'wait'}"><button type="button" data-qp-go="${i}"${filled(i) && live ? '' : ' disabled'}>${st === 'done' ? ico('check') : st === 'next' ? ico('play') : ''}<b>${esc(x.label)}</b><span class="muted">${filled(i) ? esc(short(x.text)) : '(비어 있어 건너뜀)'}</span></button></li>`;
   }).join('')}</ol>`;
   let body = '', acts = '';
   if (live) {
@@ -93,7 +94,7 @@ function render() {
       ${Q.note ? `<p class="muted warn">방금 Ctrl+V를 누른 곳(${esc(Q.note)})은 브라우저가 아니어서 평소처럼 붙여넣었어요.</p>` : ''}
       <label class="neis-row chk"><input type="checkbox" data-qp-any ${opts().anyWindow ? 'checked' : ''}><span>브라우저가 아닌 창(가상 PC 등)에서도 쓰기</span></label>
       <p class="muted">${Q.state === 'arming' ? '<span class="spin"></span>준비하는 중…' : `저장·결재는 선생님이 눌러 주세요 · 쓰지 않으면 <span class="num" data-qpleft></span> 뒤에 꺼져요`}</p>`;
-    acts = `<button class="btn" type="button" data-qp="prev"${Q.next > 0 ? '' : ' disabled'}>◀ 앞으로</button><button class="btn" type="button" data-qp="skip"${nx >= 0 ? '' : ' disabled'}>건너뛰기 ▶</button><button class="btn" type="button" data-qp="close">닫기</button>`;
+    acts = `<button class="btn" type="button" data-qp="prev"${Q.next > 0 ? '' : ' disabled'}>${ico('left')}앞으로</button><button class="btn" type="button" data-qp="skip"${nx >= 0 ? '' : ' disabled'}>건너뛰기${ico('right')}</button><button class="btn" type="button" data-qp="close">닫기</button>`;
   } else if (Q.state === 'end') {
     body = `<p class="neis-ok"><b>다 넣었어요</b></p><p class="muted">에듀파인에서 내용을 확인하고 저장·결재는 선생님이 눌러 주세요.</p>${list}`;
     acts = `<button class="btn" type="button" data-qp="again">처음부터 다시</button><button class="btn primary" type="button" data-qp="close">닫기</button>`;
@@ -104,7 +105,7 @@ function render() {
     body = `<p class="muted err">${esc(Q.msg || '멈췄어요')}</p>`;
     acts = `${Q.items.length && Q.items.length <= QUEUE_MAX && nextFilled(0) >= 0 ? '<button class="btn primary" type="button" data-qp="resume">다시 준비</button>' : ''}<button class="btn" type="button" data-qp="close">닫기</button>`;
   }
-  box.innerHTML = `<div class="neis-h"><h3>에듀파인에 차례로 붙여넣기${Q.title ? `<small>${esc(Q.title)}</small>` : ''}</h3><button class="icon-btn" type="button" data-qp="close" aria-label="닫기" title="닫기">✕</button></div>
+  box.innerHTML = `<div class="neis-h"><h3>에듀파인에 차례로 붙여넣기${Q.title ? `<small>${esc(Q.title)}</small>` : ''}</h3><button class="icon-btn" type="button" data-qp="close" aria-label="닫기" title="닫기">${ico('x')}</button></div>
     <div class="neis-b">${body}</div><div class="neis-a">${acts}</div>`;
   tick();
   clearInterval(Q.timer); Q.timer = null;

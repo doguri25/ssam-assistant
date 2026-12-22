@@ -5,6 +5,7 @@
    체험 중: 화면 위 「체험 중 · [체험 끝내기]」 띠가 늘 보임. 백업·불러오기·새 학년도·학년도 옮기기는 설정 › 학년도가 막음(DEMO_WAIT).
    끝내기: 원래 학년도로 옮김 → 체험용 보관 자료 지움 → demo 지움(메뉴마다 마지막 탭도 들어오기 전대로) → 다시 열고 「원래 자료로 돌아왔어요」.
    선생님 자료는 그동안 보관함에 그대로 있고, 돌아오면 학년도 자료(ssam: 키)가 들어가기 전과 글자 하나까지 같음 */
+import { ico } from './icons.js';
 import { DEMO_YEAR, demoOf, getYears } from './years.js';
 import { moveYear, switchError, getArchive, safeLS } from './year-switch.js';
 import { tourSteps } from './tour-steps.js';
@@ -118,7 +119,7 @@ function drawBand() {
     el.setAttribute('role', 'region'); el.setAttribute('aria-label', '체험 중');
     document.body.prepend(el);
   }
-  el.innerHTML = `<p class="tour-band-t"><span class="tour-band-ic" aria-hidden="true">▶</span><b>체험 중</b><span class="tour-band-s"> · 지어낸 자료예요. 선생님 자료는 보관함에 그대로 있어요.</span></p>
+  el.innerHTML = `<p class="tour-band-t"><span class="tour-band-ic" aria-hidden="true">${ico('play')}</span><b>체험 중</b><span class="tour-band-s"> · 지어낸 자료예요. 선생님 자료는 보관함에 그대로 있어요.</span></p>
     <span class="tour-band-b"><button type="button" class="btn" data-tour="steps">안내 보기</button><button type="button" class="btn primary" data-tour="exit">체험 끝내기</button></span>`;
 }
 

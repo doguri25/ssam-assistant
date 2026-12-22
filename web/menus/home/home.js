@@ -2,6 +2,7 @@
    파일 놓는 칸(끌어 놓기·[파일 고르기] → core/inbox.js receive — 쌤 버튼과 같은 길, 화면의 주 버튼은 이것 하나),
    카드 3개(공문 기한·오늘 수업·교과캠프 출석 — 오늘 캠프 수업이 없으면 캠프 카드는 숨김), 이어서 하기(5줄까지, core/brief-data.js와 같은 줄).
    다 비었으면(처음 쓰는 선생님) 시작 안내 3단계. 셈은 home-model.js(화면 없음), 저장은 각 메뉴 모델 그대로 */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { receive } from '../../core/inbox.js';
 import { get, FULL_MSG } from '../../core/store.js';
@@ -69,7 +70,7 @@ function headHTML(d) {
     <div class="hm-head-t"><p class="hm-date">${esc(H.dateLine(d.t, y, { demo }))}</p><h2 id="hmTitle">${esc(H.headline(n))}</h2></div>
     <div class="hm-head-b">${tour}<button type="button" class="btn tonal hm-month" data-month-open aria-haspopup="dialog">${CAL}한 달 달력</button>
     <button type="button" class="hm-ai ${a.ok ? 'ok' : 'need'}" data-hm-go="ai" aria-label="사용 중인 AI: ${esc(a.ok ? `${a.name} 준비됨` : '정해 주세요')} (설정 › AI로 가기)">
-      <span class="hm-ai-dot" aria-hidden="true">${a.ok ? '✓' : '!'}</span><span>${a.ok ? `${esc(a.name || 'AI')} · 준비됨` : 'AI를 정해 주세요'}</span></button></div>
+      <span class="hm-ai-dot" aria-hidden="true">${ico(a.ok ? 'check' : 'warn')}</span><span>${a.ok ? `${esc(a.name || 'AI')} · 준비됨` : 'AI를 정해 주세요'}</span></button></div>
   </header>`;
 }
 const dropHTML = () => `<div class="hm-drop" id="hmDrop" data-hm-drop>
@@ -81,7 +82,7 @@ const dropHTML = () => `<div class="hm-drop" id="hmDrop" data-hm-drop>
 /* 공문 기한 + 회의 할 일(회의록, 같은 모양 — 누르면 그 회의록): 오늘·D-n 먼저 가까운 차례, 지난 것은 그 뒤(H.dueOrder) */
 const badgeHTML = x => `<span class="hm-badge t-${x.tone}" title="${esc(x.note)}">${x.sym ? `<span aria-hidden="true">${x.sym}</span>` : ''}${esc(x.badge)}<span class="sr-only"> (${esc(x.note)})</span></span>`;
 function gmHTML(d) {
-  const lines = [...d.gm.map(x => ({ n: x.n, html: `<button type="button" class="hm-line" data-hm-go="gongmun">${badgeHTML(x)}<span class="hm-line-t">${esc(x.title)}</span></button>` })),
+  const lines = [...d.gm.map(x => ({ n: x.n, html: `<button type="button" class="hm-line" data-hm-gm="${esc(x.id)}">${badgeHTML(x)}<span class="hm-line-t">${esc(x.title)}</span></button>` })),
     ...d.mn.map(x => ({ n: x.n, html: `<button type="button" class="hm-line" data-hm-mn="${esc(x.id)}" title="${esc(x.meeting)}">${badgeHTML(x)}<span class="hm-line-t"><span class="hm-line-k">회의 할 일</span>${esc(x.title)}</span></button>` }))]
     .sort(H.dueOrder);
   const rows = lines.map(l => `<li>${l.html}</li>`).join('');
@@ -95,11 +96,11 @@ function lessonHTML(d) {
   if (c.state === 'none') body = '<p class="muted hm-none">진도표·시간표를 넣으면 보여요</p>';
   else if (c.state === 'off') body = `<p class="muted hm-none">${esc(c.off)} — 수업이 없는 날이에요</p>`;
   else if (c.state === 'empty') body = '<p class="muted hm-none">오늘은 시간표에 수업이 없어요</p>';
-  else body = `<ol class="hm-list hm-lessons">${c.rows.map(r => `<li class="hm-ls s-${r.status}${r.now ? ` is-${r.now}` : ''}"${r.now === 'now' ? ' aria-current="time"' : ''}>
+  else body = `<ol class="hm-list hm-lessons">${c.rows.map(r => `<li class="hm-ls s-${r.status}${r.now ? ` is-${r.now}` : ''}"${r.now === 'now' ? ' aria-current="time"' : ''}><button type="button" class="hm-ls-b" data-hm-go="today" title="오늘 수업에서 체크하기">
       <span class="hm-ls-p">${r.period}교시</span>
       <span class="hm-ls-main"><b>${esc(r.subject)}</b><span class="hm-ls-l">${esc(r.text)}</span></span>
       ${r.now ? `<span class="hm-now">${r.now === 'now' ? '지금' : '다음'}</span>` : ''}
-      ${r.label ? `<span class="hm-st s-${r.status}"><span aria-hidden="true">${r.sym}</span>${esc(r.label)}</span>` : ''}</li>`).join('')}</ol>`;
+      ${r.label ? `<span class="hm-st s-${r.status}"><span aria-hidden="true">${r.sym}</span>${esc(r.label)}</span>` : ''}</button></li>`).join('')}</ol>`;
   const link = c.state === 'none' ? '<button type="button" class="btn text" data-hm-go="progress">진도표·시수로</button>' : '<button type="button" class="btn text" data-hm-go="today">오늘 수업 열기</button>';
   return `<section class="hm-card hm-today" aria-labelledby="hmTodayH"><div class="hm-card-h"><h3 id="hmTodayH">오늘 수업</h3>${c.left ? `<span class="muted">남은 수업 ${c.left}</span>` : ''}</div>
     ${body}<div class="hm-card-f">${link}</div></section>`;
@@ -129,7 +130,7 @@ function contHTML(d) {
   if (brief === null) return '<section class="hm-cont" aria-labelledby="hmContH"><h3 id="hmContH">이어서 하기</h3><p class="muted hm-none"><span class="spin"></span>세는 중…</p></section>';
   if (!d.rows.length) return '';
   return `<section class="hm-cont" aria-labelledby="hmContH"><h3 id="hmContH">이어서 하기</h3>
-    <ul class="hm-rows">${d.rows.map((r, i) => `<li><button type="button" class="hm-row" data-hm-row="${i}"><span class="hm-row-t">${esc(r.text)}</span>${r.when ? `<span class="hm-when${r.hot ? ' hot' : ''}">${esc(r.when)}</span>` : ''}<span class="hm-row-go" aria-hidden="true">›</span></button></li>`).join('')}</ul></section>`;
+    <ul class="hm-rows">${d.rows.map((r, i) => `<li><button type="button" class="hm-row" data-hm-row="${i}"><span class="hm-row-t">${esc(r.text)}</span>${r.when ? `<span class="hm-when${r.hot ? ' hot' : ''}">${esc(r.when)}</span>` : ''}<span class="hm-row-go" aria-hidden="true">${ico('right')}</span></button></li>`).join('')}</ul></section>`;
 }
 function startHTML() {
   const a = aiState(), steps = H.starter({ aiReady: a.ok, roster: rosterCount() > 0 });
@@ -139,7 +140,7 @@ function startHTML() {
     drop: ['공문·평가계획·진도표를 위 칸에 놓으면 쌤비서가 알아보고 그 메뉴에서 해요.', '']
   };
   return `<section class="hm-start" aria-labelledby="hmStartH"><h3 id="hmStartH">처음이라면 이렇게 시작해요</h3>
-    <ol class="hm-steps">${steps.map((s, i) => `<li class="${s.done ? 'done' : ''}"><span class="hm-step-n" aria-hidden="true">${s.done ? '✓' : i + 1}</span>
+    <ol class="hm-steps">${steps.map((s, i) => `<li class="${s.done ? 'done' : ''}"><span class="hm-step-n" aria-hidden="true">${s.done ? ico('check') : i + 1}</span>
       <div class="hm-step-t"><b>${esc(s.text)}${s.done ? '<span class="sr-only"> (했어요)</span>' : ''}</b><span class="muted">${how[s.id][0]}</span>${how[s.id][1]}</div></li>`).join('')}</ol></section>`;
 }
 
@@ -158,7 +159,7 @@ function draw() {
 }
 /* 다시 그린 뒤에도 누르던 단추에 초점이 남게 */
 function keyOf(el) {
-  for (const a of ['data-hm-mark', 'data-hm-camp', 'data-hm', 'data-hm-row', 'data-hm-mn', 'data-hm-go']) if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
+  for (const a of ['data-hm-mark', 'data-hm-camp', 'data-hm', 'data-hm-row', 'data-hm-mn', 'data-hm-gm', 'data-hm-go']) if (el.hasAttribute(a)) return `[${a}="${CSS.escape(el.getAttribute(a))}"]`;
   return '';
 }
 async function refresh() {
@@ -189,6 +190,8 @@ function onClick(e) {
   }
   const mn = t.closest('[data-hm-mn]');
   if (mn) { goRoute({ to: 'minutes', id: mn.dataset.hmMn }); return; }
+  const gm = e.target.closest('[data-hm-gm]');
+  if (gm) { goRoute({ to: 'gongmun', id: gm.dataset.hmGm }); return; }
   const r = t.closest('[data-hm-row]');
   if (r) { const row = data().rows[+r.dataset.hmRow]; if (row) goRoute(row.route); return; }
   const m = t.closest('[data-hm-mark]');

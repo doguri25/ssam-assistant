@@ -4,6 +4,7 @@
          항목마다 근거자료(이 기기 IndexedDB forms('multi'))와 비고(「문서 제목 [번호, 날짜.]」), 기준 고치기, 양식 모양대로 한글·워드·PDF.
    정성: 기준 양식(정성 기준 + 자기실적평가서) 넣기 → 줄글 → [AI로 넣기](AI가 없으면 [넣기] — 낱말로 나눔) → 입력 필요 칸 채우기 → 교사 자기실적평가서.
    자료는 학년도 키 multi(multi-model.js). 학교·성명은 문서에만, AI로 가는 글은 가림(multi-ai.js maskFor). AI 일은 다른 메뉴로 가도 이어짐 */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
@@ -105,7 +106,7 @@ function itemHTML(it) {
       <ul class="mv-ev-list" aria-label="${name} 근거자료">${ev.map(x => `<li class="mv-evchip">
         <button class="mv-evchip-file" type="button" data-mv-evfile="${id}|${esc(x.id)}" title="「${esc(x.name)}」 내려받기" aria-label="「${esc(x.name)}」 파일 내려받기">${CLIP_SVG}</button>
         <input class="mv-evchip-label" data-mv-evlabel="${id}|${esc(x.id)}" value="${esc(x.label)}" size="${chipSize(x.label)}" aria-label="${esc(x.name)} 비고 글" title="${esc(x.label)}" autocomplete="off">
-        <button class="mv-evchip-del" type="button" data-mv-evdel="${id}|${esc(x.id)}" aria-label="${esc(x.name)} 빼기">×</button></li>`).join('')}
+        <button class="mv-evchip-del" type="button" data-mv-evdel="${id}|${esc(x.id)}" aria-label="${esc(x.name)} 빼기">${ico('x')}</button></li>`).join('')}
         <li class="mv-ev-addli"><button class="btn mv-ev-add" type="button" data-mv="evAdd" data-drop-pick data-item="${id}" title="PDF·한글·워드·사진, 5MB까지. ${NO_KID}"${n ? ' disabled' : ''}>${n ? '<span class="spin"></span>읽는 중…' : '+ 근거자료'}</button>
         <input type="file" id="mvEv-${id}" data-mv-evinput="${id}" hidden multiple accept="${EVIDENCE_ACCEPT}"></li></ul>
       <label class="yp-f"><span class="lab">비고${edited ? ' <span class="cls-tag">고친 글</span>' : ''}</span><textarea class="field" data-mv-note="${id}" rows="2" placeholder="근거자료를 넣으면 「• 문서 제목 [번호, 날짜.]」가 들어가요">${esc(st.quant.notes[it.id] || '')}</textarea></label>
@@ -161,7 +162,7 @@ function editHTML() {
       ${g.items.map((it, ii) => `<div class="mv-ei"><div class="row">${inp(`data-ce="iname" data-g="${gi}" data-i="${ii}"`, it.name, `${g.name} ${ii + 1}번째 항목 이름`)}${inp(`data-ce="imax" data-g="${gi}" data-i="${ii}" inputmode="decimal"`, fmtPts(it.max), `${it.name} 배점`, ' num')}<span class="muted">점 · ${kindWord[it.kind]}</span>
           <button class="btn text" type="button" data-mv="ceDelItem" data-g="${gi}" data-i="${ii}">항목 빼기</button></div>
         ${it.tiers.map((t, ti) => `<div class="row mv-et">${inp(`data-ce="tlabel" data-g="${gi}" data-i="${ii}" data-t="${ti}"`, t.label, `${it.name} ${ti + 1}번째 지표 글`)}${inp(`data-ce="tpoints" data-g="${gi}" data-i="${ii}" data-t="${ti}" inputmode="decimal"`, fmtPts(t.points), `${it.name} ${ti + 1}번째 지표 점수`, ' num')}<span class="muted">점</span>
-          <button class="icon-btn" type="button" data-mv="ceDelTier" data-g="${gi}" data-i="${ii}" data-t="${ti}" aria-label="${esc(it.name)} ${ti + 1}번째 지표 빼기">✕</button></div>`).join('')}
+          <button class="icon-btn" type="button" data-mv="ceDelTier" data-g="${gi}" data-i="${ii}" data-t="${ti}" aria-label="${esc(it.name)} ${ti + 1}번째 지표 빼기">${ico('x')}</button></div>`).join('')}
         <div class="row"><button class="btn text" type="button" data-mv="ceAddTier" data-g="${gi}" data-i="${ii}">+ 지표</button></div>
         <label class="yp-f"><span class="lab">증빙 안내·감점(비고)</span>${inp(`data-ce="iguide" data-g="${gi}" data-i="${ii}"`, it.guide, `${it.name} 증빙 안내`)}</label></div>`).join('')}
       <div class="row"><button class="btn" type="button" data-mv="ceAddItem" data-g="${gi}">+ 항목</button></div></fieldset>`).join('')}
@@ -198,7 +199,7 @@ function reportHTML(r, p) {
   const lines = (path, items) => {
     const list = items.length ? items : [''];
     return `<ul class="mv-lines">${list.map((x, k) => `<li><span class="muted">-</span><input class="field" data-mv-line="${esc(path)}" data-k="${k}" value="${esc(x)}" placeholder="${esc(k === 0 ? hintOf(r, path) : '')}" aria-label="${esc(path.split('.').slice(2).join('.'))} ${k + 1}번째 줄" autocomplete="off">
-      ${items.length ? `<button class="icon-btn" type="button" data-mv="lineDel" data-path="${esc(path)}" data-k="${k}" aria-label="${k + 1}번째 줄 지우기">✕</button>` : ''}</li>`).join('')}</ul>`;
+      ${items.length ? `<button class="icon-btn" type="button" data-mv="lineDel" data-path="${esc(path)}" data-k="${k}" aria-label="${k + 1}번째 줄 지우기">${ico('x')}</button>` : ''}</li>`).join('')}</ul>`;
   };
   return `<p class="banner ${n ? 'warn' : 'ok'} mv-need" data-mv-need><span class="grow">${needText(n)}</span><button class="btn text" type="button" data-mv="needGo"${n ? '' : ' hidden'}>첫 칸으로</button></p>
     <section class="yp-card"><h3>4. 평가자 기초 자료</h3>

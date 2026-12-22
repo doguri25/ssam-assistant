@@ -9,6 +9,7 @@
    회의록만 가리기 전 글(회의록 탭이 가려 보내고 돌아온 글에 이름을 되돌림 — 기록에는 가린 글).
    메뉴가 돌려준 상태('started'·'no-ai'·'busy'·'empty' …)대로 말함 — 시작하지 않았으면 「쓰고 있어요」라고 하지 않음.
    저장·결재·상신은 언제나 선생님이 직접 */
+import { ico } from './icons.js';
 import { get, set, remove } from './store.js';
 import { go, MENUS } from './shell.js';
 import * as ai from './ai.js';
@@ -70,7 +71,7 @@ function mount() {
   panel.setAttribute('aria-label', '쌤비서 채팅');
   panel.innerHTML = `<header class="chat-head"><b>쌤비서</b><span class="chat-sub">할 일을 말하거나 물어보세요</span>
       <button class="btn text tiny" type="button" data-chat="clear">지우기</button>
-      <button class="icon-btn chat-x" type="button" data-chat="close" aria-label="채팅 닫기" title="닫기(Esc)">×</button></header>
+      <button class="icon-btn chat-x" type="button" data-chat="close" aria-label="채팅 닫기" title="닫기(Esc)">${ico('x')}</button></header>
     <div class="chat-log" id="chatLog" aria-live="polite"></div>
     <form class="chat-in" id="chatForm" autocomplete="off">
       <button class="icon-btn chat-clip" type="button" data-chat="attach" aria-label="파일 넣기" title="파일 넣기(끌어 놓아도 돼요)">📎</button>

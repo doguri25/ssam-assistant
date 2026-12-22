@@ -1,6 +1,7 @@
 /* 평가 › 활동지 › [활동지 만들기] (스펙 2026-11-15-docedit-minutes-quiz §3): 고르기 → [만들기](AI 업무 plan) → 열린 문항(쓰기·그리기·생각 정리)과 ○·△ 기준 고치기
    ([이 문항 다시 만들기]·[문항 더하기]·[빼기]) → [이대로 활동지 만들기](문항·기준을 확정한 새 활동지를 엶 — 학생 활동지 스캔만 넣으면 지금처럼 채점),
    [학생 활동지 내려받기](한글·워드·PDF). 규칙·문서 모양은 activity-make.js, 고르기 칸은 make-pick.js. 학생 자료는 AI로 보내지 않음 */
+import { ico } from '../../../core/icons.js';
 import * as ai from '../../../core/ai.js';
 import { toast } from '../../../core/ui.js';
 import { aiRowHTML } from '../../../core/ai-roles.js';
@@ -52,7 +53,7 @@ function taskHTML(t) {
 }
 function html() {
   const S = syncSubjects(pick()), n = M.tasks.length;
-  const head = `<div class="un-top"><button class="btn text" type="button" data-ac="back">‹ 목록</button><b class="un-title">활동지 만들기</b></div>
+  const head = `<div class="un-top"><button class="btn text" type="button" data-ac="back">${ico('left')}목록</button><b class="un-title">활동지 만들기</b></div>
     ${introHTML('activity-make', '진도표 차시를 고르면 AI가 쓰기·그리기·생각 정리 문항과 ○·△ 기준을 만들어요. [이대로 활동지 만들기]를 누르면 기준이 정해진 활동지가 생겨서, 학생 활동지 스캔만 넣으면 채점해요.')}`;
   const card = `<div class="yp-card mk-card"><h3>무엇으로 만들까요</h3>${pickHTML(S)}${aiRowHTML('plan')}
     ${aiNoteHTML('AI에는 교과·학년, 고른 차시(단원·차시 이름·교과서 쪽)나 직접 쓴 범위, 문항 수·종류·수준만 보내요. 직접 쓴 범위의 교직원 이름·전화번호는 가려 보내요. 학생 이름·활동지 같은 학생 자료는 보내지 않아요.')}

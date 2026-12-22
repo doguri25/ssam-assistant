@@ -1,6 +1,7 @@
 /* 한 달 달력 화면 (스펙 2026-11-19-month-calendar-design): 메뉴마다 이미 있는 날짜(학사일정·공문 기한·연수·예산 마감·기초학력 수업·쪽지 회신·회의 할 일)를
    모아(gatherMonth) 한 달 달력 시트로. 규칙은 month-model.js. [data-month-open]이 달린 단추(오늘 화면 머리·공문 기한 카드)·「쌤」 채팅이 openMonth를 부름.
    날짜를 누르면 그날 목록, 줄을 누르면 그 메뉴로(goRoute). AI를 부르지 않음 */
+import { ico } from '../../core/icons.js';
 import { get } from '../../core/store.js';
 import { listEvents } from '../../core/calendar.js';
 import { goRoute } from '../../core/brief-data.js';
@@ -49,14 +50,14 @@ function dayHTML(items) {
   const head = `<h4 class="mc-dh">${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 (${DOW[dow]})</h4>`;
   if (!list.length) return `${head}<p class="muted mc-none">이날은 넣은 일정·기한이 없어요</p>`;
   return `${head}<ul class="mc-dl">${list.map((r, i) => `<li>${r.route
-    ? `<button type="button" class="mc-it k-${r.kind}${r.hot ? ' hot' : ''}" data-mc-go="${i}"><span class="mc-k">${esc(M.kindLabel(r.kind))}</span><span class="mc-t">${esc(r.text)}</span><span class="mc-arrow" aria-hidden="true">›</span></button>`
+    ? `<button type="button" class="mc-it k-${r.kind}${r.hot ? ' hot' : ''}" data-mc-go="${i}"><span class="mc-k">${esc(M.kindLabel(r.kind))}</span><span class="mc-t">${esc(r.text)}</span><span class="mc-arrow" aria-hidden="true">${ico('right')}</span></button>`
     : `<div class="mc-it k-${r.kind}"><span class="mc-k">${esc(M.kindLabel(r.kind))}</span><span class="mc-t">${esc(r.text)}</span></div>`}</li>`).join('')}</ul>`;
 }
 function bodyHTML() {
   const items = M.monthItems(st.d, st.ym, st.t), n = M.monthCount(items, st.ym);
   const weeks = M.monthGrid(st.ym);
-  return `<div class="mc-head"><button type="button" class="btn text mc-nav" data-mc="prev" aria-label="지난달">‹</button><h3 id="mcTitle" aria-live="polite">${M.monthTitle(st.ym)}</h3>
-      <button type="button" class="btn text mc-nav" data-mc="next" aria-label="다음 달">›</button><span class="grow"></span>
+  return `<div class="mc-head"><button type="button" class="btn text mc-nav" data-mc="prev" aria-label="지난달">${ico('left')}</button><h3 id="mcTitle" aria-live="polite">${M.monthTitle(st.ym)}</h3>
+      <button type="button" class="btn text mc-nav" data-mc="next" aria-label="다음 달">${ico('right')}</button><span class="grow"></span>
       ${M.monthOf(st.t) !== st.ym ? '<button type="button" class="btn text tiny" data-mc="now">이번 달</button>' : ''}<button type="button" class="btn text tiny" data-close>닫기</button></div>
     <p class="muted mc-sum">${n ? `이달 일정·기한 ${n}개` : '이달에는 넣은 일정·기한이 없어요'} · 날짜를 누르면 그날 것을, 줄을 누르면 그 메뉴로 가요</p>
     <div class="mc-legend" aria-hidden="true">${M.KINDS.filter(([k]) => k !== 'off').map(([k, l]) => `<span><i class="k-${k}"></i>${l}</span>`).join('')}</div>

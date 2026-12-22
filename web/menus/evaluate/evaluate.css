@@ -115,7 +115,8 @@ main{flex:1;min-height:0;overflow:auto}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .field{flex:1;min-width:180px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-s);padding:9px 12px;outline:none}
 .field:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-textarea.field{min-height:200px;resize:vertical;width:100%;line-height:1.55;font-size:13px}
+textarea.field:not([rows]){min-height:200px}
+textarea.field{resize:vertical;width:100%;line-height:1.55;font-size:13px}
 .files{display:grid;gap:4px;max-height:360px;overflow:auto;margin:0;padding:0;list-style:none}
 .files button{width:100%;display:flex;align-items:center;gap:12px;border:0;background:transparent;border-radius:var(--r-s);padding:10px 10px;text-align:left}
 .files button:hover{background:var(--surface2)}
@@ -313,8 +314,6 @@ input.field.num.sm{width:84px}
 .kwg:last-child{border-bottom:1px solid var(--line2)}
 .kwg-sum{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer;list-style:none;font-size:13px;color:var(--ink2)}
 .kwg-sum::-webkit-details-marker{display:none}
-.kwg-sum::before{content:'▸';font-size:11px;color:var(--ink3);width:12px}
-.kwg[open]>.kwg-sum::before{content:'▾'}
 .kwg-sum:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .kwg-name{font-weight:700;color:var(--ink)}
 .kwg-n{color:var(--accent-ink);font-weight:600}
@@ -578,7 +577,7 @@ input.field.num.sm{width:84px}
 .ratio input.field.num.sm{width:64px}
 .ratio small{color:var(--ink3);margin-left:auto}
 .btn.tiny{padding:2px 6px;font-size:12px}
-.icon-btn.tiny{width:22px;height:22px}
+.icon-btn.tiny{width:28px;height:28px}
 .icon-btn.tiny svg{width:14px;height:14px}
 @media (pointer:coarse){.icon-btn.tiny{width:34px;height:34px}.icon-btn.tiny svg{width:16px;height:16px}} /* 손가락으로 누르는 화면 */
 .icon-btn.armed{background:var(--err-soft);color:var(--err)}

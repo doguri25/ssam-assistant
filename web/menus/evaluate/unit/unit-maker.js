@@ -1,6 +1,7 @@
 /* 평가 › 단원평가 › [문항 만들기] (스펙 2026-11-15-docedit-minutes-quiz §3): 고르기 → [만들기](AI 업무 plan) → 문항 카드 고치기
    ([이 문항 다시 만들기]·[문항 더하기]·[빼기]) → [평가 만들기](정답이 채워진 새 단원평가를 1단계로 엶 — 학생 문제지 스캔만 넣으면 지금처럼 채점),
    [문제지 내려받기]·[정답지 내려받기](한글·워드·PDF). 규칙·문서 모양은 unit-make.js, 고르기 칸은 make-pick.js. 학생 자료는 AI로 보내지 않음 */
+import { ico } from '../../../core/icons.js';
 import * as ai from '../../../core/ai.js';
 import { toast } from '../../../core/ui.js';
 import { aiRowHTML } from '../../../core/ai-roles.js';
@@ -61,7 +62,7 @@ function itemHTML(it) {
 const sumText = () => { const t = keyTotal(M.items); return `${M.items.length}문항 · 배점 합 ${t}점${t !== 100 ? ' (100점이 아니에요)' : ''}`; };
 function html() {
   const S = syncSubjects(pick()), n = M.items.length, making = M.busy === 'make';
-  const head = `<div class="un-top"><button class="btn text" type="button" data-un="back">‹ 단원평가</button><b class="un-title">문항 만들기</b></div>
+  const head = `<div class="un-top"><button class="btn text" type="button" data-un="back">${ico('left')}단원평가</button><b class="un-title">문항 만들기</b></div>
     ${introHTML('unit-make', '진도표 차시를 고르면 AI가 단원평가 문항을 만들어요. 고친 뒤 [평가 만들기]를 누르면 정답이 채워진 단원평가가 생겨서, 학생 문제지 스캔만 넣으면 채점해요.')}`;
   const pickCard = `<div class="yp-card mk-card" id="mkPickCard"><h3>무엇으로 만들까요</h3>${pickHTML(S)}${aiRowHTML('plan')}
     ${aiNoteHTML('AI에는 교과·학년, 고른 차시(단원·차시 이름·교과서 쪽)나 직접 쓴 범위, 문항 수·유형·수준만 보내요. 직접 쓴 범위의 교직원 이름·전화번호는 가려 보내요. 학생 이름·답안 같은 학생 자료는 보내지 않아요.')}

@@ -36,9 +36,17 @@ export async function gather(t = today()) {
 async function optional(path, name) {
   try { const m = await import(path); return typeof m[name] === 'function' ? m[name] : null; } catch (e) { return null; }
 }
+/* 그 줄·카드를 보이게 하고 잠깐 표시함(접힌 묶음 안이면 펼침) */
+export function spot(el) {
+  if (!el) return;
+  for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+  el.scrollIntoView({ block: 'center' });
+  el.classList.remove('spot'); void el.offsetWidth; el.classList.add('spot');
+  setTimeout(() => el.classList.remove('spot'), 1800);
+}
 export async function goRoute(r) {
   if (!r) return;
-  if (r.to === 'gongmun') go('etc', 'gongmun');
+  if (r.to === 'gongmun') { go('etc', 'gongmun'); if (r.id) spot(document.querySelector(`section[data-menu="etc"] [data-gm-id="${CSS.escape(r.id)}"]`)); }
   else if (r.to === 'minutes') { const fn = await optional('../menus/etc/minutes.js', 'openMinutes'); if (fn) fn(r.id); else go('etc', 'minutes'); }
   else if (r.to === 'event') {
     go('plan', 'event');

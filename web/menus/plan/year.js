@@ -1,5 +1,6 @@
 /* 계획 › 연간계획: 1 자료 넣기 → 2 작년 평가 → 3 지침 점검 → 4 초안 → 5 일정 (PRD 5.3).
    AI 답은 시작할 때의 계획 id에 저장해서, 그사이 다른 계획·메뉴로 가도 섞이지 않음 */
+import { ico } from '../../core/icons.js';
 import { onFlush } from '../../core/store.js';
 import { onEnter, go as goMenu } from '../../core/shell.js';
 import { registerInbox } from '../../core/inbox.js';
@@ -123,7 +124,7 @@ function renderMain() {
   const step = plan.step;
   const body = step === 1 ? step1() : step === 2 ? step2() : step === 3 ? step3() : step === 4 ? step4() : step5();
   main.innerHTML = stepsHTML(STEPS, step, plan.maxStep)
-    + (step >= 2 && step <= 4 ? aiRowHTML('plan') + aiNoteHTML('넣은 자료와 업무 칸을 보내요. 교직원 이름·전화번호는 ○○○로 가려서 보내요.') : '')
+    + (step >= 2 && step <= 4 ? '<div class="ai-line">' + aiRowHTML('plan') + aiNoteHTML('넣은 자료와 업무 칸을 보내요. 교직원 이름·전화번호는 ○○○로 가려서 보내요.') + '</div>' : '')
     + (errs[plan.id] ? `<div class="banner err" role="alert"><span class="grow">${esc(errs[plan.id])}</span></div>` : '')
     + body
     + `<div class="row yp-nav">${step > 1 ? '<button class="btn" type="button" data-y="prev">이전</button>' : ''}<span class="grow"></span>${step < 5 ? '<button class="btn primary" type="button" data-y="next">다음</button>' : ''}</div>`
@@ -226,7 +227,7 @@ function step4() {
         <td><input class="field" data-bud="${j}" data-f="name" value="${esc(b.name)}" aria-label="항목"></td>
         <td><input class="field num" data-bud="${j}" data-f="amount" value="${b.amount}" inputmode="numeric" aria-label="금액"></td>
         <td><input class="field" data-bud="${j}" data-f="note" value="${esc(b.note)}" aria-label="비고"></td>
-        <td><button class="icon-btn" type="button" data-budel="${j}" aria-label="이 항목 빼기">×</button></td></tr>`).join('')}</tbody>
+        <td><button class="icon-btn" type="button" data-budel="${j}" aria-label="이 항목 빼기">${ico('x')}</button></td></tr>`).join('')}</tbody>
         <tfoot><tr><td>합계</td><td class="num" id="ypBudSum">${won(sum)}</td><td colspan="2"></td></tr></tfoot></table></div>
         <div class="row"><button class="btn text" type="button" data-y="budAdd">+ 항목 더하기</button></div></section>`;
     return `<section class="yp-sec">${h}<textarea class="field${hasOpen(plan, k) ? ' rv-mark' : ''}" data-sec="${k}" rows="${k === 'details' ? 8 : 4}" aria-label="${esc(label)}">${esc(d[k] || '')}</textarea></section>`;
@@ -251,7 +252,7 @@ function step5() {
       <td><input class="field" type="date" data-date="${i}" value="${esc(x.date)}" aria-label="${i + 1}번째 일정 날짜"></td>
       <td><input class="field" data-title="${i}" value="${esc(x.title)}" aria-label="${i + 1}번째 일정 내용"></td>
       <td class="yp-check">${c.html}</td>
-      <td><button class="icon-btn" type="button" data-schdel="${i}" aria-label="이 일정 빼기">×</button></td></tr>`;
+      <td><button class="icon-btn" type="button" data-schdel="${i}" aria-label="이 일정 빼기">${ico('x')}</button></td></tr>`;
   }).join('');
   const fin = plan.status === 'final';
   return `<div class="yp-card">

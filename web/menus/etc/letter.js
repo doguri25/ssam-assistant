@@ -2,6 +2,7 @@
    학교 양식에 맞춘 가정통신문(.hwpx 양식은 모양 그대로, .hwp·기본 양식은 글 짜임만), 알림 앱용 짧은 글, 발송 기안.
    양식은 IndexedDB(form-store.js), 글은 학년도 자료(letter-model.js). 원본 공문 파일은 저장하지 않음(글만).
    번역본(스펙 2026-11-06 K, letter-translate.js): 다문화 가정용 원문과 나란히 문서, 언어마다 저장. 다른 메뉴는 openLetterTranslate(lang)로 엶 */
+import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import { parseTableLines } from '../../core/body-table.js';
@@ -295,7 +296,7 @@ const formsHTML = () => {
     <p class="muted" style="margin:0">${F.form && F.form.rec.kind === 'hwpx' ? '이 양식의 머리·로고·학교장 줄은 그대로 두고 제목·본문·날짜만 바꿔 넣어요.' : F.form ? '.hwp 양식은 글 짜임만 따라요. 한글에서 .hwpx로 저장해 넣으면 모양까지 살아요.' : '학교 가정통신문 양식(.hwpx·.hwp)을 한 번 넣으면 저장해 두고 다음부터 바로 써요.'}</p>`;
 };
 const srcHTML = x => (x.sources.length ? `<ul class="rp-src" id="lfSrc">${x.sources.map((s, i) => `<li><span class="rp-name" title="${esc(s.name)}">${esc(s.name)}</span><span class="muted">${s.text.length.toLocaleString('ko-KR')}자</span>
-    <button class="icon-btn tiny" type="button" data-lf-del="${i}" aria-label="${esc(s.name)} 빼기" title="빼기">✕</button></li>`).join('')}</ul>` : '<p class="muted" id="lfSrc" style="margin:0">상위기관 공문·계획 파일을 넣으면 그 내용을 따라 써요(선택).</p>');
+    <button class="icon-btn tiny" type="button" data-lf-del="${i}" aria-label="${esc(s.name)} 빼기" title="빼기">${ico('x')}</button></li>`).join('')}</ul>` : '<p class="muted" id="lfSrc" style="margin:0">상위기관 공문·계획 파일을 넣으면 그 내용을 따라 써요(선택).</p>');
 /* 본문 표 미리보기(「|」 줄이 있을 때만) */
 function tablesHTML(body) {
   const ts = parseTableLines(body).filter(p => p.type === 'table');
@@ -333,7 +334,7 @@ function collectHTML(x) {
     ${rows.length ? `<div class="yp-tbl-wrap"><table class="yp-tbl lf-rc"><thead><tr><th>번호</th>${opts.map(o => `<th>${esc(o.name)}</th>`).join('')}<th></th></tr></thead><tbody>
       ${order.map(({ r, i }) => `<tr data-rc-row="${i}" class="${r.warn ? 'warn' : ''}"><td><input class="field" type="number" min="1" max="99" data-rc-no="${i}" value="${r.no == null ? '' : r.no}" aria-label="번호" title="${r.warn === 'dup' ? '같은 번호가 또 있어요' : r.warn === 'none' ? '번호를 못 읽었어요' : ''}"></td>
         ${opts.map(o => `<td><select class="field${r.unsure.includes(o.name) ? ' unsure' : ''}" data-rc-a="${i}" data-rc-f="${esc(o.name)}" aria-label="${esc(o.name)}${r.unsure.includes(o.name) ? ' (확인 필요)' : ''}"${r.unsure.includes(o.name) ? ' aria-invalid="true" title="AI가 확실히 읽지 못했어요. 확인해 주세요"' : ''}><option value="">(표시 없음)</option>${o.options.map(v => `<option${r.answers[o.name] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></td>`).join('')}
-        <td>${r.b && r.b === RC.batch && RC.pages[r.pg] ? `<button class="btn text tiny" type="button" data-rc-view="${i}" title="이 줄의 스캔 보기">${r.pg + 1}장</button>` : ''}<button class="icon-btn tiny" type="button" data-rc-del="${i}" aria-label="이 줄 빼기">✕</button></td></tr>`).join('')}</tbody></table></div>
+        <td>${r.b && r.b === RC.batch && RC.pages[r.pg] ? `<button class="btn text tiny" type="button" data-rc-view="${i}" title="이 줄의 스캔 보기">${r.pg + 1}장</button>` : ''}<button class="icon-btn tiny" type="button" data-rc-del="${i}" aria-label="이 줄 빼기">${ico('x')}</button></td></tr>`).join('')}</tbody></table></div>
       <p style="margin:0">${t.map(z => `<b>${esc(z.name)}</b> ${z.counts.map(([o, n]) => `${esc(o)} ${n}명`).join(' · ')}${z.blank ? ` · 표시 없음 ${z.blank}명` : ''}`).join('<br>')}</p>
       <p style="margin:0">${miss.length ? `미제출: ${miss.join(', ')}번` : '모두 냈어요'} <span class="muted">(낸 회신서 ${rows.length}장${allowed ? '' : ' · 설정 › 학급 명단에 학생 수를 넣으면 미제출이 정확해요'})</span></p>
       <div class="row"><button class="btn" type="button" data-lf="rcCopy">표 복사</button>${exportButton('data-lf="rcExport"')}<button class="btn text" type="button" data-lf="rcClear">표 비우기</button></div>` : ''}

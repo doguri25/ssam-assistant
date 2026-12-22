@@ -1,6 +1,7 @@
 /* 평가 › 활동지 › [수업 아이디어] (스펙 2026-11-18-lesson-idea-design): 고르기(진도표 차시 — make-pick.js, 학급 화면은 고치지 않음) → [아이디어 만들기](AI 업무 plan)
    → 아이디어 카드(흐름·준비물·살펴볼 것) → [이 아이디어로 활동지 만들기](activity-maker startFromIdea)·[복사]·내려받기·[다시 만들기].
    최근 받은 아이디어 5묶음은 학년도 자료(activity:ideas). 규칙은 idea-make.js. 학생 자료는 AI로 보내지 않음 */
+import { ico } from '../../../core/icons.js';
 import * as ai from '../../../core/ai.js';
 import { get, set } from '../../../core/store.js';
 import { toast, copyText } from '../../../core/ui.js';
@@ -44,7 +45,7 @@ function ideaHTML(i) {
 }
 function html() {
   const S = syncSubjects(pick()), n = I.ideas.length, sets = listIdeaSets();
-  const head = `<div class="un-top"><button class="btn text" type="button" data-ac="back">‹ 목록</button><b class="un-title">수업 아이디어</b></div>
+  const head = `<div class="un-top"><button class="btn text" type="button" data-ac="back">${ico('left')}목록</button><b class="un-title">수업 아이디어</b></div>
     ${introHTML('activity-idea', '진도표 차시를 고르면 AI가 서로 다른 수업 아이디어(흐름·준비물·살펴볼 것)를 내요. 마음에 드는 아이디어는 [이 아이디어로 활동지 만들기]로 ○·△ 기준까지 정해진 활동지가 돼요.')}`;
   const recent = sets.length ? `<div class="row idea-recent"><span class="muted">최근 수업 아이디어</span>${sets.map(s => `<button class="chip" type="button" data-ix="open" data-id="${esc(s.id)}">${esc(whereOf(s.meta) || '수업 아이디어')} · ${md(s.at)}</button>`).join('')}</div>` : '';
   const card = `<div class="yp-card mk-card"><h3>어느 차시의 수업인가요</h3>${pickHTML(S)}${aiRowHTML('plan')}

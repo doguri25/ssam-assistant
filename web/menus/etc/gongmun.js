@@ -1,6 +1,7 @@
 /* 문서·소통 › 공문 처리 (스펙 2026-11-04 5장): 공문(파일·글)을 넣으면 AI가 제출 기한·할 일을 뽑고, 기한 차례 목록에서 할 일을 체크.
    [쪽지][가정통신문][품의][결과 보고]로 그 공문을 들고 넘어감. 기한은 학사일정(달력)·오늘 수업 띠에도.
    원본 파일은 저장하지 않음(명단·전화번호 줄을 뺀 글만, gongmun-model.js) */
+import { ico } from '../../core/icons.js';
 import { onEnter } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
@@ -117,7 +118,7 @@ function docHTML(d, t) {
     ${d.summary ? `<p class="gm-sum">${esc(d.summary)}</p>` : ''}
     <div class="row gm-due"><label class="yp-f"><span class="lab">제출 기한${d.dueNote ? ` <span class="muted">(${esc(d.dueNote)})</span>` : ''}</span><input class="field" type="date" data-gm-due value="${esc(d.due)}"></label></div>
     <ul class="gm-tasks">${d.tasks.map((x, i) => `<li class="${x.done ? 'done' : ''}"><label><input type="checkbox" data-gm-task="${i}"${x.done ? ' checked' : ''}><span>${esc(x.text)}</span></label>
-      ${x.due ? `<span class="muted">${esc(ddayText(dday(x.due, t)))}</span>` : ''}<button class="icon-btn tiny" type="button" data-gm-tdel="${i}" aria-label="할 일 빼기">✕</button></li>`).join('')}</ul>
+      ${x.due ? `<span class="muted">${esc(ddayText(dday(x.due, t)))}</span>` : ''}<button class="icon-btn tiny" type="button" data-gm-tdel="${i}" aria-label="할 일 빼기">${ico('x')}</button></li>`).join('')}</ul>
     <div class="row gm-add"><input class="field" data-gm-tadd value="${esc(S.tadd[d.id] || '')}" placeholder="할 일 더하기(Enter)" aria-label="할 일 더하기" autocomplete="off"></div>
     ${d.done ? '' : trainHTML(d)}<div class="row gm-go">${KINDS.map(([k, l]) => `<button class="btn${d.kinds.includes(k) ? ' primary' : ''}" type="button" data-gm-go="${k}">${l}</button>`).join('')}
       <span class="grow"></span>${d.read || reading || !d.text.trim() ? '' : '<button class="btn text" type="button" data-gm-read>AI로 읽기</button>'}
@@ -259,7 +260,7 @@ document.addEventListener('keydown', e => {
   if (el.dataset.gmTadd == null || !d || !el.value.trim()) return;
   e.preventDefault();
   // 넘치면 저장할 때 빠지므로 더하지 않고 친 글은 칸에 둠
-  if (d.tasks.length >= MAX_TASKS) { toast(`할 일은 ${MAX_TASKS}개까지 넣을 수 있어요. 다 한 할 일을 [✕]로 빼고 더해 주세요.`, 6000); return; }
+  if (d.tasks.length >= MAX_TASKS) { toast(`할 일은 ${MAX_TASKS}개까지 넣을 수 있어요. 다 한 할 일을 빼고 더해 주세요.`, 6000); return; }
   d.tasks.push({ text: el.value.trim().slice(0, 120), due: '', done: false }); d.touched = true; putDoc(d); delete S.tadd[d.id]; render();
 });
 document.addEventListener('toggle', e => { if (box && e.target.classList && e.target.classList.contains('gm-done-box')) S.showDone = e.target.open; }, true);
