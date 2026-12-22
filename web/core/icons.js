@@ -17,6 +17,7 @@ export const icon = (name, size = 19) => `<svg aria-hidden="true" width="${size}
 export const ICO_PATH = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', plus: 'M12 5v14M5 12h14', warn: 'M12 4L2.8 19.5h18.4zM12 10v4M12 17h.01',
   left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', down: 'M6 9.5l6 6 6-6', up: 'M6 14.5l6-6 6 6', go: 'M5 12h14M13 6l6 6-6 6',
+  clip: 'M20.5 11.2l-8.4 8.4a5.2 5.2 0 0 1-7.4-7.4l8.6-8.5a3.5 3.5 0 0 1 4.9 4.9l-8.5 8.5a1.7 1.7 0 0 1-2.5-2.4l7.9-7.8', spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
   chat: 'M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.4A8.4 8.4 0 1 1 21 11.5z', file: 'M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14', play: 'M8 5.5l10.5 6.5L8 18.5z', half: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16', circle: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z'
 };
 export const ico = (name, cls = '') => `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${ICO_PATH[name] || ICON_PATH[name] || ICO_PATH.go}"/></svg>`;

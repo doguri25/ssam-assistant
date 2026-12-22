@@ -74,7 +74,7 @@ function mount() {
       <button class="icon-btn chat-x" type="button" data-chat="close" aria-label="채팅 닫기" title="닫기(Esc)">${ico('x')}</button></header>
     <div class="chat-log" id="chatLog" aria-live="polite"></div>
     <form class="chat-in" id="chatForm" autocomplete="off">
-      <button class="icon-btn chat-clip" type="button" data-chat="attach" aria-label="파일 넣기" title="파일 넣기(끌어 놓아도 돼요)">📎</button>
+      <button class="icon-btn chat-clip" type="button" data-chat="attach" aria-label="파일 넣기" title="파일 넣기(끌어 놓아도 돼요)">${ico('clip')}</button>
       <textarea class="field" id="chatText" rows="1" placeholder="할 일이나 궁금한 것을 써 주세요" aria-label="쌤비서에게 할 말"></textarea>
       <button class="btn primary" type="submit" id="chatSend">보내기</button></form>
     <div class="chat-drop" aria-hidden="true">여기에 놓으면 쌤비서가 알아서 해요</div>`;

@@ -5,6 +5,7 @@
    규칙·저장·문서는 rubric-model.js. evaluate.js(교과 평어·평가지 채점)는 window.SSAM.rubric으로 부름. 학생 자료는 AI로 보내지 않음 */
 import * as ai from '../../core/ai.js';
 import { toast } from '../../core/ui.js';
+import { ico } from '../../core/icons.js';
 import { get, FULL_MSG } from '../../core/store.js';
 import { makeRedactor } from '../../core/redact.js';
 import { readText, fileMessage } from '../../core/files.js';
@@ -88,7 +89,7 @@ function setupHTML() {
       <label class="rb-n"><span class="lab">채점 요소 수</span><select class="field" id="rbN" data-rbf="n"${dis}>${[2, 3, 4, 5].map(n => `<option value="${n}"${n === R.n ? ' selected' : ''}>${n}개</option>`).join('')}</select></label>
       <div class="rb-lv"><span class="lab" id="rbLvLab">수준</span><div class="seg" role="group" aria-labelledby="rbLvLab">
         <button type="button" data-rb-act="lv" data-lv="3" aria-pressed="${!four}"${dis}>3단계</button><button type="button" data-rb-act="lv" data-lv="4" aria-pressed="${four}"${dis}>4단계</button></div></div>
-      <button class="btn primary rb-make" type="button" data-rb-act="make"${dis}><span aria-hidden="true">✦</span> <span class="rb-make-t">${makeLabel()}</span></button>
+      <button class="btn primary rb-make" type="button" data-rb-act="make"${dis}>${ico('spark')} <span class="rb-make-t">${makeLabel()}</span></button>
     </div>
     <div class="ai-line">${aiRowHTML('plan')}${aiNoteHTML(NOTE)}</div>
     ${R.busy ? '<p class="muted rb-busy" id="rbBusy" role="status"><span class="spin"></span> AI가 기준표를 만들고 있어요…</p>' : ''}
