@@ -18,6 +18,7 @@ import { formSlotHTML, registerFormDoc } from '../../core/school-form.js';
 import { normDate, fmtDay } from './message-ai.js';
 import { KINDS, kindLabel, redactInput, minutesPrompt, validMinutes, backAll, normMinutes, keepFields, keptKeys, minutesText, minutesDoc, docName, MAX_TEXT, MAX_AGENDA, MAX_LINES, MAX_TODOS } from './minutes-ai.js';
 import { sameText, askReread } from './reread.js';
+import { ask } from '../../core/ask.js';
 import { blankMinutes, hasContent, listMinutes, getMinutes, saveMinutes, removeMinutes, currentId, setCurrent, MAX_MINUTES } from './minutes-model.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -253,10 +254,12 @@ document.addEventListener('click', e => {
   const del = t.closest('[data-mn-del]');
   if (del) {
     const r = listMinutes().find(y => y.id === del.dataset.mnDel);
-    if (!r || !confirm(`「${r.title || '제목 없는 회의록'}」 회의록을 지울까요? 할 일도 「오늘」 화면에서 빠져요.`)) return;
-    gone.add(r.id); removeMinutes(r.id);
-    if (r.id === x.id) { newRecord(); return; }
-    refreshRecent(); return;
+    if (r) ask({ title: `「${r.title || '제목 없는 회의록'}」 회의록을 지울까요?`, text: '이 회의의 할 일도 「오늘」 화면에서 빠져요. 지운 회의록은 되돌릴 수 없어요.', ok: '지우기' }).then(y => {
+      if (!y) return;
+      gone.add(r.id); removeMinutes(r.id);
+      if (r.id === cur().id) newRecord(); else refreshRecent();
+    });
+    return;
   }
   const op = t.closest('[data-mn-open]');
   if (op) { openMinutes(op.dataset.mnOpen); return; }
@@ -277,9 +280,11 @@ document.addEventListener('click', e => {
   const dela = t.closest('[data-mn-dela]');
   if (dela) {
     const i = +dela.dataset.mnDela, a = x.agenda[i];
-    if (!a || (filled(a) && !confirm(`「${a.title || `${i + 1}번째 안건`}」 안건을 뺄까요?`))) return;
-    x.agenda.splice(i, 1); touch(x, 'agenda'); persist(x); refreshRecent();
-    renderKeep('[data-mn="addAgenda"]'); return;
+    if (!a) return;
+    const drop = () => { const k = x.agenda.indexOf(a); if (k < 0 || cur() !== x) return; x.agenda.splice(k, 1); touch(x, 'agenda'); persist(x); refreshRecent(); renderKeep('[data-mn="addAgenda"]'); };
+    if (filled(a)) ask({ title: `「${a.title || `${i + 1}번째 안건`}」 안건을 뺄까요?`, text: '이 안건의 협의 내용과 결정 사항도 없어져요.', ok: '안건 빼기' }).then(y => { if (y) drop(); });
+    else drop();
+    return;
   }
   const delt = t.closest('[data-mn-delt]');
   if (delt) { x.todos.splice(+delt.dataset.mnDelt, 1); touch(x, 'todos'); persist(x); refreshRecent(); renderKeep('[data-mn="addTodo"]'); return; }

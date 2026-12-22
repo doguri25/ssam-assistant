@@ -1,6 +1,6 @@
 // 2026-11-05 고침(기타 › 공문 처리·쪽지·가정통신문): [AI로 읽기] 누른 뒤 읽는 중 표시·다 읽은 카드, 글 없는 스캔 공문,
 // 쪽지 본문·칸을 눌러 둔 채 AI가 끝나도 본문·칸이 채워짐, 최근 쪽지 5개·[삭제], 가정통신문 학년도(오늘이 든 학년도)·쓰는 칸 초점, 회신서 「/」 선택지
-import { open, run, assert, mockClaude } from './helpers.mjs';
+import { open, run, assert, mockClaude, answered } from './helpers.mjs';
 
 const AI = { gate: null, gm: 0, msg: 0, letter: [] };
 // AI 답을 붙잡아 둠(돌려받은 함수를 부르면 놓음). 시험이 실패해도 끝에 놓아 줌(safe)
@@ -151,7 +151,7 @@ await run('fix1105-etc', safe([
     page.once('dialog', d => { asked = d.message(); d.dismiss(); });
     await page.click(`${row} [data-msg-del]`);
     await page.waitForTimeout(200);
-    assert(asked === '「[연수 안내] 옛 쪽지 17」 쪽지를 지울까요?', asked);
+    await answered(page); assert(asked.startsWith('「[연수 안내] 옛 쪽지 17」 쪽지를 지울까요?'), asked);
     assert((await recentIds()).includes('old17') && (await recentTitles()).includes('[연수 안내] 옛 쪽지 17'), '취소했는데 빠짐');
     page.once('dialog', d => d.accept());
     await page.click(`${row} [data-msg-del]`);
@@ -169,7 +169,7 @@ await run('fix1105-etc', safe([
   }],
   ['[쪽지 삭제] 지금 열린 쪽지를 지우면 새 쪽지로 바뀌고 새로 고침 뒤에도 목록에 없음', async () => {
     page.once('dialog', d => d.accept());
-    await page.click(`${M} #msgRecent li:has(b:text-is("[연수 안내] 연수 6")) [data-msg-del]`);
+    await page.click(`${M} #msgRecent li:has(b:text-is("[연수 안내] 연수 6")) [data-msg-del]`); await answered(page);
     await page.waitForFunction(s => !(document.querySelector(`${s} #msgRecent`).textContent.includes('연수 6')), M);
     assert((await body()) === '', '본문이 남음: ' + (await body()));
     assert((await page.inputValue(`${M} [data-mf="title"]`)) === '', '칸이 남음');
@@ -194,7 +194,7 @@ await run('fix1105-etc', safe([
     await page.click(`${M} [data-msg="read"]`);
     await page.waitForTimeout(200);
     page.once('dialog', d => d.accept());
-    await page.click(`${M} #msgRecent li:has(b:text-is("[연수 안내] 연수 7")) [data-msg-del]`);
+    await page.click(`${M} #msgRecent li:has(b:text-is("[연수 안내] 연수 7")) [data-msg-del]`); await answered(page);
     await page.waitForTimeout(200);
     release();
     await page.waitForTimeout(600);

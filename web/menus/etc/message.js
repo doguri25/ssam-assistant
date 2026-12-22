@@ -13,6 +13,7 @@ import { schoolYearOf } from '../../core/calendar.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 import { KINDS, MAX_TEXT, messagePrompt, normMessage, composeMessage, keepFields, moveStart } from './message-ai.js';
 import { sameText, askReread } from './reread.js';
+import { ask } from '../../core/ask.js';
 import { getSender, setSender, getDraft, saveDraft, clearDraft, listMessages, pushMessage, removeMessage, newMessageId, MAX_MESSAGES, placeFiles, readsAfterAdd, aiFilled } from './message-model.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -301,17 +302,21 @@ document.addEventListener('click', e => {
   if (ln) {
     if (ln.dataset.len === x.len) return;
     // 손으로 고친 본문은 묻고 다시 맞춤(취소하면 고친 본문·길이 그대로)
-    if (x.edited && !confirm(`손으로 고친 본문이 없어지고 「${ln.textContent}」 쪽지로 다시 맞춰요. 바꿀까요?`)) return;
-    x.len = ln.dataset.len; compose(true); persist(); render(); return;
+    const len = ln.dataset.len, relen = () => { x.len = len; compose(true); persist(); render(); };
+    if (x.edited) ask({ title: `「${ln.textContent}」 쪽지로 다시 맞출까요?`, text: '손으로 고친 본문이 없어져요.', ok: '다시 맞추기', keep: '고친 본문 두기' }).then(y => { if (y && cur() === x) relen(); });
+    else relen();
+    return;
   }
   // [삭제]: 묻고 최근 쪽지에서 지움. 지금 쓰는 쪽지면 [새 쪽지]처럼 비움(남겨 두면 고칠 때 다시 목록에 들어가서). 붙임 파일은 그대로
   const del = e.target.closest('[data-msg-del]');
   if (del) {
     const r = listMessages().find(y => y.id === del.dataset.msgDel);
-    if (!r || !confirm(`「${r.title || '제목 없는 쪽지'}」 쪽지를 지울까요?`)) return;
-    gone.add(r.id); removeMessage(r.id);
-    if (r.id === x.id) { switchDraft(blankDraft()); M.files = []; M.paste = ''; clearDraft(); render(); return; }
-    const rc = box.querySelector('#msgRecent'); if (rc) rc.outerHTML = recentHTML();
+    if (r) ask({ title: `「${r.title || '제목 없는 쪽지'}」 쪽지를 지울까요?`, text: '지운 쪽지는 되돌릴 수 없어요.', ok: '지우기' }).then(y => {
+      if (!y) return;
+      gone.add(r.id); removeMessage(r.id);
+      if (r.id === cur().id) { switchDraft(blankDraft()); M.files = []; M.paste = ''; clearDraft(); render(); return; }
+      const rc = box.querySelector('#msgRecent'); if (rc) rc.outerHTML = recentHTML();
+    });
     return;
   }
   const op = e.target.closest('[data-msg-open],[data-msg-again]');

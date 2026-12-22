@@ -16,7 +16,6 @@ export function sameText(a, b) {
 /* 어디에 쓸지 묻기: again(지금 것을 다시) · fresh(새것으로 — 지금 것은 최근 목록에 그대로). 그만두면 아무 일도 없음 */
 export function askReread({ title, note, againLabel, freshLabel, again, fresh }) {
   const S = window.SSAM || {};
-  if (!S.openSheet) { if (confirm(`${title}\n${note}\n\n[확인]을 누르면 ${freshLabel}`)) fresh(); return; }
   S.openSheet(`<div id="etcReread"><h3></h3><p class="muted" style="margin:0"></p><div class="row" style="justify-content:flex-end">
     <button class="btn" type="button" data-close>그만두기</button><button class="btn" type="button" data-reread="again"></button><button class="btn primary" type="button" data-reread="fresh"></button></div></div>`, sh => {
     sh.querySelector('h3').textContent = title; sh.querySelector('p').textContent = note;

@@ -52,6 +52,9 @@ export async function open({ width = 1280, height = 860 } = {}) {
   return { page, ctx, browser, url: srv.url, errors, close };
 }
 
+/* 되묻는 창에 답한 뒤(위 'dialog' 다리가 단추를 누름) 창이 닫힐 때까지 기다림 — 바로 결과를 보는 시험에서 */
+export const answered = page => page.waitForFunction(() => !document.querySelector('dialog.ask'));
+
 /* 메뉴(·탭)로 들어가기: 앱은 켜면(새로 고침도) 「오늘」부터 보여서(스펙 2026-11-11 §1), 다른 메뉴를 시험하려면 먼저 들어감.
    세로 메뉴 버튼을 누름 — 휴대폰 폭(아래 탭)에서도 되게 화면에서가 아니라 버튼을 바로 누름. 탭을 주면 그 탭도 */
 export async function enter(page, menu, tab) {

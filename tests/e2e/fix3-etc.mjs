@@ -1,7 +1,7 @@
 // 2026-11-05 3차 고침(기타 › 공문 처리): 기한을 고친 뒤·할 일 칸에서 칸을 떠날 때도 같은 카드의 단추·체크 첫 누름이 먹힘(사람처럼 누름).
 // [AI로 읽기] 읽는 중 표시·다 읽은 카드 갱신(gm-readbtn-1)과 한글 조합 보호(gm-render-1)도 그대로.
 // 가정통신문: 1·2월에 쓰면 연도 없이 온 1·2월 관련 공문 날짜가 그해(발송 기안 「관련」)
-import { open, run, assert, mockClaude } from './helpers.mjs';
+import { open, run, assert, mockClaude, answered } from './helpers.mjs';
 
 const AI = { gate: null, gm: 0, bad: false };
 // AI 답을 붙잡아 둠(돌려받은 함수를 부르면 놓음). 시험이 실패해도 끝에 놓아 줌(safe)
@@ -91,7 +91,7 @@ await run('fix3-etc', safe([
     assert((await doc('gmA')).tasks.length === 0, '[✕] 첫 누름');
     await editDue('gmB');
     page.once('dialog', d => d.accept());
-    await humanClick(`${card('gmB')} [data-gm-del]`);
+    await humanClick(`${card('gmB')} [data-gm-del]`); await answered(page);
     assert(!(await doc('gmB')), '[지우기] 첫 누름');
     await editDue('gmA');
     await humanClick(`${card('gmA')} [data-gm-go="message"]`);
