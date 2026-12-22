@@ -79,7 +79,10 @@ function headName(line) {
   return { source, name: n === '창의적체험활동' ? '창체' : n, n };
 }
 
-/* 표 머리 줄에서 「차시」 칸이 「학습 주제·학습 내용·제재」 칸보다 앞인 표 → 차시 칸부터 센 자리 { title, pages, len }, 주제가 앞인 표는 {}, 머리 줄이 아니면 null */
+/* 단원 칸이 아닌 칸: 성취기준(「[6과01-01] …」), 월 칸이 따로 있는 표의 날짜만 적은 기간(「2~6」「2일~6일」) */
+const NOT_UNIT = /^\[?\s*\d[가-힣]{1,3}\d{2}\s*-\s*\d{2}|^\d{1,2}\s*일?\s*[~∼〜～–-]\s*\d{1,2}\s*일?$/;
+/* 표 머리 줄에서 「차시」 칸이 「학습 주제·학습 내용·제재」 칸보다 앞인 표 → 차시 칸부터 센 자리 { title, pages, len }, 주제가 앞인 표는 {}, 머리 줄이 아니면 null.
+   unit: 「단원」 칸 자리(대단원·중단원이면 뒤의 것, 없으면 -1), width: 머리 줄 칸 수 — 단원 뒤에 성취기준·영역 칸이 더 있는 표에서 단원만 읽게(칸 수가 같은 줄만) */
 const TOPIC_H = /^(?:주요)?(?:학습|수업)?(?:주제|내용|제재|활동)명?(?:및.*)?$/;
 function headCols(c) {
   const h = c.map(x => normName(x).replace(/\([^)]*\)$/, '')), no = h.findIndex(x => /^차시(?:\/.*)?$/.test(x));
@@ -87,9 +90,10 @@ function headCols(c) {
   let at = h.findIndex(x => TOPIC_H.test(x) && /주제/.test(x));
   if (at < 0) at = h.findIndex(x => TOPIC_H.test(x));
   if (no < 0 || at < 0) return null;
-  if (at < no) return {};
+  const unit = { unit: h.map(x => /^[대중소]?단원명?$/.test(x)).lastIndexOf(true), width: c.length };
+  if (at < no) return unit;
   const pg = c.findIndex((x, i) => i > at && /쪽|페이지/.test(x));
-  return { title: at - no, pages: (pg < 0 ? at + 1 : pg) - no, len: h.length - no };
+  return { ...unit, title: at - no, pages: (pg < 0 ? at + 1 : pg) - no, len: h.length - no };
 }
 
 /* 진도표 글 → 교과마다 차시 목록. 한 줄 = 1시간(「2~3/4」 두 시간 줄은 한 시간씩). 글에 학년도가 없으면 jindoYear(지금 자료의 학년도 year·오늘·기간 요일), year가 없으면 오늘이 든 학년도 */
@@ -123,12 +127,13 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
     if (!flip && k < 1) continue;
     const title = flip ? c[k + cols.title - gap] : c[k - 1], pg = flip ? k + cols.pages - gap : k + 1;
     if (!title) continue;
-    for (const x of c.slice(0, flip ? k : k - 1)) {
+    const only = cols.unit >= 0 && c.length === cols.width ? cols.unit : -1;
+    for (const [i, x] of c.slice(0, flip ? k : k - 1).entries()) {
       const w = /^제?\s*(\d+)\s*(?:주차?)?$/.exec(x);
       if (!x || /^\d{1,2}\s*월(?:\s*\d\s*주차?)?$/.test(x)) continue; // 「4월」「3월 2주」 칸은 단원이 아님
       if (w) week = +w[1];
       else if (periodOf(x)) period = x;
-      else unit = x;
+      else if (only < 0 ? !NOT_UNIT.test(x) : i === only) unit = x;
     }
     const no = c[k].replace(/\s+/g, ''), two = /^(\d+)[~∼〜～–-](\d+)\/(\d+)$/.exec(no);
     const nos = two && +two[2] >= +two[1] && +two[2] - +two[1] < 10 ? Array.from({ length: +two[2] - +two[1] + 1 }, (_, i) => `${+two[1] + i}/${two[3]}`) : [no];

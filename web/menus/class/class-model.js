@@ -261,6 +261,17 @@ export function dayOff(ctx, date) {
   const e = (ctx.events || []).find(x => x.date === date && offEvent(x));
   return e ? e.title.trim() : '';
 }
+/* 체크한 뒤에 선생님이 수업 없는 날로 넣은 날(재량휴업일·방학·휴교)의 기록은 시수·진도에 세지 않음 — 오늘 수업·주간학습안내가 그날 칸을 보이지 않아 풀 수도 없음.
+   기록은 지우지 않아 그날을 수업일로 되돌리면 다시 셈. 공휴일은 앱이 정한 날이라(제헌절처럼 뒤에 더해짐) 선생님이 체크해 둔 기록을 그대로 셈. 셈마다 되풀이되는 날이라 ctx마다 기억 */
+const offMemo = new WeakMap();
+function closedOn(ctx, date) {
+  let m = offMemo.get(ctx);
+  if (!m || m.breaks !== ctx.breaks || m.events !== ctx.events) {
+    const inBreak = d => (ctx.breaks || []).some(b => b && b.from && d >= b.from && d <= (b.to || b.from));
+    offMemo.set(ctx, m = { breaks: ctx.breaks, events: ctx.events, inBreak, days: new Set((ctx.events || []).filter(offEvent).map(e => e.date)) });
+  }
+  return m.days.has(date) || m.inBreak(date);
+}
 
 /* ---------- 교과 이름 맞추기 ---------- */
 const alias = s => (s === '창의적체험활동' ? '창체' : s);
@@ -310,7 +321,7 @@ const before = (d1, p1, d2, p2) => d1 < d2 || (d1 === d2 && p1 < p2);
 function records(ctx, sub, { all = false } = {}) {
   const out = [];
   for (const [date, day] of Object.entries(ctx.log)) {
-    if (date > ctx.today || (!all && sub.since && date < sub.since)) continue;
+    if (date > ctx.today || (!all && sub.since && date < sub.since) || closedOn(ctx, date)) continue;
     for (const [p, r] of Object.entries(day)) if (r.status && isOf(ctx, r.subject, sub)) out.push({ date, period: +p, status: r.status });
   }
   return out;
@@ -505,7 +516,7 @@ export function extraHours(ctx, name) {
   const k = extraKey(name), e = (ctx.extra || {})[k] || {};
   let done = 0;
   for (const [d, day] of Object.entries(ctx.log || {})) {
-    if (d > ctx.today) continue;
+    if (d > ctx.today || closedOn(ctx, d)) continue;
     for (const r of Object.values(day)) if ((r.status === 'done' || r.status === 'part') && !findSubject(ctx.subjects, r.subject) && extraKey(r.subject) === k) done++;
   }
   const plan = Number.isInteger(e.plan) ? e.plan : null;
@@ -517,7 +528,7 @@ const AREAS = [['자', '자율·자치'], ['동', '동아리'], ['봉', '봉사'
 export function areaHours(ctx, name) {
   const k = extraKey(name), n = {};
   for (const [d, day] of Object.entries(ctx.log || {})) {
-    if (d > ctx.today) continue;
+    if (d > ctx.today || closedOn(ctx, d)) continue;
     for (const r of Object.values(day)) {
       const m = /\((.)/.exec(normName(r.subject));
       if (m && (r.status === 'done' || r.status === 'part') && extraKey(r.subject) === k) n[m[1]] = (n[m[1]] || 0) + 1;
@@ -734,6 +745,8 @@ export function weekCell(days, weekly, d, p) {
   const slot = day.slots.find(s => s.period === p);
   return slot ? cellText(slot) : '';
 }
+/* 그 주 표의 교시 줄 수: 날마다 그때 시간표의 교시 수(「오늘부터」 줄여도 그 앞 날의 6교시가 빠지지 않게)와 그 주에 체크·보강한 교시 가운데 가장 큰 것 */
+export const weekRows = (tt, days) => Math.max(...days.map(d => periodsOn(tt, d.date)), ...days.flatMap(d => d.slots.map(s => s.period)));
 /* 문서·복사에 넣을 교시 수: 수업이 있는 마지막 교시와, 글을 쓴 마지막 교시 중 큰 것. max(시간표 교시 수)를 주면 그것까지만(교시 수를 줄인 뒤 화면에 없는 칸은 내보내지 않음) */
 export const weekPeriods = (days, weekly, max = Infinity) => Math.max(1, Math.min(max, Math.max(1, ...days.flatMap(d => d.slots.map(s => s.period)),
   ...Object.entries((weekly && weekly.cells) || {}).filter(([, t]) => String(t).trim()).map(([k]) => +k.split('-')[1]))));

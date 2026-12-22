@@ -9,7 +9,7 @@ import { toast, copyText } from '../../core/ui.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { listEvents, addDays } from '../../core/calendar.js';
 import {
-  makeCtx, getInfo, getWeekly, saveWeekly, weekView, missingList, assumedList, defaultWeek, weeklyTitle, weekCell, weeklyDoc, weekPeriods, normNotes, NOTE_ROWS, fmtDay, today, migrateWeeklyEvents, hasTimetable } from './class-model.js';
+  makeCtx, getInfo, getWeekly, saveWeekly, weekView, missingList, assumedList, defaultWeek, weeklyTitle, weekCell, weeklyDoc, weekPeriods, weekRows, normNotes, NOTE_ROWS, fmtDay, today, migrateWeeklyEvents, hasTimetable } from './class-model.js';
 import { askSample } from './setup.js';
 import { getSchool } from '../../core/settings.js';
 import { notesPrompt, notesToFill, autoEvents as eventsOn, AI_KEYS } from './weekly-ai.js';
@@ -77,7 +77,7 @@ function render() {
   }
   const { days, w, notes, title } = sheet(monday);
   const th = days.map((d, i) => `<th scope="col">${WD[i]} ${md(d.date)}</th>`).join('');
-  const rows = Array.from({ length: ctx.tt.periods }, (_, p) => `<tr><th scope="row">${p + 1}교시</th>${days.map((d, i) =>
+  const rows = Array.from({ length: weekRows(ctx.tt, days) }, (_, p) => `<tr><th scope="row">${p + 1}교시</th>${days.map((d, i) =>
     `<td><textarea class="field cls-wc${isEdited(days, w, i, p + 1) ? ' edited' : ''}" data-wc="${i}-${p + 1}" rows="2" aria-label="${WD[i]}요일 ${p + 1}교시${isEdited(days, w, i, p + 1) ? ' (고친 칸)' : ''}">${esc(weekCell(days, w, i, p + 1))}</textarea></td>`).join('')}</tr>`).join('');
   const nrows = NOTE_ROWS.map(([k, label]) => `<tr><th scope="row">${label}</th>${days.map((d, i) =>
     `<td><textarea class="field cls-wn${rvAt(w, i, k) ? ' rv-mark' : ''}" data-wn="${i}-${k}" rows="2" aria-label="${WD[i]}요일 ${label}">${esc(notes[i][k])}</textarea></td>`).join('')}</tr>`).join('');
@@ -128,7 +128,7 @@ async function runAi() {
   try {
     const { days, notes, w: w0 } = sheet(mon);
     // 화면 칸 그대로(선생님이 고친 교과 칸 — 「현장체험학습」 등)
-    const q = notesPrompt(days, notes, { cellAt: (d, p) => weekCell(days, w0, d, p), periods: makeCtx().tt.periods });
+    const q = notesPrompt(days, notes, { cellAt: (d, p) => weekCell(days, w0, d, p), periods: weekRows(makeCtx().tt, days) });
     const v = await ai.generateJSON(q.prompt, { task: 'notes', valid: x => x && Array.isArray(x.days) });
     const got = normNotes(v.days);
     const w = getWeekly(mon); // 그사이 선생님이 쓴 칸은 덮지 않음
@@ -179,7 +179,7 @@ function chooseRv(key, useRv) {
 /* ---------- 내보내기 ---------- */
 function docOf() {
   const { days, w, notes, title } = sheet(monday);
-  return { days, title, doc: weeklyDoc(days, { ...w, title, notes }, { periods: makeCtx().tt.periods, school: getSchool().name }), notes, w };
+  return { days, title, doc: weeklyDoc(days, { ...w, title, notes }, { periods: weekRows(makeCtx().tt, days), school: getSchool().name }), notes, w };
 }
 async function downloadHwpx() {
   const { days, title, doc } = docOf();
@@ -189,7 +189,7 @@ async function downloadHwpx() {
 function plainText() {
   const { days, title, w, notes } = docOf();
   const out = [`${title} (${fmtDay(days[0].date)} ~ ${fmtDay(days[4].date)})`];
-  const P = weekPeriods(days, w, makeCtx().tt.periods);
+  const P = weekPeriods(days, w, weekRows(makeCtx().tt, days));
   days.forEach((d, i) => {
     out.push('', `[${WD[i]} ${md(d.date)}]`);
     // 수업 없는 날도 선생님이 고쳐 쓴 칸이 있으면 한글 파일처럼 그 칸 글을(고친 칸이 없으면 까닭만)
@@ -260,8 +260,8 @@ onEnter('class', (tab, section) => {
 const typing = () => { const a = document.activeElement; return a && box && box.contains(a) && a.matches('input, textarea') ? a : null; };
 function refresh(active) {
   const ctx = makeCtx(), cells = box.querySelectorAll('textarea[data-wc]');
-  if (!hasTimetable(ctx.tt) || cells.length !== 5 * ctx.tt.periods) { stale = true; return; }
   const { days, w, notes, title } = sheet(monday);
+  if (!hasTimetable(ctx.tt) || cells.length !== 5 * weekRows(ctx.tt, days)) { stale = true; return; }
   cells.forEach(t => { if (t !== active) { const [d, p] = t.dataset.wc.split('-').map(Number); t.value = weekCell(days, w, d, p); } });
   box.querySelectorAll('textarea[data-wn]').forEach(t => { if (t !== active) { const [d, k] = t.dataset.wn.split('-'); t.value = notes[d][k]; } });
   const ti = box.querySelector('#clsWTitle'); if (ti && ti !== active) ti.value = title;

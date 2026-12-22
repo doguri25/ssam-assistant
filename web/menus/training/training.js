@@ -471,8 +471,8 @@ async function formFile(f) {
       if (h.codeLost && !m.code) lost.add(h.sid);
     }
     if (put.size && !putBoard(cur)) return;
-    const miss = new Set(r.miss.map(m => m.name)).size;
-    for (const m of r.miss) boardPend.push({ name: m.name, sid: m.sid, cid: m.course, link: m.link, date: m.date, code: m.code, form: true });
+    boardPend = T.formPend(boardPend, r, cur);
+    const miss = new Set(boardPend.filter(p => p.form).map(p => p.name)).size;
     render();
     toast(`구글 폼 응답 ${put.size}명을 「제출」로 넣었어요${same.size ? ` · ${same.size}명은 이미 넣은 응답이라 그대로 뒀어요` : ''}${miss ? ` · ${miss}명은 골라 주세요` : ''}${lost.size ? ` · 연수를 여러 개 고른 ${lost.size}명은 이수번호가 어느 연수 것인지 몰라 비웠어요. 연수 이름을 눌러 넣어 주세요` : ''}`, lost.size ? 8000 : 5000);
   };

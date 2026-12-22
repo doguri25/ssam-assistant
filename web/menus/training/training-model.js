@@ -324,9 +324,29 @@ const headWord = c => { const k = headKey(c); return DEPT_H.test(k) || KIND_H.te
 // 명단 아래 합계 줄(「계 ⇥ 3명」「합계」「총 3명」) — 「계하늘」처럼 성이 계씨인 사람은 아님
 const TOTAL = /^(?:계|합\s*계|총\s*계|소\s*계|총\s*원|(?:총\s*)?인원)$/, COUNT = /^(?:(?:계|합\s*계|총\s*계|소\s*계|총\s*원|총|인원)\s*[:：]?\s*)?\d+\s*명$/;
 const totalRow = (cells, name) => TOTAL.test(cells.find(x => x && !/^\d+[.)]?$/.test(x)) || '') || TOTAL.test(name) || COUNT.test(name);
-export function parseStaff(text) {
+/* 줄 앞 번호·글머리표(「1. 」「1) 」「1 김하늘」「- 」) — 「1 학년」의 1은 번호가 아님 */
+const noLead = t => String(t == null ? '' : t).trim().replace(/^[-·•*○●▪◦]\s*/, '').replace(/^\d{1,3}(?:\s*[.)]\s*|\s+(?!학년|반(?:\s|$)))/, '');
+/* 부서·직위 말이 아닌 이름 모양(「김진실」처럼 끝 글자가 「실」인 이름도) */
+const isName = n => looksLikeName(n) && !ROLE_TOK.test(n) && !DEPT_CELL(n);
+/* 이름 칸 하나 → { name, dept }: 「김하늘(교무부)」의 괄호는 부서로(한자 이름은 버림), 같은 이름을 가르는 「(1)」「(A)」「(큰)」은 이름에 그대로 */
+function person(cell) {
+  const t = noLead(cell), m = /^([가-힣]{2,5})\s*[(（]\s*([^()（）]+?)\s*[)）]$/.exec(t), n = m && cleanName(m[1]);
+  if (m && isName(n)) { if (/^[\u4e00-\u9fff\s]+$/.test(m[2])) return { name: n, dept: '' }; if (/[가-힣]{2}|\d\s*-\s*\d/.test(m[2])) return { name: n, dept: str(m[2], 30) }; }
+  return { name: cleanName(t), dept: '' };
+}
+/* 한 칸에 적은 여러 사람(「김하늘, 이바다」·칸 안 줄바꿈·「김하늘 이바다」) → 사람마다, 여럿이 아니면 [] (「김 하늘」「제갈 공명」은 한 사람) */
+function people(cell) {
+  const t = String(cell == null ? '' : cell).split(/[\n,，·ㆍ、/]+/).map(x => x.trim()).filter(Boolean);
+  if (t.length > 1) { const ps = t.map(person); return ps.every(p => isName(p.name)) ? ps : []; }
+  const w = noLead(cell).split(/\s+/);
+  return w.length > 1 && w.every(x => x.length > 2 && nameTok(x)) ? w.map(name => ({ name, dept: '' })) : [];
+}
+const withDept = (dept, p) => ({ name: p.name, dept: str([dept, p.dept && !String(dept).includes(p.dept) ? p.dept : ''].filter(Boolean).join(' '), 30) });
+// 엑셀에서 칸 안 줄바꿈은 「"김하늘⏎이바다"」로 복사됨 → 한 칸(쉼표)으로
+const flatCells = t => String(t || '').replace(/(^|[\t\n])"((?:[^"]|"")*)"(?=\t|\r?\n|$)/g, (_, a, c) => a + c.replace(/""/g, '"').split(/\r?\n/).map(x => x.trim()).filter(Boolean).join(', '));
+export function parseStaff(src) {
   // 머리 줄(「연번 ⇥ 부서 ⇥ 성명」)이 있는 엑셀 붙여넣기는 칸 이름대로(성명 칸이 첫 칸이 아니어도)
-  const rows = String(text || '').split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t'));
+  const text = flatCells(src), rows = text.split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t'));
   if (rows.some(r => r.length > 1 && r.some(c => STAFF_H.test(c.trim())))) return staffFromRows(rows);
   return parseStaffLines(text);
 }
@@ -334,27 +354,44 @@ export function parseStaff(text) {
 function parseStaffLines(text) {
   const out = [];
   for (const raw of String(text || '').split(/\r?\n/)) {
-    const l = raw.trim().replace(/^\d+\s*[.)]\s*/, ''); // 「1. 한가람」의 번호
+    let l = noLead(raw); // 「1. 한가람」「1 한가람」의 번호
     if (!l) continue;
+    // 「교무부: 김하늘, 이바다」(부서 앞), 「김하늘: 교무부」(이름 앞)
+    const cm = /^([^:：\t,]{1,20}?)\s*[:：]\s*(.+)$/.exec(l);
+    if (cm) {
+      const one = person(cm[2]), ps = people(cm[2]), list = ps.length ? ps : isName(one.name) ? [one] : [];
+      if (list.length) { list.forEach(p => out.push(withDept(STAFF_H.test(cm[1]) || headWord(cm[1]) ? '' : cm[1], p))); continue; }
+      if (isName(cleanName(cm[1]))) l = `${cm[1]}\t${cm[2]}`;
+    }
     let cells = (l.includes('\t') ? l.split('\t') : l.includes(',') ? l.split(',') : l.split(/\s{2,}/)).map(c => c.trim()).filter(Boolean);
     if (!cells.length || cells.some(c => STAFF_H.test(c))) continue;
     // 띄어쓰기 하나로만 나눈 줄(「김하늘 교무부 부장」「김하늘 이바다 한가람」): 모두 이름 모양이면 여러 사람, 아니면 첫 낱말이 이름·나머지는 부서
     if (cells.length === 1 && /\s/.test(cells[0]) && /[가-힣]/.test(cells[0])) {
       const toks = cells[0].split(/\s+/);
       if (toks.length >= 2 && toks.every(nameTok)) { toks.forEach(n => out.push({ name: cleanName(n), dept: '' })); continue; }
+      // 「1학년 1반 이바다」「교무부 부장 김하늘」「행정실장 한가람」: 첫 낱말이 이름이 아니면 이름 모양 낱말이 이름, 나머지는 부서(이름이 여럿이면 줄 끝에 이어질 때만)
+      const at = toks.map((t, i) => (nameTok(t) && !DEPT_CELL(t) ? i : -1)).filter(i => i >= 0);
+      if ((DEPT_CELL(toks[0]) || !looksLikeName(toks[0])) && at.length && at[0] > 0 && (at.length === 1 || at[0] === toks.length - at.length)) {
+        const dept = toks.filter((_, i) => !at.includes(i)).join(' ');
+        at.forEach(i => out.push({ name: cleanName(toks[i]), dept: str(dept, 30) })); continue;
+      }
       if (/^[가-힣]{2,5}$/.test(toks[0])) cells = [toks[0], toks.slice(1).join(' ')];
     }
     // 번호 칸(「1」「1.」)은 건너뜀
     const c = cells.filter(x => !/^\d+[.)]?$/.test(x));
-    // 머리 말뿐인 줄(「연번 ⇥ 부서 ⇥ 직위」)은 사람이 아님
-    if (c.length && c.every(headWord)) continue;
+    // 머리 말뿐인 줄(「연번 ⇥ 부서 ⇥ 직위」「학년 ⇥ 1반 ⇥ 2반」)은 사람이 아님
+    if (c.length && c.every(x => headWord(x) || (c.length > 1 && DEPT_CELL(x) && !(x.length === 3 && looksLikeName(x))))) continue;
+    // 이름만 늘어놓은 줄(「김하늘, 이바다, 한가람」)·「1학년 ⇥ 김하늘 ⇥ 이바다」(학년 줄 × 반 칸): 사람마다. 두 칸은 「이름, 부서」와 헷갈리지 않게 둘 다 분명한 이름일 때만
+    const row = c.map(person), names = ps => ps.length > 1 && ps.every(p => isName(p.name)) && ps.filter(p => p.name.length > 2).length > 1;
+    if (names(row) && (c.length > 2 || (row.every(p => nameTok(p.name)) && /^..[^원소처계체]$/.test(row[1].name)))) { row.forEach(p => out.push(p)); continue; }
+    if (c.length > 2 && !isName(row[0].name) && DEPT_CELL(c[0]) && names(row.slice(1))) { row.slice(1).forEach(p => out.push(withDept(c[0], p))); continue; }
     // 「부서 ⇥ 이름」「연번 ⇥ 부서 ⇥ 직위 ⇥ 성명」 차례(학교 명단 엑셀을 머리 줄 없이 복사): 첫 칸이 부서·직위 말이고 다른 칸이 이름 모양이면 그 칸이 이름
     let ni = 0;
     // (이름 칸은 부서·직위 말이 아닌 이름 모양 — 「김진실」처럼 끝 글자가 「실」인 이름도)
-    if (!nameTok(cleanName(c[0] || '')) && DEPT_CELL(c[0] || '')) { const j = c.findIndex((x, i) => { const n = cleanName(x); return i > 0 && looksLikeName(n) && !ROLE_TOK.test(n) && !DEPT_CELL(n); }); if (j > 0) ni = j; }
-    const name = cleanName(c[ni] || '');
-    if (totalRow(c, name)) continue;
-    if (name && /[가-힣A-Za-z]/.test(name)) out.push({ name, dept: str(c.filter((_, i) => i !== ni).join(' '), 30) });
+    if (!nameTok(cleanName(c[0] || '')) && DEPT_CELL(c[0] || '')) { const j = c.findIndex((x, i) => i > 0 && (isName(person(x).name) || people(x).length)); if (j > 0) ni = j; }
+    const p = person(c[ni] || ''), dept = c.filter((_, i) => i !== ni).join(' ');
+    if (totalRow(c, p.name)) continue;
+    for (const x of (people(c[ni]).length ? people(c[ni]) : [p])) if (x.name && /[가-힣A-Za-z]/.test(x.name)) out.push(withDept(dept, x));
   }
   return out;
 }
@@ -373,20 +410,23 @@ function staffCols(h, ni) {
   const out = all.filter(i => i < s || i >= s + n * w);
   return Array.from({ length: n }, (_, b) => [...out.filter(i => i < s), ...all.slice(s + b * w, s + (b + 1) * w), ...out.filter(i => i >= s)]);
 }
-/* 명단 파일(엑셀·CSV) 표 → [{ name, dept }]: 「이름·성명」 열, 「부서·소속·직위·직급·담당·교과」 열. 머리 줄이 없으면 첫 열 */
+/* 명단 파일(엑셀·CSV) 표 → [{ name, dept }]: 「이름·성명」 열, 「부서·소속·직위·직급·담당·교과」 열. 머리 줄이 없으면 첫 열.
+   머리 줄이 다시 나오면(쪽마다 되풀이·교원 표 아래 직원 표) 그 아래는 그 머리 줄의 자리대로 */
 export function staffFromRows(rows) {
   const rs = (rows || []).map(r => (r || []).map(c => String(c == null ? '' : c).trim()));
   const hi = rs.findIndex(r => r.some(c => STAFF_H.test(c)));
   if (hi < 0) return parseStaffLines(rs.map(r => r.join('\t')).join('\n'));
+  const next = rs.findIndex((r, i) => i > hi && r.some(c => STAFF_H.test(c)));
+  if (next > 0) return [...staffFromRows(rs.slice(0, next)), ...staffFromRows(rs.slice(next))];
   const h = rs[hi];
   // 구분 칸: 교원·교사 → 교원, 직원·행정직·일반직 → 직원, 공무직·교육공무직 → 공무직
   const kindCell = v => (/공무직/.test(v) ? '공무직' : /교원|교사|교감|교장/.test(v) ? '교원' : /직원|행정|일반직|지방공무원/.test(v) ? '직원' : '');
   return staffCols(h, h.findIndex(c => STAFF_H.test(c))).flatMap(cols => {
     const ni = cols.find(i => STAFF_H.test(h[i])), dis = cols.filter(i => DEPT_H.test(headKey(h[i]))), ki = cols.find(i => KIND_H.test(headKey(h[i])));
-    return rs.slice(hi + 1).map(r => {
+    return rs.slice(hi + 1).flatMap(r => {
       const dept = str(dis.map(i => r[i] || '').filter(Boolean).join(' '), 30), k = ki >= 0 ? kindCell(r[ki] || '') : '';
-      const name = cleanName(String(r[ni] || '').replace(/^\d+\s*[.)]\s*/, ''));
-      return { name: totalRow(cols.map(i => r[i]), name) ? '' : name, dept, ...(k ? { kind: k } : {}) };
+      const p = person(r[ni]), ps = people(r[ni]);
+      return totalRow(cols.map(i => r[i]), p.name) ? [] : (ps.length ? ps : [p]).map(x => ({ ...withDept(dept, x), ...(k ? { kind: k } : {}) }));
     }).filter(s => s.name && /[가-힣A-Za-z]/.test(s.name));
   });
 }
@@ -493,6 +533,23 @@ export function formResponses(rows, b, { cid = '' } = {}) {
     else miss.push({ name, course: course ? course.id : '', link, date, code, sid: who.length === 1 ? who[0].id : '' });
   }
   return { hits, miss, courseCol: ci >= 0 };
+}
+/* 못 맞춘 응답(formResponses miss)을 「골라 주세요」 줄(pend)에 넣기 → 새 pend. 누적 응답 시트를 다시 넣어도 같은 응답이 또 쌓이지 않게:
+   이미 줄에 있는 응답은 그대로(고르던 사람·연수도), 전에 골라 넣은 응답(그 연수 칸에 같은 파일 주소, 또는 그 이수번호로 낸 응답 수만큼 칸이 있음)은 뺌. b: 맞춘 응답을 넣은 뒤의 현황판 */
+export function formPend(pend, { hits = [], miss = [] } = {}, b) {
+  const cidsOf = m => (m.course ? [m.course] : (b.courses || []).map(c => c.id)), nameOf = sid => ((b.staff || []).find(s => s.id === sid) || {}).name;
+  const key = m => [String(m.name || '').replace(/\s+/g, ''), m.course || '', m.link || '', m.code || '', m.date || ''].join('|');
+  // 그사이 명단에 넣어 이제 맞춘 응답은 줄에서 뺌
+  const now = new Set(hits.map(h => key({ ...h, name: nameOf(h.sid), course: h.cid }))), out = (pend || []).filter(p => !(p.form && now.has(p.key))), used = new Set();
+  for (const m of miss) {
+    const cids = cidsOf(m), cells = cids.flatMap(c => Object.values((b.marks || {})[c] || {}));
+    const sent = [...hits.map(h => ({ c: h.cid, code: h.code })), ...miss.map(x => ({ c: x.course, code: x.code }))].filter(x => x.code === m.code && (!x.c || cids.includes(x.c))).length;
+    if (m.link ? cells.some(x => x.link === m.link) : m.code && cells.filter(x => x.code === m.code).length >= sent) continue;
+    const at = out.findIndex((p, i) => p.form && p.key === key(m) && !used.has(i));
+    if (at >= 0) { used.add(at); continue; }
+    used.add(out.push({ name: m.name, sid: m.sid, cid: m.course, link: m.link, date: m.date, code: m.code, form: true, key: key(m) }) - 1);
+  }
+  return out;
 }
 /* 파일 이름에 못 쓰는 글자 빼기 */
 const safe = t => String(t || '').replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || '이름 없음';
@@ -613,11 +670,16 @@ export function boardFileYear(text) {
   try { const v = JSON.parse(String(text || '').replace(/^\uFEFF/, '')); const y = isObj(v) ? Number(v.year) : 0; return Number.isInteger(y) && y > 2000 && y < 2100 ? y : 0; } catch (e) { return 0; }
 }
 const RANK_MARK = { back: 1, sent: 2, ok: 3 };
-/* 합치기: 같은 이름·부서는 한 사람, 같은 연수 이름은 한 연수, 칸은 더 나아간 상태(확인 > 제출 > 반려) */
+/* 합치기: 같은 이름·부서는 한 사람(한쪽에만 부서가 있고 그 이름이 양쪽에 한 명씩이면 그 사람 — 부서를 채움, mergeStaff처럼), 같은 연수 이름은 한 연수, 칸은 더 나아간 상태(확인 > 제출 > 반려) */
 export function mergeBoards(a, b) {
   const out = normBoard(a), sMap = new Map(), cMap = new Map();
+  const one = (list, name) => { const l = list.filter(x => x.name === name); return l.length === 1 ? l[0] : null; }, mine = out.staff.slice();
   for (const s of b.staff) {
-    const hit = out.staff.find(x => x.name === s.name && x.dept === s.dept);
+    let hit = out.staff.find(x => x.name === s.name && x.dept === s.dept);
+    if (!hit && one(b.staff, s.name)) {
+      const x = one(mine, s.name);
+      if (x && (!x.dept || !s.dept)) { hit = x; if (!x.dept) { x.dept = s.dept; x.kind = x.kind || s.kind; } }
+    }
     if (hit) sMap.set(s.id, hit.id); else { const id = out.staff.some(x => x.id === s.id) ? newId('st') : s.id; out.staff.push({ ...s, id }); sMap.set(s.id, id); }
   }
   for (const c of b.courses) {
