@@ -106,6 +106,12 @@ await run('class-weekly', [
     await page.setViewportSize({ width: 1280, height: 860 });
     assert(ok, '가로 스크롤');
   }],
+  ['인쇄: 안내문이 종이 왼쪽 위에서 시작하고 폭을 다 씀(세로 메뉴·머리 줄만큼 밀리지 않음)', async () => {
+    await page.emulateMedia({ media: 'print' });
+    const r = await page.evaluate(() => { const b = document.querySelector('.cls-sheet').getBoundingClientRect(); return [b.left, b.top, b.width, document.documentElement.clientWidth].map(Math.round); });
+    await page.emulateMedia({ media: null });
+    assert(r[0] === 0 && r[1] === 0 && r[2] === r[3], r.join());
+  }],
   ['페이지 오류 없음', async () => { assert(errors.length === 0, errors.join(' | ')); }]
 ]);
 await t.close();

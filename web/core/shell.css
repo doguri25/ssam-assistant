@@ -57,6 +57,7 @@ body{background:var(--page)}
 .top-actions{margin-left:auto;align-self:center;display:flex;align-items:center;gap:8px;flex:none}
 .app-top .menu{top:calc(var(--top-h) - 6px);right:16px}
 #app{position:relative;flex:1;min-height:0;overflow:auto} /* 본문 속 숨은 글자(.sr-only)가 문서 전체를 늘려 화면이 통째로 밀리지 않게 기준점 */
+@media print{#app{position:static}} /* 인쇄 판(.un-print·.cls-sheet)은 종이 왼쪽 위가 기준 — 본문 칸이 기준이면 첫 쪽만 나옴 */
 section[data-menu="evaluate"]{display:contents}
 section[data-menu="evaluate"][hidden]{display:none}
 .m-page{max-width:1120px;margin:0 auto;padding:32px;display:flex;flex-direction:column;gap:22px}

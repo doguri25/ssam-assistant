@@ -75,7 +75,7 @@
 - 화면 한 벌(2026-12-22 「설치된 새 디자인스킬(여기에 사용되지 않은)을 이용해서 컴도하여 uiux를 최적화하고 고도화해줘. 멀티에이전트를 돌려서 버그를 찾아 수정하고 커밋 릴리즈해줘」, 0.42.0 — PC 화면만): 스펙 `docs/superpowers/specs/2026-12-22-ui-system-design.md`.
   CSS는 `core/theme.css`의 토큰만 씀: 글자 `--fs-1…8`(12·13·14·15·17·20·24·28), 모서리 `--r-xs·s·m·l·pill`, 입력 테두리 `--field-line`, 올림·누름·못 누름 `--hover·--press·--accent-hover·--off`, 달력 색 `--k-*`, 어두운 바탕 글자 `--on-ink*`. 숫자 px 글자·hex 색·`transition: all`·옆 색 막대를 다시 넣으면 `tests/unit/fix1224-ui.test.mjs`가 실패(테마 다섯의 대비 4.5:1·3:1도 봄. 인쇄·종이 미리보기는 뺌).
   되묻는 창은 `core/ask.js`의 `ask({ title, text, ok, keep, danger }) → Promise<boolean>` — 브라우저 `confirm()`은 쓰지 않음(같은 시험이 봄). 기다린 뒤에는 상태를 다시 볼 것. e2e는 `helpers.mjs`가 이 창을 Playwright `'dialog'`로 이어 주고, 바로 결과를 볼 때는 `answered(page)`.
-  본문 `#app`은 `position:relative`(안의 `.sr-only`가 문서를 늘려 화면이 통째로 밀리지 않게).
+  본문 `#app`은 `position:relative`(안의 `.sr-only`가 문서를 늘려 화면이 통째로 밀리지 않게), 인쇄할 때만 `static`(인쇄 판 `.un-print`·`.cls-sheet`의 기준은 종이).
   폭이 좁아지면 접히는 근거 칸은 화면 폭이 아니라 칸 폭(`@container`)으로. 설정의 저장 전 값은 `settings.js typed`(「아직 저장하지 않았어요」)
   (e2e `fix1224-ui.mjs`).
 - 아홉 번째 멀티에이전트 버그 찾기(같은 요청, 0.42.0): 4 영역 모두 고침(`tests/unit/fix1224-eval`·`-plan`·`-etc`·`-class.test.mjs`, e2e 같은 이름 넷).
