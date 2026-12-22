@@ -49,7 +49,8 @@ kbd{font:600 11.5px/1 var(--f-body);padding:4px 6px;border:1px solid var(--line)
 
 /* ---------- 가운데 창: 처음 열릴 때만 떠오름(core/sheet-focus.js) ---------- */
 .sheet-in .sheet-bg{animation:bg-in .14s ease-out}
-.sheet-in .sheet{animation:fi-in .18s cubic-bezier(.2,.8,.2,1)}
+.sheet-in .sheet{animation:sheet-in .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheet-in{from{opacity:0;translate:0 8px}}
 @keyframes bg-in{from{background:rgba(0,0,0,0)}}
 @media (prefers-reduced-motion:reduce){.fi,.sheet-in .sheet-bg,.sheet-in .sheet{animation:none}}
 
@@ -101,3 +102,20 @@ summary:not([class])::-webkit-details-marker{display:none}
 .logo-sub{font-size:12px}
 /* 큰 글자에서는 품의의 두 칸을 위아래로(단가 칸이 너무 좁아지지 않게). 폭은 core/size.js가 글자 크기만큼 키워 봄 */
 @media (max-width:1100px){:root[data-size] .pc-grid{grid-template-columns:minmax(0,1fr)}}
+/* ---------- 낮은 화면(노트북·큰 글자): 왼쪽 메뉴를 촘촘히, 그래도 모자라면 메뉴 칸만 스크롤(설정은 늘 보이게) ---------- */
+@media (min-width:761px){
+  .app-side{container:side/size;min-height:0}
+  .side-menus{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none}
+  .side-foot{flex:none}
+}
+@container side (max-height:680px){
+  .side-menus{padding-top:10px;gap:0}
+  .side-menus .side-btn,.side-foot .side-btn{min-height:40px}
+  .side-foot{padding:8px 12px;gap:4px}
+  .side-year{margin-bottom:2px;padding:6px 14px}
+}
+@container side (max-height:560px){
+  .side-menus .side-btn,.side-foot .side-btn{min-height:34px}
+}
+@container side (max-height:760px){:root[data-theme="rail"] .side-menus .side-btn,:root[data-theme="rail"] .side-foot .side-btn{min-height:54px;gap:3px;padding:4px 2px}}
+@container side (max-height:600px){:root[data-theme="rail"] .side-menus .side-btn,:root[data-theme="rail"] .side-foot .side-btn{min-height:46px}}

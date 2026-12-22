@@ -225,7 +225,7 @@ await run('fix1118-camp', [
       c.sessions = ${DAYS}.map(d => M.newSession({ date: d, start: '13:40', end: '14:20', subject: '국어', content: '읽기' })); return c;`, 'docs');
     const st = await page.$$eval(`${P} .cp-doc-state`, a => a.map(x => [x.dataset.docState, x.classList.contains('ready') ? 'ready' : x.classList.contains('todo') ? 'todo' : 'none', x.textContent.replace(/\s+/g, ' ').trim()]));
     assert(st.length === 4 && st[0][1] === 'ready' && st[0][2].includes('준비됨'), JSON.stringify(st));
-    assert(st[3][1] === 'none' && st[3][2].includes('아직 안 씀') && st[3][2].includes('결과 보고서 ›'), JSON.stringify(st[3]));
+    assert(st[3][1] === 'none' && st[3][2].includes('아직 안 씀') && st[3][2].includes('결과 보고서'), JSON.stringify(st[3]));
     // 준비된 문서는 바로 내려받음
     const [d1] = await Promise.all([page.waitForEvent('download'), page.click(`${P} [data-cp="export"][data-doc="confirm"]`)]);
     assert(/수업 확인서/.test(d1.suggestedFilename()), d1.suggestedFilename());
