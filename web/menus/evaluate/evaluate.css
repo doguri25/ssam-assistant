@@ -124,7 +124,7 @@ main{flex:1;min-height:0;overflow:auto}
 .panel h3{margin:0;font:700 var(--fs-4)/1.4 var(--f-display)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 /* 글 칸·고르기·날짜 칸을 나란히 둬도 높이가 같게(날짜 칸은 달력 그림 때문에 1~2px 커짐) */
-.yp-f>:is(input,select).field{height:44px}
+.yp-f>:is(input,select).field{flex:none;height:44px}
 .field{flex:1;min-width:180px;border:1px solid var(--field-line);background:var(--surface);border-radius:var(--r-s);padding:9px 12px;outline:none}
 .field:hover:not(:focus):not(:disabled){border-color:var(--ink3)}
 .field:disabled{background:var(--off);border-color:var(--line);color:var(--off-ink)}
@@ -291,7 +291,6 @@ select.field{appearance:auto;padding:8px 10px;flex:1}
 .hk-set .fold{max-width:none}
 .hk-set{display:grid;gap:6px;padding:12px max(32px,calc((100% - 1120px)/2 + 32px)) 14px;min-width:0}
 .hk-set .ai-row{margin:0}
-.hk-set .fold{max-width:880px}
 .hk-opts{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;padding-top:10px}
 .hk-opt{display:grid;gap:5px;min-width:0}
 .hk-note{flex-basis:100%;margin:0}
