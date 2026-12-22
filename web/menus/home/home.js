@@ -149,7 +149,7 @@ function draw() {
   const d = data();
   sig = sigOf(d);
   const html = `<div class="m-page hm-page">${headHTML(d)}${dropHTML()}
-    ${d.blank ? startHTML() : `<div class="hm-cards">${gmHTML(d)}${lessonHTML(d)}${campHTML(d)}</div>${yeHTML(d)}${contHTML(d)}`}</div>`;
+    ${d.blank ? startHTML() : `<div class="hm-cards">${lessonHTML(d)}${gmHTML(d)}${campHTML(d)}</div>${yeHTML(d)}${contHTML(d)}`}</div>`;
   // 바뀐 것이 없으면 그대로 둠(들어올 때·브리핑을 다 모았을 때 같은 내용으로 다시 그려 끌어 오던 칸·누르던 단추가 바뀌지 않게)
   if (html === shown && view.firstChild) return;
   shown = html;

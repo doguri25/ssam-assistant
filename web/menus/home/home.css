@@ -30,9 +30,11 @@
 @media (min-width:1100px){
   /* 앞장서는 것 하나: 오늘 수업이 넓은 칸, 기한·출석은 오른쪽에 위아래로(빈 칸이 생기지 않게) */
   .hm-cards:has(>.hm-today){grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);grid-template-rows:auto 1fr}
+  .hm-cards:has(>.hm-today):not(:has(>.hm-camp)){grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);grid-template-rows:auto}
   .hm-cards>.hm-today{grid-column:1;grid-row:1 / span 2}
-  .hm-cards>.hm-gm{grid-column:2;grid-row:1}
-  .hm-cards>.hm-camp{grid-column:2;grid-row:2}
+  .hm-cards:not(:has(>.hm-camp))>.hm-today{grid-row:1}
+  .hm-cards>.hm-today~.hm-gm{grid-column:2;grid-row:1}
+  .hm-cards>.hm-today~.hm-camp{grid-column:2;grid-row:2}
 }
 .hm-card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface)}
 .hm-card-h{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}

@@ -136,3 +136,13 @@ summary:not([class])::-webkit-details-marker{display:none}
 /* 글자만 있는 단추는 안쪽 여백만큼 밖으로 — 글자가 카드·화면 끝선에 맞게 */
 .m-head-act>.btn.text:last-child{margin-right:-12px}
 .row>.btn.text:first-child:not(.tiny){margin-left:-12px}
+/* 되묻는 창(core/ask.js) — 제목이 묻고, 단추가 하는 일을 말함 */
+.ask{width:min(420px,calc(100vw - 48px));max-height:calc(100vh - 48px);box-sizing:border-box;margin:auto;padding:22px;border:0;border-radius:var(--r-l);background:var(--surface);color:var(--ink);box-shadow:var(--shadow2);animation:sheet-in .18s cubic-bezier(.2,.8,.2,1)}
+.ask::backdrop{background:rgba(15,17,22,.38)}
+.ask h3{margin:0;font:800 var(--fs-5)/1.45 var(--f-display);text-wrap:pretty}
+.ask p{margin:8px 0 0;font-size:var(--fs-3);line-height:1.6;color:var(--ink2);white-space:pre-line;text-wrap:pretty}
+.ask-acts{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:20px}
+.btn.danger:hover{background:color-mix(in srgb,var(--ink) 16%,var(--err));border-color:transparent}
+.btn.danger:active{background:color-mix(in srgb,var(--ink) 28%,var(--err))}
+:root[data-size] .ask{zoom:var(--z)}
+@media (prefers-reduced-motion:reduce){.ask{animation:none}}

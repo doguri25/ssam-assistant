@@ -41,6 +41,13 @@ export async function open({ width = 1280, height = 860 } = {}) {
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
   // 시험용 업스테이지 중계(Vercel)는 시험에서 「없음」 — 시험마다 따로 정하면 그것이 앞섬
   await page.route(/ssam-relay[\w-]*\.vercel\.app/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"available":false,"until":"2027-03-31","daily":400}' }));
+  // 앱의 되묻는 창(core/ask.js)을 브라우저 확인 창과 같은 'dialog' 사건으로 알림: page.on('dialog', d => d.accept()) 그대로 씀(진짜 단추를 누름). 받는 곳이 없으면 창을 그대로 둠
+  await page.exposeBinding('__asked', async (_, text) => {
+    if (!page.listenerCount('dialog')) return;
+    const press = n => page.locator(`dialog.ask [data-ask="${n}"]`).click();
+    page.emit('dialog', { type: () => 'confirm', message: () => text, accept: () => press(1), dismiss: () => press(0) });
+  });
+  await page.addInitScript(() => { new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches('dialog.ask')) requestAnimationFrame(() => window.__asked([...n.querySelectorAll('h3,p')].map(x => x.textContent).join('\n'))); }).observe(document, { childList: true, subtree: true }); });
   const close = async () => { await browser.close(); await srv.close(); };
   return { page, ctx, browser, url: srv.url, errors, close };
 }

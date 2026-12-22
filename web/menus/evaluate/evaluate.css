@@ -288,6 +288,7 @@ select.field{appearance:auto;padding:8px 10px;flex:1}
 
 /* ---------- 행동특성 및 종합의견 ---------- */
 .hk{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+.hk-set .fold{max-width:none}
 .hk-set{display:grid;gap:6px;padding:12px max(32px,calc((100% - 1120px)/2 + 32px)) 14px;min-width:0}
 .hk-set .ai-row{margin:0}
 .hk-set .fold{max-width:880px}
@@ -479,6 +480,10 @@ input.field.num.sm{width:84px}
 @media (max-width:1100px){
   .rw-grid{grid-template-columns:minmax(0,1fr)}
 }
+/* 창 폭이 아니라 실제 칸 폭으로 봄 — 글자를 크게 하거나 창을 줄여도 글 칸이 좁아지거나 근거가 글을 덮지 않게(근거는 글 아래로) */
+.py-page>.rw-frame,.hk-right{container-type:inline-size}
+@container (max-width:900px){.py-page>.rw-frame>.rw-grid{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:660px){.hk-right .rw-grid{grid-template-columns:minmax(0,1fr)}}
 /* 교과 평어 학생별(문장 모음은 [문장 모음 만들기]) */
 .pyrec[hidden],.py-poolbar[hidden]{display:none !important}
 .py-page{max-width:1240px;gap:16px}
@@ -615,6 +620,7 @@ input.field.num.sm{width:84px}
 .gr-hist li>button:first-child{flex:1;min-width:0;display:grid;text-align:left;border:0;background:transparent;border-radius:var(--r-s);padding:6px 8px;color:var(--ink)}
 .gr-hist li>button:first-child:hover,.gr-hist li>button[aria-current="true"]{background:var(--surface2)}
 .gr-hist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.seg small,.ratio small,.dchip small,.cc-tabs small,.chips small{font-size:var(--fs-1)}
 .gr-hist small{color:var(--ink3);font-size:var(--fs-1)}
 .gr-res{overflow:auto;min-width:0;padding:0 max(32px,calc(100% - 696px)) 80px 24px;display:grid;align-content:start;gap:12px}
 .gr-top{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
