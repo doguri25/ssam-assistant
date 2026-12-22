@@ -82,13 +82,15 @@ function nameMasker(names) {
   const f = new RegExp(full.join('|'), 'g'), g = alt ? new RegExp(`(?<![가-힣○])(?:${alt})`, 'g') : null;
   return t => { const x = String(t || '').replace(f, MASK); return g ? x.replace(g, MASK) : x; };
 }
+// 표 위 제목 줄에서 「n반」 뒤에 올 수 있는 것(「1반장」·「3반별」은 반 이름이 아님)
+const BAN_END = '(?=$|[^가-힣]|의\\s|학생)';
 const nameLike = v => /^[가-힣]{2,4}$/.test(v) && (SURNAME.has(v[0]) || v.length === 4);
 /* 붙여 넣은 글 → 칸 줄. 탭이 있으면 탭으로. 없으면(메신저·한글) 빈칸·쉼표로 나누되 「매우 잘함」「노력 요함」은 한 칸, 머리 줄보다 칸이 많으면 나머지는 마지막 칸(메모) */
 export function toRows(text) {
   let n = 0;
   return String(text || '').replace(/\r/g, '').split('\n').map(l => {
     if (l.includes('\t')) return l.split('\t');
-    const r = l.trim().replace(/(매우)\s+(잘\s*함|우수)/g, '$1$2').replace(/노력\s+(요\s*함|필요)/g, '노력요함').replace(/(\d)\s+(번|점|반)(?=\s|,|$)/g, '$1$2').split(/\s*[,|]\s*|\s+/);
+    const r = l.trim().replace(/(매우)\s+(잘\s*함|우수)/g, '$1$2').replace(/노력\s+(요\s*함|필요)/g, '노력요함').replace(/(\d)\s+(번|점|반|학년)(?=\s|,|$)/g, '$1$2').split(/\s*[,|]\s*|\s+/);
     if (r.some(c => HEAD.no.test(c))) n = r.length;
     return n && r.length > n ? [...r.slice(0, n - 1), r.slice(n - 1).join(' ')] : r;
   });
@@ -116,66 +118,139 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
     if (!absent && !lv) byScore.set(key, score); else byScore.delete(key);
     got.set(key, { ban, no, level, score: absent ? null : score, memo: absent ? '' : s1(memo), absent });
   };
-  const done = hide => { const v = [...byScore.values()]; return { items: hide ? clean([...got.values()]) : [...got.values()], skipped, scored: v.length, top: v.length ? Math.max(...v) : 0 }; };
-  // 머리 줄(위 15줄 안): 「번호」가 있는 줄
-  const h = R.slice(0, 15).findIndex(r => r.some(c => HEAD.no.test(squash(c))));
-  if (h >= 0) {
-    const head = R[h].map(squash), at = k => head.findIndex(c => HEAD[k].test(c));
-    const ni = at('no'), li = at('level'), si = at('score');
+  const done = () => { const v = [...byScore.values()]; return { items: clean([...got.values()]), skipped, scored: v.length, top: v.length ? Math.max(...v) : 0 }; };
+  const num = c => /^\d{1,2}\s*번?$/.test(c);
+  /* 표 위·표 사이 줄에 적힌 반(「4학년 1반 영어 말하기」 「가람반」 「3-1 | 3-2」) → 차례대로. 날짜와 「1~3반」 「1, 2반」은 반 하나가 아니라 뺌.
+     only: 반 말고 다른 글이 있으면 제목으로 보지 않음(표 가운데 이어진 메모 줄 「1반 친구를 도움」) */
+  const own = classes.map(c => c.ban.replace(/^[1-6]-/, '')).filter(b => b && !/^\d+$/.test(b));
+  const TITLE = new RegExp(`(?<!\\d)([1-6])\\s*(?:학년도?\\s*|[-–—_.]\\s*)(\\d{1,2})\\s*반${BAN_END}|(?<![\\d\\-–—_.])(\\d{1,2})\\s*반${BAN_END}${own.length ? `|(?<![가-힣])(?:([1-6])\\s*(?:학년\\s*|-\\s*))?(${own.map(reEsc).join('|')})\\s*반${BAN_END}` : ''}`, 'g');
+  const titleBans = (r, only) => {
+    const cells = r.filter(Boolean);
+    if (cells.length && cells.every(c => /^[1-6]\s*[-–—]\s*\d{1,2}$/.test(c))) { const l = cells.map(c => real(normBan(c))); return l.every(b => byBan.has(b)) ? l : []; }
+    const t = cells.join(' ').replace(/\d{4}\s*[-./년]\s*\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?|\d{1,2}\s*월\s*\d{1,2}\s*일/g, ' ');
+    if (/\d\s*반?\s*[,·~∼、]\s*\d{1,2}\s*반|(?<!\d)\d{1,2}\s+\d{1,2}\s*반/.test(t)) return []; // 뒤쪽: 「1, 2반」이 칸으로 나뉜 것
+    if (only && !/^[^가-힣A-Za-z0-9]*(?:\d{1,2}\s*명)?[^가-힣A-Za-z0-9]*$/.test(t.replace(TITLE, ' '))) return [];
+    return [...t.matchAll(TITLE)].map(m => real(m[1] ? `${+m[1]}-${+m[2]}` : m[3] ? String(+m[3]) : m[4] ? `${m[4]}-${m[5]}` : m[5]));
+  };
+  // 옆으로 나란한 표 n개 가운데 k번째의 반: 반이 하나면 모두 그 반, 표 수와 같으면 차례대로
+  const titleFor = (list, k, n) => (new Set(list).size === 1 ? list[0] : list.length === n ? list[k] : '');
+  const kinds = head => {
+    const at = k => head.findIndex(c => HEAD[k].test(c)), ni = at('no');
+    return { at, ni, li: at('level'), si: at('score'), cols: head.map((c, i) => [i, i === ni ? '' : real(normBan(c))]).filter(([, b]) => byBan.has(b)) };
+  };
+  /* 표 하나: 머리 줄 h, 칸 a~z, 줄은 to 앞까지. home(반 칸이 없을 때의 반) → 마지막에 쓴 home */
+  const readTable = (h, to, [a, z], home, k, n) => {
+    const cut = r => (r || []).slice(a, z), head = cut(R[h]).map(squash);
+    const { at, ni, li, si, cols: cols0 } = kinds(head), body = R.slice(h + 1, to);
     // 번호 × 반 표: 수준·점수 칸이 없고 반 이름이 머리에 있음
-    let cols = head.map((c, i) => [i, i === ni ? '' : real(normBan(c))]).filter(([, b]) => byBan.has(b));
+    let cols = cols0;
     // 두 줄 머리: 위 줄에 반(셀 병합이면 첫 칸에만), 아래 줄은 「번호 | 수준 | 수준」
     const many = head.map((c, i) => i).filter(i => i !== ni && (HEAD.level.test(head[i]) || HEAD.score.test(head[i])));
     let two = false;
     if (many.length > 1 && h > 0) {
       let b = '';
-      const up = head.map((c, i) => (b = real(normBan((R[h - 1] || [])[i])) || b)), hit = many.filter(i => byBan.has(up[i]));
+      const top = cut(R[h - 1]), up = head.map((c, i) => (b = real(normBan(top[i])) || b)), hit = many.filter(i => byBan.has(up[i]));
       if (new Set(hit.map(i => up[i])).size > 1) { cols = hit.map(i => [i, up[i]]); two = true; }
     }
     if ((two || (li < 0 && si < 0)) && cols.length) {
-      R.slice(h + 1).forEach((r, k) => {
-        const no = +(/^\d{1,2}$/.exec(r[ni] || '') || [0])[0];
+      body.forEach((r0, j) => {
+        const r = cut(r0), no = +(/^\d{1,2}$/.exec(r[ni] || '') || [0])[0];
         if (!no) return;
         for (const b of new Set(cols.map(x => x[1]))) {
           const cs = cols.filter(x => x[1] === b).map(x => r[x[0]]), w = cs.map(wordOf).find(Boolean) || '', sc = cs.map(scoreOf).find(v => v != null);
-          if (w || sc != null) put(h + k + 2, b, no, w, sc ?? null, '');
+          if (w || sc != null) put(h + j + 2, b, no, w, sc ?? null, '');
         }
       });
-      return done(false);
+      return home;
     }
-    if (li >= 0 || si >= 0) {
-      const gi = at('grade'), bi = at('ban'), nm = at('name'), mi = head.findIndex((c, i) => i !== li && i !== si && HEAD.memo.test(c));
-      let g = '', b = '';
-      R.slice(h + 1).forEach((r, k) => {
-        // 셀 병합으로 빈 학년·반 칸은 위 줄 것
-        if (gi >= 0 && r[gi]) { const n = (/[1-6]/.exec(r[gi]) || [''])[0]; if (n !== g) { g = n; if (!(bi >= 0 && r[bi])) b = ''; } }
-        if (bi >= 0 && r[bi]) b = normBan(r[bi]);
-        const no = +(/^(\d{1,3})\s*번?$/.exec(r[ni] || '') || [0, 0])[1];
-        if (!no) return;
-        if (nm >= 0 && squash(r[nm]).length >= 2) names.push(/^[가-힣]{2,5}$/.test(squash(r[nm])) ? squash(r[nm]) : r[nm]);
-        const w = li >= 0 ? wordOf(r[li]) : '', sc = si >= 0 ? scoreOf(r[si]) : li >= 0 && !w ? scoreOf(r[li]) : null;
-        if (!w && sc == null) { if (li >= 0 && r[li]) skipped.push({ line: h + k + 2, why: `수준을 알아보지 못함(${r[li].slice(0, 10)})` }); return; }
-        const ban = bi < 0 ? cur : g && /^(\d+|[^-\d][^-]*)$/.test(b) ? `${g}-${b}` : b;
-        put(h + k + 2, byBan.has(real(ban)) ? ban : byBan.has(b) ? b : ban, no, w, sc, mi >= 0 ? r[mi] : '');
-      });
-      return done(true);
-    }
+    const gi = at('grade'), bi = at('ban'), nm = at('name'), mi = head.findIndex((c, i) => i !== li && i !== si && HEAD.memo.test(c));
+    let g = '', b = '';
+    body.forEach((r0, j) => {
+      const r = cut(r0);
+      // 셀 병합으로 빈 학년·반 칸은 위 줄 것
+      if (gi >= 0 && r[gi]) { const x = (/[1-6]/.exec(r[gi]) || [''])[0]; if (x !== g) { g = x; if (!(bi >= 0 && r[bi])) b = ''; } }
+      if (bi >= 0 && r[bi]) b = normBan(r[bi]);
+      const no = +(/^(\d{1,3})\s*번?$/.exec(r[ni] || '') || [0, 0])[1];
+      if (!no) { if (bi < 0 && !r0.some(num)) home = titleFor(titleBans(r0, true), k, n) || home; return; } // 표 가운데 「3학년 2반」 줄: 다음 줄부터 그 반
+      if (nm >= 0 && squash(r[nm]).length >= 2) names.push(/^[가-힣]{2,5}$/.test(squash(r[nm])) ? squash(r[nm]) : r[nm]);
+      const w = li >= 0 ? wordOf(r[li]) : '', sc = si >= 0 ? scoreOf(r[si]) : li >= 0 && !w ? scoreOf(r[li]) : null;
+      if (!w && sc == null) { if (li >= 0 && r[li]) skipped.push({ line: h + j + 2, why: `수준을 알아보지 못함(${r[li].slice(0, 10)})` }); return; }
+      const ban = bi < 0 ? home : g && /^(\d+|[^-\d][^-]*)$/.test(b) ? `${g}-${b}` : b;
+      put(h + j + 2, byBan.has(real(ban)) ? ban : byBan.has(b) ? b : ban, no, w, sc, mi >= 0 ? r[mi] : '');
+    });
+    return home;
+  };
+  /* 옆으로 나란한 표(「번호 수준 번호 수준」 — 한 반을 두 단으로, 또는 반마다 한 단): 칸 자리 [시작, 끝). 나눈 단마다 수준·점수 칸이 있을 때만 */
+  const bands = r => {
+    const head = r.map(squash), at = head.map((c, i) => (HEAD.no.test(c) ? i : -1)).filter(i => i >= 0), first = head.findIndex(Boolean), d = at[0] - first;
+    if (at.length < 2) return [[0, Infinity]];
+    const from = at.map((p, i) => (i ? (p - d > at[i - 1] && head[p - d] === head[first] ? p - d : p) : 0)), out = from.map((f, i) => [f, from[i + 1] ?? Infinity]);
+    return out.every(([f, z]) => { const x = kinds(head.slice(f, z)); return x.li >= 0 || x.si >= 0; }) ? out : [[0, Infinity]];
+  };
+  // 머리 줄: 「번호」가 있고 수준·점수·반 칸이 있는 줄. 첫 표는 위 15줄 안, 아래에 또 나오면(반마다 이어 붙인 표) 그 줄부터 다음 표
+  const isHead = r => { const h = r.map(squash); if (!h.some(c => HEAD.no.test(c))) return false; const x = kinds(h); return x.li >= 0 || x.si >= 0 || x.cols.length > 0; };
+  const h0 = R.slice(0, 15).findIndex(r => r.some(c => HEAD.no.test(squash(c))));
+  if (h0 >= 0 && isHead(R[h0])) {
+    const heads = R.map((r, i) => i).filter(i => i === h0 || (i > h0 && isHead(R[i]) && R[i].some(c => /번호$/.test(squash(c)))));
+    let homes = [];
+    heads.forEach((h, i) => {
+      const B = bands(R[h]), n = B.length;
+      // 머리 위 제목 줄의 반(앞 표의 학생 줄까지 올라가며 가장 가까운 것). 없으면 앞 표의 반을 이음(쪽마다 되풀이되는 머리 줄)
+      let list = [];
+      for (let j = h - 1; j > (i ? heads[i - 1] : -1) && !list.length && !(i && R[j].some(num)); j--) list = titleBans(R[j]);
+      homes = B.map((x, k) => readTable(h, heads[i + 1] ?? R.length, x, titleFor(list, k, n) || homes[k] || homes[0] || cur, k, n));
+    });
+    return done();
   }
   // 머리가 없는 줄: [학년] [반] 번호 [이름] 수준 [메모] — 수준 낱말 앞의 숫자·반 이름으로
-  R.forEach((r, k) => {
+  const isName = c => nameLike(c) || /^[가-힣A-Za-z]+(?: [가-힣A-Za-z]+)+$/.test(c); // 띄어 쓴 이름(「응우옌 티 마이」)도
+  const readLine = (line, r, home) => {
     if (!r.some(Boolean)) return;
     const li = r.findIndex((c, i) => i > 0 && wordOf(c));
-    if (li < 0) { skipped.push({ line: k + 1, why: '번호와 수준을 찾지 못함' }); return; }
-    const before = r.slice(0, li).filter(Boolean);
-    const ns = before.filter(c => /^\d{1,2}\s*번?$/.test(c)).map(c => parseInt(c, 10));
-    const bc = before.find(c => !/^\d{1,2}\s*번?$/.test(c) && byBan.has(real(normBan(c))));
-    names.push(...before.filter(c => c !== bc && nameLike(c)));
+    if (li < 0) { names.push(...r.filter((c, i) => i && num(r[i - 1]) && isName(c))); skipped.push({ line, why: '번호와 수준을 찾지 못함' }); return; } // 수준이 빈 학생의 이름도 다른 학생 메모에서 가림
+    const all = r.slice(0, li).filter(Boolean), gc = all.find(c => /^[1-6]\s*학년$/.test(c)), g = gc ? gc[0] : '', before = all.filter(c => c !== gc);
+    const ns = before.filter(num).map(c => parseInt(c, 10));
+    const bc = before.find(c => !num(c) && (byBan.has(real(normBan(c))) || /^(?:[1-6]\s*(?:학년|[-–—])\s*)?\d{1,2}\s*반$/.test(c)));
+    names.push(...before.filter(c => c !== bc && isName(c)));
     const no = ns[ns.length - 1];
-    if (!no) { skipped.push({ line: k + 1, why: '번호를 찾지 못함' }); return; }
-    const ban = bc ? normBan(bc) : ns.length >= 3 ? `${ns[0]}-${ns[1]}` : ns.length === 2 ? String(ns[0]) : cur;
-    put(k + 1, ban, no, wordOf(r[li]), null, r.slice(li + 1).filter(Boolean).join(' '));
+    if (!no) { skipped.push({ line, why: '번호를 찾지 못함' }); return; }
+    let ban = bc ? normBan(bc) : ns.length >= 3 ? `${ns[0]}-${ns[1]}` : ns.length === 2 ? String(ns[0]) : '';
+    // 학년이 따로 적힌 줄(「4학년 1반 5 상」): 학년과 반을 합침. 반 없이 학년만이면 고른 반이 그 학년일 때만 그 반
+    if (g && ban) { if (!ban.includes('-') && !(byBan.has(ban) && !/^\d+$/.test(ban))) ban = `${g}-${ban}`; }
+    else if (!ban) ban = !g || !banGrade(home) || banGrade(home) === +g ? home : '';
+    put(line, ban, no, wordOf(r[li]), null, r.slice(li + 1).filter(Boolean).join(' '));
+  };
+  /* 머리 없이 두세 단으로 늘어놓은 줄(「1 김하늘 상 14 이바다 중」): 같은 칸 자리에서 번호·(이름)·수준이 되풀이되는 줄이 둘 이상이고 절반이 넘으면 그 자리에서 나눔 */
+  const again = r => {
+    const li = r.findIndex((c, i) => i > 0 && wordOf(c)), out = [];
+    let no = li - 1;
+    while (no >= 0 && !num(r[no])) no--;
+    if (li < 0 || no < 0) return out;
+    for (let j = li + 1; j < r.length; j++) {
+      if (!num(r[j])) continue;
+      const q = wordOf(r[j + 1]) ? j + 1 : /^[가-힣A-Za-z ]{2,12}$/.test(r[j + 1] || '') && wordOf(r[j + 2]) ? j + 2 : 0;
+      if (q) { out.push(j - no > li ? j - no : j); j = q; }
+    }
+    return out;
+  };
+  const cnt = new Map(), lined = R.filter(r => r.some((c, i) => i > 0 && wordOf(c))).length;
+  for (const r of R) for (const j of again(r)) cnt.set(j, (cnt.get(j) || 0) + 1);
+  const cuts = [0, ...[...cnt].filter(([, v]) => v > 1 && v * 2 >= lined).map(([j]) => j).sort((x, y) => x - y)];
+  const homes = cuts.map(() => cur);
+  let seen = false;
+  R.forEach((r, i) => {
+    if (!r.some(num) && !r.some(wordOf)) {
+      const list = titleBans(r, seen);
+      if (list.length) { homes.forEach((_, k) => { homes[k] = titleFor(list, k, homes.length) || homes[k]; }); return; }
+    }
+    if (r.some(num)) seen = true;
+    const v = r.filter(Boolean);
+    // 「1 상 2 중 3 하」: 번호·수준만 번갈아 적은 줄
+    if (v.length >= 4 && v.length % 2 === 0 && v.every((c, j) => (j % 2 ? wordOf(c) : num(c)))) { for (let j = 0; j < v.length; j += 2) readLine(i + 1, v.slice(j, j + 2), homes[cuts.length * 2 === v.length ? j / 2 : 0]); return; }
+    if (!v.length || cuts.length < 2) { readLine(i + 1, r, homes[0]); return; }
+    cuts.forEach((f, k) => readLine(i + 1, r.slice(f, cuts[k + 1]), homes[k]));
   });
-  return done(true);
+  return done();
 }
 /* 넣기 전 확인: 반마다 몇 명 */
 export function levelSummary(items) {
@@ -233,6 +308,14 @@ export function banOfFile(name, classes) {
     if (m) for (const c of classes || []) if (c.ban.endsWith(`-${+m[1]}`)) hit.add(c.ban);
   }
   return hit.size === 1 ? [...hit][0] : null;
+}
+
+/* 엑셀 파일의 시트들 → { rows, ban }(parseLevels에 넣을 줄과 반 칸이 없을 때의 반). 시트 이름이 명단의 반(「3-1」「2반」)이면 그 시트들을
+   반 줄과 함께 이어 붙임(반마다 시트를 나눈 파일). 아니면 첫 시트만, 반은 파일 이름(「3-1 영어.xlsx」)에서. 어느 반인지 안 적혔으면 ban은 '' */
+export function sheetLines(sheets, classes, file = '') {
+  const all = sheets || [], hit = all.map(s => ({ ban: banOfFile(`${s.name}.x`, classes), rows: s.rows })).filter(s => s.ban);
+  if (hit.length > 1) return { rows: hit.flatMap(s => [[banLabel(s.ban)], ...s.rows, []]), ban: '' };
+  return hit.length ? hit[0] : { rows: (all[0] || { rows: [] }).rows, ban: banOfFile(file, classes) || '' };
 }
 
 /* ---------- 겹침: 첫 18자가 같거나, 두 글자 묶음이 85% 넘게 같으면 같은 글로 봄 ---------- */

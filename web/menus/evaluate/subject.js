@@ -1,7 +1,7 @@
 /* 평가지 채점 전담 모드의 화면 조각과 시트: 묶음 칸(반 단추·진행), 반 넣기, 수준 붙여 넣기, 번호마다 고르기, 모든 반 엑셀.
    evaluate.js가 window.SSAM.jd로 씀(그 파일은 모듈보다 먼저 돎). 규칙은 subject-model.js, 스펙 2026-12-22-subject-teacher-design.md */
 import * as J from './subject-model.js';
-import { readTable } from '../../core/sheet.js';
+import { readTable, readSheets } from '../../core/sheet.js';
 import { saveFile, toast } from '../../core/ui.js';
 
 const SS = () => window.SSAM || {};
@@ -86,7 +86,7 @@ function openBans({ classes, recs = [], onSave }) {
 
 /* ---------- 수준 붙여 넣기 ---------- */
 function openPaste({ classes, cur, onPut }) {
-  let rows = null, items = [];
+  let rows = null, ban = '', items = []; // ban: 파일의 시트·파일 이름에 적힌 반
   SS().openSheet(`<h3>엑셀에서 수준 붙여 넣기</h3>
     <p class="muted" style="margin:0">엑셀에서 <b>반 · 번호 · 수준</b> 칸을 끌어 복사한 뒤 아래에 붙여 넣어요. 점수·메모 칸이 있으면 함께 읽어요. 이름 칸은 저장하지 않고, 메모 속 이름을 지우는 데만 써요. 번호 × 반 표도 돼요.</p>
     <textarea class="field jd-lines" id="jdPaste" rows="9" spellcheck="false" aria-label="붙여 넣기" placeholder="반&#9;번호&#9;수준&#9;메모&#10;3-1&#9;1&#9;상&#9;발음이 또렷함&#10;3-1&#9;2&#9;중&#10;3-2&#9;1&#9;결석"></textarea>
@@ -95,7 +95,7 @@ function openPaste({ classes, cur, onPut }) {
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="button" id="jdPut" disabled>넣기</button></div>`, sh => {
     const ta = sh.querySelector('#jdPaste'), pre = sh.querySelector('#jdPreview'), put = sh.querySelector('#jdPut');
     const draw = () => {
-      const src = rows || (ta.value.trim() ? J.toRows(ta.value) : []), r = J.parseLevels(src, { classes, cur });
+      const src = rows || (ta.value.trim() ? J.toRows(ta.value) : []), r = J.parseLevels(src, { classes, cur: (rows && ban) || cur });
       items = r.items;
       const sums = J.levelSummary(items);
       pre.innerHTML = !src.length ? '' : `${sums.length ? `<table class="jd-tb"><thead><tr><th scope="col">반</th><th scope="col">학생</th>${LV.map(([, n]) => `<th scope="col">${n}</th>`).join('')}<th scope="col">결석</th></tr></thead><tbody>${sums.map(x => `<tr><th scope="row">${esc(J.banLabel(x.ban))}</th><td class="num">${x.n}</td>${LV.map(([k]) => `<td class="num">${x[k] || ''}</td>`).join('')}<td class="num">${x.absent || ''}</td></tr>`).join('')}</tbody></table>` : '<p class="warn">번호와 수준을 찾지 못했어요. 반·번호·수준 칸을 함께 복사했는지 봐 주세요.</p>'}
@@ -111,7 +111,7 @@ function openPaste({ classes, cur, onPut }) {
     sh.querySelector('#jdFile').addEventListener('click', () => fi.click());
     fi.addEventListener('change', async () => {
       const f = fi.files[0]; fi.value = ''; if (!f) return;
-      try { rows = await readTable(f.name, new Uint8Array(await f.arrayBuffer())); ta.value = ''; draw(); }
+      try { const u8 = new Uint8Array(await f.arrayBuffer()); ({ rows, ban } = J.sheetLines(/\.xlsx$/i.test(f.name) ? await readSheets(u8) : [{ name: '', rows: await readTable(f.name, u8) }], classes, f.name)); ta.value = ''; draw(); }
       catch (e) { toast('파일을 읽지 못했어요. 엑셀에서 칸을 복사해 붙여 넣어 주세요', 4500); }
     });
     put.addEventListener('click', () => { if (!items.length) return; const x = items; SS().closeSheet(); onPut(x); });

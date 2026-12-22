@@ -91,23 +91,31 @@ function serialText(v, kind) {
   return mins % 1440 ? `${ymd} ${hm}` : ymd;
 }
 
-/* 첫 시트를 줄×칸 글로 */
-export async function readXlsx(u8) {
+/* 엑셀의 시트들 → [{ name, rows: 줄×칸 글 }] (통합 문서에 적힌 차례, 숨긴 시트는 뺌). all: false면 첫 시트만 */
+export async function readSheets(u8, all = true) {
   const files = await unzip(u8);
   const text = name => { const f = files.get(name); return f ? new TextDecoder().decode(f) : ''; };
   const shared = [...text('xl/sharedStrings.xml').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m => texts(m[1]));
   const fmt = numFmtKinds(text('xl/styles.xml'));
-  // 첫 시트의 파일: workbook.xml의 첫 sheet → 관계 파일의 Target
-  let sheetPath = 'xl/worksheets/sheet1.xml';
-  const first = /<sheet\b([^>]*)\/?>/.exec(text('xl/workbook.xml'));
-  const rid = first && attr(first[1], 'r:id');
-  if (rid) {
-    const rel = [...text('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b([^>]*)\/?>/g)].map(m => m[1]).find(a => attr(a, 'Id') === rid);
-    const target = rel && attr(rel, 'Target');
-    if (target) sheetPath = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+  const rels = [...text('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b([^>]*)\/?>/g)].map(m => m[1]);
+  const out = [];
+  for (const [i, m] of [...text('xl/workbook.xml').matchAll(/<sheet\b([^>]*)\/?>/g)].entries()) {
+    if (i && (!all || /^(hidden|veryHidden)$/.test(attr(m[1], 'state') || ''))) continue;
+    // 시트의 파일: workbook.xml의 sheet → 관계 파일의 Target
+    const rid = attr(m[1], 'r:id'), rel = rid && rels.find(a => attr(a, 'Id') === rid), target = rel && attr(rel, 'Target');
+    const xml = (target && text(target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, ''))) || (i ? '' : text('xl/worksheets/sheet1.xml'));
+    if (xml) out.push({ name: unxml(attr(m[1], 'name') || ''), rows: sheetRows(xml, shared, fmt) });
   }
-  const xml = text(sheetPath) || text('xl/worksheets/sheet1.xml');
-  if (!xml) throw new Error('NO_SHEET');
+  if (!out.length) {
+    const xml = text('xl/worksheets/sheet1.xml');
+    if (!xml) throw new Error('NO_SHEET');
+    out.push({ name: '', rows: sheetRows(xml, shared, fmt) });
+  }
+  return out;
+}
+/* 첫 시트를 줄×칸 글로 */
+export const readXlsx = async u8 => (await readSheets(u8, false))[0].rows;
+function sheetRows(xml, shared, fmt) {
   const rows = [];
   let next = 0;
   for (const m of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
