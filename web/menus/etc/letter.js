@@ -20,7 +20,7 @@ import { readForm, findRoles, fillForm, rolesValid, isSign } from '../../core/hw
 import { forms, newFormId, MAX_FORM } from '../../core/form-store.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 import { letterQueueItems } from '../plan/report-ai.js';
-import { plainFromText, defaultPlain, plainLetterDoc, letterPrompt, normLetter, composeBody, composeSend, formSample, cleanSample } from './letter-ai.js';
+import { plainFromText, defaultPlain, plainLetterDoc, letterPrompt, longSources, normLetter, composeBody, composeSend, formSample, cleanSample } from './letter-ai.js';
 import { rosterAllowed } from '../../core/student-no.js';
 import { replyOptions, replyPrompt, normReply, flagRows, tally, missingNos, collectTSV, collectDoc, fitAnswers } from './reply-collect.js';
 import { getCurrent, saveCurrent, clearCurrent, listLetters, pushLetter, newLetterId, getFormId, setFormId } from './letter-model.js';
@@ -178,7 +178,8 @@ async function writeJob(x) {
   try {
     // 학년도: 오늘이 든 학년도(1·2월은 앞 해, 쪽지·공문 처리와 같게). 설정의 계획 학년도는 1월부터 다음 해라 쓰지 않음
     const year = schoolYearOf(today());
-    const v = await ai.generateJSON(letterPrompt({ sources: x.sources, memo: cleanSheet(x.memo).text, sample: sampleOf(), today: today(), year }),
+    const memo = cleanSheet(x.memo).text, long = longSources({ sources: x.sources, memo }); // 기다리는 동안 고칠 수 있어 보낸 글로 봄
+    const v = await ai.generateJSON(letterPrompt({ sources: x.sources, memo, sample: sampleOf(), today: today(), year }),
       { task: 'letter', valid: o => !!o && typeof o === 'object' && !Array.isArray(o) });
     const n = normLetter(v, { year, today: today() });
     // 쓰는 동안 고친 글은 덮지 않고 최근에 따로 남김
@@ -189,7 +190,7 @@ async function writeJob(x) {
     // 기다리는 동안 다른 가정통신문을 열었으면 그 글은 건드리지 않고, 쓴 글은 최근에 넣음
     resend(true, x);
     save(x, { push: true });
-    toast((c() === x ? '가정통신문을 썼어요. 날짜·장소·금액은 꼭 확인해 주세요.' : `「${x.out.title}」을 다 써서 최근 가정통신문에 넣었어요.`) + (kept ? ' 쓰는 동안 고친 글은 최근 가정통신문에 따로 남겼어요.' : ''), kept ? 8000 : 5000);
+    toast((c() === x ? '가정통신문을 썼어요. 날짜·장소·금액은 꼭 확인해 주세요.' : `「${x.out.title}」을 다 써서 최근 가정통신문에 넣었어요.`) + (kept ? ' 쓰는 동안 고친 글은 최근 가정통신문에 따로 남겼어요.' : '') + long, kept || long ? 8000 : 5000);
   } catch (e) {
     toast(e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요. 다시 눌러 주세요.' : ai.errorMessage(e && e.code, e), 6000);
   }

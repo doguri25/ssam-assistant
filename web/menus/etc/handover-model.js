@@ -266,6 +266,7 @@ export function noteRange(pages = 0) {
   const p = normPages(pages);
   return p === 1 ? [2, 3] : p === 2 ? [3, 4] : p === 3 ? [3, 5] : [3, 6];
 }
+export const MAX_TEXT = 12000; // AI로 보내는 인수인계서 글(넘으면 앞부분만 — handover.js가 알림)
 export function handoverPrompt(text, { pages = 0 } = {}) {
   const [lo, hi] = noteRange(pages);
   return ['[업무 인수인계]',
@@ -275,7 +276,7 @@ export function handoverPrompt(text, { pages = 0 } = {}) {
     '- 시기·마감이 있는 일, 내년에 고칠 점, 끝나지 않은 공문을 먼저 씁니다.',
     '- 내용에 없는 일·숫자는 지어내지 않습니다. 사람 이름·전화번호는 쓰지 않습니다.',
     '[출력] JSON 하나만: {"lines":["…","…","…"]}',
-    '', '[인수인계서]', String(text || '').slice(0, 12000)].join('\n');
+    '', '[인수인계서]', String(text || '').slice(0, MAX_TEXT)].join('\n');
 }
 
 /* AI 답 → 줄 max개까지(앞의 기호·번호는 떼고, 이름·전화번호는 뺌). max는 noteRange(쪽 수)[1] */

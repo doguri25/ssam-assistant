@@ -10,6 +10,7 @@ import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
 import { toast, saveFile } from '../../core/ui.js';
+import { longNote } from '../../core/text-limit.js';
 import { FULL_MSG } from '../../core/store.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { keepFiles } from '../../core/keep-files.js';
@@ -21,7 +22,7 @@ import { getMulti, saveMulti, remapQuant, shiftPick, syncNotes, qualParsed, VIEW
 import { parseQuantText, defaultQuant, isDefaultQuant, deriveItem, tierOf, itemScore, groupScore, totalScore, allItems, fmtPts, toNum, missingItems, groupBar, countCalc, stepCount } from './multi-quant.js';
 import { parseQualText, quantFacts, prefillBasics, buildReport, refreshMissing, normReport, remapFilled, getAt, setAt, mergeReport, missingCount, SELF_LEVELS } from './multi-qual.js';
 import { evidenceLabel, composeLabel, isComplete, okEvidenceFile, isImageName, fileBase, EVIDENCE_ACCEPT } from './multi-evidence.js';
-import { maskFor, quantPrompt, normQuant, evidencePrompt, normEvidence, qualPrompt, normQualAI, qualFormPrompt, normQualForm } from './multi-ai.js';
+import { MAX_TEXT, maskFor, maskDraft, quantBody, quantPrompt, normQuant, evidencePrompt, normEvidence, qualPrompt, normQualAI, qualFormPrompt, normQualForm } from './multi-ai.js';
 import { quantDoc, qualDoc, QUAL_TITLE } from './multi-docs.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,6 +33,7 @@ const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const rid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const NS = 'multi';
 const FORM_ACCEPT = '.hwp,.hwpx,.pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,.heic';
+const FORM_LONG = { what: '양식이', did: '읽었어요. 뒤쪽 항목이 빠지지 않았는지 확인해 주세요' };
 const NO_KID = '학생 이름이 보이는 자료는 넣지 마세요.';
 const DRAFT_PH = '예) 3학년 담임으로 코스웨어를 써서 수학 기초 학습을 매주 했어요. 학생 상담 25건, 학부모 상담 12건을 했어요. 직무연수 90시간을 이수했어요. 정보부장으로 학교 누리집을 운영했고, 출장 신청 절차를 간소화했어요.';
 
@@ -339,9 +341,10 @@ async function addQuantForm(file) {
   busy.quantForm = true; redraw();
   try {
     const text = await textOf(file);
-    let c = text ? parseQuantText(text) : null, by = '';
+    let c = text ? parseQuantText(text) : null, by = '', long = '';
     if (!c && ai.ready()) {
       const images = text.trim() ? [] : await imagesOf(file, 3);
+      long = longNote(quantBody(text, st.info), MAX_TEXT, FORM_LONG);
       c = normQuant(await ai.generateJSON(quantPrompt(text, st.info, { nImages: images.length }), { images, task: 'plan', valid: o => !!normQuant(o) }));
       by = 'AI가 ';
     }
@@ -356,7 +359,7 @@ async function addQuantForm(file) {
       st.quant = { ...quant, formId: id, formName: fileBase(file.name) || '기준 양식' };
       for (const e of dropped) await dropFile(e.fileId);
       if (save()) render();
-      toast(`「${st.quant.formName}」 기준을 ${by}읽었어요: 묶음 ${c.groups.length}개 · 항목 ${allItems(c).length}개. 항목·점수를 확인해 주세요.${dropped.length ? ` 맞는 항목이 없는 근거자료 ${dropped.length}개는 지웠어요.` : ''}`, 8000);
+      toast(`「${st.quant.formName}」 기준을 ${by}읽었어요: 묶음 ${c.groups.length}개 · 항목 ${allItems(c).length}개. 항목·점수를 확인해 주세요.${dropped.length ? ` 맞는 항목이 없는 근거자료 ${dropped.length}개는 지웠어요.` : ''}${long}`, 8000);
     };
     // 새 기준에 같은 항목이 없는 근거자료가 있으면 먼저 물음(지우면 되돌릴 수 없음)
     const lost = lostEvidence(c);
@@ -499,11 +502,13 @@ async function addQualForm(file) {
   busy.qualForm = true; redraw();
   try {
     const text = await textOf(file);
-    let p = text ? parseQualText(text) : null, by = '';
+    let p = text ? parseQualText(text) : null, by = '', long = '';
     const any = x => !!x && (x.read.criteria || x.read.basics || x.read.sections);
     if (!any(p) && ai.ready()) {
       const images = text.trim() ? [] : await imagesOf(file, 3);
-      p = normQualForm(await ai.generateJSON(qualFormPrompt({ text: maskFor(text, st.info), nImages: images.length }), { images, task: 'plan', valid: o => !!normQualForm(o) }));
+      const masked = maskFor(text, st.info);
+      long = longNote(masked, MAX_TEXT, FORM_LONG);
+      p = normQualForm(await ai.generateJSON(qualFormPrompt({ text: masked, nImages: images.length }), { images, task: 'plan', valid: o => !!normQualForm(o) }));
       by = 'AI가 ';
     }
     if (!any(p)) { toast(`기준 양식을 읽지 못했어요. 예시 서식을 그대로 둘게요.${ai.ready() ? '' : ' 사진·스캔은 AI가 읽어요(설정 › AI).'}`, 8000); return; }
@@ -513,7 +518,7 @@ async function addQualForm(file) {
     if (st.qual.report) st.qual.report = normReport(st.qual.report, p);
     save();
     const miss = [!p.read.criteria && '평가 지표', !p.read.basics && '기초 자료', !p.read.sections && '자기실적 평가 칸'].filter(Boolean);
-    toast(`「${st.qual.formName}」 양식을 ${by}읽었어요: 평가 지표 ${p.criteria.length}개 · 기초 자료 ${p.basics.length}칸 · 영역 ${p.sections.length}개.${miss.length ? ` ${miss.join('·')}은 예시 서식으로 채웠어요.` : ''}`, 8000);
+    toast(`「${st.qual.formName}」 양식을 ${by}읽었어요: 평가 지표 ${p.criteria.length}개 · 기초 자료 ${p.basics.length}칸 · 영역 ${p.sections.length}개.${miss.length ? ` ${miss.join('·')}은 예시 서식으로 채웠어요.` : ''}${long}`, 8000);
   } catch (e) { toast(errText(e), 7000); }
   finally { busy.qualForm = false; redraw(); }
 }
@@ -549,7 +554,8 @@ async function runFill(keep) {
     const v = await ai.generateJSON(qualPrompt({ parsed: p, draft, facts, basics: prefill }, st.info), { task: 'writing', valid: o => isObj(o) && (isObj(o.basics) || Array.isArray(o.sections)) });
     next = normQualAI(v, p, { prefill, facts });
     apply(next, keep, p);
-    toast(visible() ? 'AI가 칸에 나눠 넣었어요. 내용을 확인하고 「입력 필요」 칸을 채워 주세요.' : '다면평가 정성평가 칸을 AI가 채워 두었어요. 문서·소통 › 다면평가에서 확인해 주세요.', 7000);
+    toast((visible() ? 'AI가 칸에 나눠 넣었어요. 내용을 확인하고 「입력 필요」 칸을 채워 주세요.' : '다면평가 정성평가 칸을 AI가 채워 두었어요. 문서·소통 › 다면평가에서 확인해 주세요.')
+      + longNote(maskDraft(draft, st.info), MAX_TEXT, { what: '줄글이', did: '보고 나눴어요. 뒤쪽에 쓴 일은 칸에 직접 넣어 주세요' }), 8000);
   } catch (e) { toast(errText(e), 6000); }
   finally { busy.fill = false; redraw(); }
 }

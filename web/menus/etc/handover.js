@@ -7,6 +7,7 @@ import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
 import { toast, saveFile } from '../../core/ui.js';
+import { longNote } from '../../core/text-limit.js';
 import { exportButton, exportDoc, docHtml, getFormat } from '../../core/doc-export.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
 import { keepFiles } from '../../core/keep-files.js';
@@ -16,7 +17,7 @@ import { docToLetter } from '../../core/body-table.js';
 import { fileMessage } from '../../core/files.js';
 import { currentYear } from '../../core/years.js';
 import { getSchool } from '../../core/settings.js';
-import { GROUPS, collectHandover, pickData, isOn, buildHandover, handoverText, handoverPrompt, normNote, joinNote, noteRange, getSaved, saveHandover, dotDate, formRoles, formRolesOk } from './handover-model.js';
+import { GROUPS, collectHandover, pickData, isOn, buildHandover, handoverText, handoverPrompt, MAX_TEXT, normNote, joinNote, noteRange, getSaved, saveHandover, dotDate, formRoles, formRolesOk } from './handover-model.js';
 import { PAGES, fitPages, fitNotice } from './handover-fit.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -257,7 +258,8 @@ async function runAi(how = 'replace') {
     const ta = box && box.querySelector('#hoNote');
     if (ta) { ta.value = st.note; refresh({ counts: false }); }
     const shown = !!ta && !box.hidden && !box.closest('[hidden]');
-    toast(shown ? 'AI가 정리했어요. 고쳐 써도 돼요.' : '인수인계서의 「다음 담당자에게」를 AI가 정리해 두었어요. 문서·소통 › 인수인계서에서 열어 보세요.', shown ? undefined : 6000);
+    const long = longNote(text, MAX_TEXT, { what: '내용이', did: '보고 정리했어요. 뒤쪽 내용은 직접 챙겨 주세요' });
+    toast((shown ? 'AI가 정리했어요. 고쳐 써도 돼요.' : '인수인계서의 「다음 담당자에게」를 AI가 정리해 두었어요. 문서·소통 › 인수인계서에서 열어 보세요.') + long, long ? 8000 : shown ? undefined : 6000);
   } catch (e) {
     toast(e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요. 다시 눌러 주세요.' : ai.errorMessage(e && e.code, e), 6000);
   }

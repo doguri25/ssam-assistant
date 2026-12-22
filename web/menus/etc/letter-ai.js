@@ -1,6 +1,7 @@
 /* 기타 › 가정통신문 (스펙 2026-11-03 가정통신문): AI는 제목·인사·취지·항목·맺음·회신서 칸·알림 글·관련 공문만 뽑고,
    본문 줄·발송 기안·글 짜임 양식(.hwp·기본) 문서는 앱이 맞춤. 화면 없이 돌아감(시험) */
 import { parseTableLines } from '../../core/body-table.js';
+import { longNote } from '../../core/text-limit.js';
 import { normDate, fmtDay, schoolDate } from './message-ai.js';
 import { relText } from '../plan/report-ai.js';
 import { findRoles, swapDate, DATE, isSign, isDateLine, replyCells } from '../../core/hwpx-form.js';
@@ -81,8 +82,15 @@ export function plainLetterDoc(plain, letter) {
   return { title: big || '가 정 통 신 문', blocks };
 }
 
+// AI로 보내는 글 길이(공문·계획마다, 넣을 내용) — 넘으면 앞부분만, letter.js가 알림(longSources)
+const MAX_SOURCE = 6000, MAX_MEMO = 4000;
+export const longSources = ({ sources = [], memo = '' } = {}) => {
+  const l = sources.filter(s => s && String(s.text || '').length > MAX_SOURCE);
+  return (l.length ? longNote(l[0].text, MAX_SOURCE, { what: `「${String(l[0].name || '글').slice(0, 30)}」${l.length > 1 ? ` 외 ${l.length - 1}개` : ''} 글이`, did: '보고 썼어요' }) : '')
+    + longNote(memo, MAX_MEMO, { what: '넣을 내용이', did: '보고 썼어요' });
+};
 export function letterPrompt({ sources = [], memo = '', sample = '', today = '', year } = {}) {
-  const docs = sources.filter(s => s && String(s.text || '').trim()).map(s => `[공문·계획: ${(maskName(s.name) || '글').slice(0, 60)}]\n${String(s.text).slice(0, 6000)}`).join('\n\n');
+  const docs = sources.filter(s => s && String(s.text || '').trim()).map(s => `[공문·계획: ${(maskName(s.name) || '글').slice(0, 60)}]\n${String(s.text).slice(0, MAX_SOURCE)}`).join('\n\n');
   return ['[가정통신문]',
     `학교에서 보호자(학부모)께 보내는 가정통신문을 씁니다. 오늘: ${today || ''}, 학년도: ${year || ''}.`,
     '- title: 가정통신문 제목(예: 2026학년도 가을 현장체험학습 안내). 「가정통신문」이라는 말은 빼도 됩니다.',
@@ -92,7 +100,7 @@ export function letterPrompt({ sources = [], memo = '', sample = '', today = '',
     '- reply: 신청·동의·회신이 필요하면 {"need":true,"title":"○○ 참가 신청서","fields":["참가 여부: □ 참가합니다  □ 참가하지 않습니다"],"due":"○. ○.(○)까지 담임 선생님께 제출"}, 아니면 {"need":false}',
     '- short: 학부모 알림 앱(e알리미 등)에 보낼 3~5줄 짧은 안내, related: 관련 공문 [{"no":"문서번호","date":"YYYY-MM-DD","title":"제목"}], target: 받는 사람(예: 3학년 보호자)',
     '- 보호자께 쓰는 정중한 문체(「~습니다」). 넣을 내용과 공문에 없는 날짜·장소·금액은 지어내지 않습니다. 사람 이름·전화번호·이메일은 쓰지 않습니다.',
-    '', docs || '(넣은 공문·계획 없음)', '', '[넣을 내용]', String(memo || '').slice(0, 4000) || '(없음)',
+    '', docs || '(넣은 공문·계획 없음)', '', '[넣을 내용]', String(memo || '').slice(0, MAX_MEMO) || '(없음)',
     ...(String(sample || '').trim() ? ['', '[양식의 옛 글(문체만 참고)]', cleanSample(sample)] : []),
     '', '[출력] JSON 하나만 출력합니다.',
     '{"title":"…","greeting":["안녕하십니까?","…"],"intro":"…","items":["1. …","  가. …"],"closing":"…","reply":{"need":false},"short":"…","related":[],"target":"…"}'].join('\n');

@@ -11,6 +11,8 @@ export const QUANT_TAG = '[다면평가 정량 기준 읽기]';
 export const EVIDENCE_TAG = '[다면평가 근거자료 제목 읽기]';
 export const QUAL_TAG = '[다면평가 자기실적평가서]';
 export const QUAL_FORM_TAG = '[다면평가 정성 기준 읽기]';
+// AI로 보내는 글 길이(기준 양식·줄글 — 넘으면 앞부분만, multi.js가 알림)
+export const MAX_TEXT = 12000;
 const str = v => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const tidy = s => str(s).replace(/[ \t]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -54,8 +56,9 @@ export function cutExample(text) {
 }
 
 /* ---------- 정량 기준 읽기(plan) ---------- */
+export const quantBody = (text, info) => maskFor(cutExample(text), info);
 export function quantPrompt(text, info, { nImages = 0 } = {}) {
-  const body = maskFor(cutExample(text), info).slice(0, 12000);
+  const body = quantBody(text, info).slice(0, MAX_TEXT);
   return [QUANT_TAG,
     '학교의 「교사 다면평가 기준(정량평가)」 양식을 읽어 JSON으로 옮깁니다. 양식 글은 표 칸이 「 | 」로, 줄이 줄바꿈으로 나뉘어 있습니다.',
     '규칙:',
@@ -121,7 +124,7 @@ export function qualPrompt({ parsed, draft = '', facts = {}, basics = {} } = {},
     '', '[기초 자료 칸] (앱이 아는 값, 모르면 빈칸)', ...p.basics.map(b => m(`- ${b}: ${maskFor(tidy(basics[b]), info)}`)),
     ...(known.length ? ['', '[정량평가에서 아는 수]', ...known] : []),
     '', '[자기실적 평가 영역과 칸] key(영역): 칸', ...p.sections.map(s => m(`- ${s.key}(${s.name}): ${s.parts.join(', ')}`)),
-    '', '[선생님 줄글]', maskDraft(draft, info).slice(0, 6000) || '(없음)',
+    '', '[선생님 줄글]', maskDraft(draft, info).slice(0, MAX_TEXT) || '(없음)',
     '',
     '규칙:',
     '- 줄글과 위에 적힌 사실만 씁니다. 지어내지 않습니다. 횟수·건수·시간은 글이나 위 수에 있는 것만 씁니다.',
@@ -150,7 +153,7 @@ export function qualFormPrompt({ text = '', nImages = 0 } = {}) {
     '- sections: 「자기실적 평가」 영역마다 {"name": 「학습지도」, "parts": [「추진 목표」, 「추진 실적」 …]}.',
     '- 사람·학교 이름은 옮기지 않습니다.',
     '',
-    nImages ? `[양식 그림] ${nImages}장을 봅니다.` : '[양식 글]', nImages ? '' : str(text).slice(0, 12000) || '(없음)',
+    nImages ? `[양식 그림] ${nImages}장을 봅니다.` : '[양식 글]', nImages ? '' : str(text).slice(0, MAX_TEXT) || '(없음)',
     '',
     '[출력] JSON 하나만: {"criteria":[{"area":"","element":"","max":10,"indicators":[""]}],"basics":[""],"sections":[{"name":"","parts":[""]}]}']
     .filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');

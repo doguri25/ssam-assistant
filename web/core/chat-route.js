@@ -329,17 +329,23 @@ export const memoParts = text => { const m = parseMemo(text); return m && !NOT_M
 
 /* 여러 학생을 한 번에 쓴 글(한 학생의 관찰이 다른 학생 메모에 들어가지 않게 — 2026-12-22):
    줄마다 「n번 …」이고 줄마다 메모로 넣을 글이 있으면 { list: [{ nos, body }] }, 다른 학생이 섞였지만 분명히 나눌 수 없으면 { ask: true }(넣지 않고 되물음), 한 학생 글이면 null.
-   한 줄 안에서는 나누지 않음(「지각 2번 함, 3번 결석함」의 「3번」은 횟수일 수도) */
+   한 줄 안에서는 나누지 않고 되물음(「지각 2번 함, 3번 결석함」의 「3번」은 횟수일 수도) */
 // 번호 뒤 횟수 말(「2번 연속 성공」)은 학생이 아님
 const TIMES = /^(?:정도|이상|넘게|연속|씩|만에|이나)/;
 // 앞 이야기가 끝난 자리(쉼표·마침표·「… 함」「… 하고」) 뒤의 「n번 …」은 다른 학생일 수 있음
 const SPLIT_AT = /(?:[,.;/·、，。!?~→|()]|(?:함|(?<![처다마])음|(?<!모)임|됨|짐|봄|줌|옴|남|했다|한다|였다|이다|어요|아요|해요|고|며|지만|는데))\s*$/;
+// 「5번 성실 8번 차분」「3번 배려 5번 협력」: 번호 앞이 성품을 적은 낱말로 끝나거나 뒤가 그 낱말로 시작하면 쉼표가 없어도 다른 학생(「줄넘기 2번 성공」「양보 2번 해 줌」「2번 성실히」는 횟수일 수도)
+const TRAIT = '(?:성실|차분|활발|산만|꼼꼼|친절|배려|협력|협동|책임감|리더십|예의|정직|명랑|쾌활|적극|소극|침착|신중|온순|다정|겸손|솔직|끈기|인내심?|창의|조용|급함|예민|소심|씩씩|부지런|집중력?|우수|원만|사교|자신감|호기심|공감|모범|밝음|얌전|상냥|순수|유쾌|열정|양보심?)';
+const TRAIT_BEFORE = new RegExp(`(?:^|[^가-힣])${TRAIT}\\s*$`), TRAIT_AFTER = new RegExp(`^(?:매우\\s*|아주\\s*|조금\\s*)?${TRAIT}(?:적|함|하[고며여])?(?![가-힣])`);
+// 「3번 지각 5번 결석」: 출결 낱말 하나씩(「지각 5번 결석 2번」은 한 학생의 횟수)
+const ATT_BEFORE = /(?:^|[^가-힣])(?:지각|조퇴|결석|병결)\s*$/, ATT_AFTER = /^(?:지각|조퇴|결석|병결)\s*[.!]*$/;
 function otherNo({ nos, body }) {
   for (const m of body.matchAll(/(?<!\d)(\d{1,2})\s*번(?:\s*학생)?(은|는|이가|이는|이|도|의)?(?=\s|[,:.]|$)/g)) {
     if (nos.includes(+m[1])) continue;
     const after = body.slice(m.index + m[0].length).replace(/^[\s,:.]+/, '');
     if (NOT_MEMO.test(after) || TIMES.test(after) || meat(after).length < 2) continue;
-    if (/^(?:은|이는)$/.test(m[2] || '') || SPLIT_AT.test(body.slice(0, m.index))) return true;
+    const before = body.slice(0, m.index);
+    if (/^(?:은|이는)$/.test(m[2] || '') || SPLIT_AT.test(before) || (TRAIT_BEFORE.test(before) && !/^(?:함|했|해|하|받|보|있)/.test(after)) || TRAIT_AFTER.test(after) || (ATT_BEFORE.test(before) && ATT_AFTER.test(after))) return true;
   }
   return false;
 }
