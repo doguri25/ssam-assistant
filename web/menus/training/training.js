@@ -4,6 +4,7 @@ import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { toast, copyText, saveFile } from '../../core/ui.js';
 import { introHTML } from '../../core/ui-parts.js';
+import { ask } from '../../core/ask.js';
 import { keepFiles } from '../../core/keep-files.js';
 import { readText } from '../../core/files.js';
 import { readTable, readSheets } from '../../core/sheet.js';
@@ -251,13 +252,15 @@ function staffSheet() {
       const cur = T.getBoard();
       if (putBoard({ ...cur, staff: cur.staff.map(x => (x.id === k.dataset.trKind ? { ...x, kind: k.value } : x)) })) render();
     });
-    sh.addEventListener('click', e => {
+    sh.addEventListener('click', async e => {
       const r = e.target.closest('[data-tr-rmstaff]');
       if (!r) return;
-      const cur = T.getBoard(), s = cur.staff.find(x => x.id === r.dataset.trRmstaff);
+      let cur = T.getBoard();
+      const s = cur.staff.find(x => x.id === r.dataset.trRmstaff);
       if (!s) return;
       const has = cur.courses.some(c => T.markOf(cur, c.id, s.id));
-      if (has && !confirm(`${s.name} 선생님의 제출 기록도 지워져요. 뺄까요?`)) return;
+      if (has && !(await ask({ title: `${s.name} 선생님을 명단에서 뺄까요?`, text: '이 분의 연수 제출 기록도 함께 지워져요.', ok: '명단에서 빼기' }))) return;
+      cur = T.getBoard();
       if (putBoard({ ...cur, staff: cur.staff.filter(x => x.id !== s.id) })) dropFiles(cur.courses.map(c => [c.id, s.id]));
       SS().closeSheet(); render(); staffSheet();
     });
@@ -369,8 +372,8 @@ function courseSheet(cid) {
       if (!names.length) { toast('미제출한 사람이 없어요'); return; }
       copyText(names.join(', ')); toast(`미제출 ${names.length}명을 복사했어요(이 컴퓨터 안에서만)`);
     });
-    sh.querySelector('#trCsDel').addEventListener('click', () => {
-      if (!confirm(`「${c.title}」 연수와 그 제출 기록을 지울까요?`)) return;
+    sh.querySelector('#trCsDel').addEventListener('click', async () => {
+      if (!(await ask({ title: `「${c.title}」 연수를 지울까요?`, text: '이 연수에 모은 제출 기록도 함께 지워져요.', ok: '연수 지우기' }))) return;
       const cur = T.getBoard(), marks = { ...cur.marks }; delete marks[cid];
       if (putBoard({ ...cur, courses: cur.courses.filter(x => x.id !== cid), marks })) { dropFiles(cur.staff.map(s => [cid, s.id])); SS().closeSheet(); render(); }
     });
@@ -467,7 +470,7 @@ async function importBoard(f) {
   if (!nb) { toast('쌤비서 연수 현황판 파일(.ssam-training.json)이 아니에요'); return; }
   // 다른 학년도 파일: 같은 이름 연수(청렴교육 등 해마다 같은 이름)의 지난해 제출·이수번호가 올해 칸에 들어가지 않게 명단만
   if (fy && fy !== yearNow()) {
-    if (!confirm(`이 파일은 ${fy}학년도 현황판이에요(지금은 ${yearNow()}학년도). 교직원 명단만 가져올까요? 연수·제출 기록은 가져오지 않아요.`)) return;
+    if (!(await ask({ title: '교직원 명단만 가져올까요?', text: `이 파일은 ${fy}학년도 현황판이에요(지금은 ${yearNow()}학년도). 연수·제출 기록은 가져오지 않아요.`, ok: '명단만 가져오기', keep: '가져오지 않기', danger: false }))) return;
     nb = { ...nb, courses: [], marks: {} };
   }
   const cur = T.getBoard(), put = (b, msg) => { if (putBoard(b)) { render(); toast(msg, 5000); } };
@@ -475,7 +478,7 @@ async function importBoard(f) {
   SS().openSheet(`<div id="trImport"><h3>현황판 가져오기</h3><p class="muted" style="margin:0">가져올 파일: 교직원 ${nb.staff.length}명 · 연수 ${nb.courses.length}개. 지금 현황판(교직원 ${cur.staff.length}명 · 연수 ${cur.courses.length}개)과 어떻게 할까요?</p>
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button><button class="btn" type="button" id="trImpReplace">바꾸기</button><button class="btn primary" type="button" id="trImpMerge">합치기</button></div></div>`, sh => {
     sh.querySelector('#trImpMerge').addEventListener('click', () => { SS().closeSheet(); put(T.mergeBoards(T.getBoard(), nb), '합쳤어요(같은 이름·연수는 하나로, 상태는 더 나아간 것으로)'); });
-    sh.querySelector('#trImpReplace').addEventListener('click', () => { if (!confirm('지금 현황판을 가져온 파일로 바꿀까요? 지금 제출 기록은 없어져요.')) return; SS().closeSheet(); put(nb, '가져온 현황판으로 바꿨어요'); });
+    sh.querySelector('#trImpReplace').addEventListener('click', async () => { if (!(await ask({ title: '지금 현황판을 가져온 파일로 바꿀까요?', text: '지금 명단과 제출 기록이 없어져요.', ok: '바꾸기' }))) return; SS().closeSheet(); put(nb, '가져온 현황판으로 바꿨어요'); });
   });
 }
 /* 구글 폼 응답(CSV·엑셀): 이름·연수·파일 주소·날짜로 「제출」. 연수 열이 없고 연수가 여럿이면 어느 연수인지 물음 */
@@ -559,10 +562,13 @@ document.addEventListener('click', async e => {
   if (!inPage(e)) return;
   const cell = e.target.closest('[data-tr-cell]');
   if (cell) {
-    const [cid, sid] = cell.dataset.trCell.split('|'), b = T.getBoard(), m = T.markOf(b, cid, sid), next = T.nextMark(m && m.s);
+    const [cid, sid] = cell.dataset.trCell.split('|');
+    let b = T.getBoard();
+    const m = T.markOf(b, cid, sid), next = T.nextMark(m && m.s);
     // 미제출로 돌리면 이수번호·이수일·파일 이름·반려 사유·보관한 이수증이 지워짐 — 남긴 것이 있으면 먼저 물음(두 번 누르기로 말없이 지우지 않게).
     // 종이·사진 이수증은 이수번호만 남으니(파일을 보관하지 않음) 이수번호도 셈
-    if (!next && m && (m.kept || m.date || m.link || m.file || m.code || m.note) && !confirm(`${(b.staff.find(x => x.id === sid) || {}).name || ''} 선생님의 제출 기록${m.code ? `(이수번호 ${m.code})` : ''}${m.kept ? '과 보관한 이수증' : ''}이 지워져요. 미제출로 돌릴까요?`)) return;
+    if (!next && m && (m.kept || m.date || m.link || m.file || m.code || m.note) && !(await ask({ title: '미제출로 돌릴까요?', text: `${(b.staff.find(x => x.id === sid) || {}).name || ''} 선생님의 제출 기록${m.code ? `(이수번호 ${m.code})` : ''}${m.kept ? '과 보관한 이수증' : ''}이 지워져요.`, ok: '미제출로 돌리기' }))) return;
+    b = T.getBoard();
     if (putBoard(T.setMark(b, cid, sid, next, next === 'sent' && !m ? { file: '' } : {}))) { if (!next && m && m.kept) dropFiles([[cid, sid]]); render(); }
     return;
   }
@@ -571,7 +577,7 @@ document.addEventListener('click', async e => {
   const a = btn.dataset.tr, id = btn.dataset.id, x = id && T.listMine().find(y => y.id === id);
   if (a === 'add') itemSheet({});
   else if (a === 'edit' && x) itemSheet(x);
-  else if (a === 'del' && x) { if (confirm(`「${x.title}」을 지울까요?`) && T.saveMine(T.listMine().filter(y => y.id !== id))) render(); }
+  else if (a === 'del' && x) { if (await ask({ title: `「${x.title}」 연수를 지울까요?`, text: '내 필수연수에서 빠지고 이수 기록도 없어져요.', ok: '지우기' }) && T.saveMine(T.listMine().filter(y => y.id !== id))) render(); }
   else if (a === 'st' && x) { if (putItem({ ...x, status: btn.dataset.st, ...(btn.dataset.st === 'done' && !x.doneDate ? { doneDate: today() } : {}), ...(btn.dataset.st === 'done' ? { note: '' } : {}) })) render(); }
   else if (a === 'back' && x) backSheet(x);
   else if (a === 'defaults') {

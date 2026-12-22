@@ -114,3 +114,12 @@ test('테마 다섯: 글자 4.5:1, 입력 칸 테두리·초점 3:1', () => {
   }
   assert.deepEqual(bad, []);
 });
+test('묻는 창은 core/ask.js — 브라우저의 confirm()·alert()·prompt()를 쓰지 않음', () => {
+  const bad = [];
+  for (const f of js) {
+    const s = strip(readFileSync(f, 'utf8')).replace(/^\s*\/\/.*$/gm, '');
+    const own = new Set([...s.matchAll(/function\s+(confirm|alert|prompt)\b/g)].map(m => m[1])); // plan/reform.js는 제 함수
+    for (const m of s.matchAll(/(?<![\w.$])(?:window\.)?(confirm|alert|prompt)\(/g)) if (!own.has(m[1])) bad.push(`${short(f)}: ${s.slice(m.index, m.index + 40)}`);
+  }
+  assert.deepEqual(bad, []);
+});
