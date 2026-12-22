@@ -336,8 +336,9 @@ const NAV = {
   aikey: ['settings', 'ai', '설정 › AI로 왔어요. 키를 넣어 주세요.']
 };
 const NO_AI = 'AI가 준비되지 않아 시작하지 못했어요. 설정 › AI에서 키를 넣거나 시험용 AI를 써 주세요.';
-/* 메뉴가 돌려준 상태 → 할 말(started: 시작함, no-ai, busy: 이미 하는 중, empty: 넣을 것이 없음). 모르는 상태는 error */
-const tell = (st, words) => say(words[st] || words.error || '하지 못했어요. 그 화면에서 다시 해 주세요.');
+const ASK_FIRST = '이미 써 둔 것이 있어 화면에 창을 띄워 여쭤봤어요. 어떻게 할지 골라 주세요.';
+/* 메뉴가 돌려준 상태 → 할 말(started: 시작함, ask: 되묻는 창을 띄움, no-ai, busy: 이미 하는 중, empty: 넣을 것이 없음). 모르는 상태는 error */
+const tell = (st, words) => say(words[st] || (st === 'ask' ? ASK_FIRST : words.error) || '하지 못했어요. 그 화면에서 다시 해 주세요.');
 /* 할 일 하기: 분명하면 그 메뉴로 가서 칸을 채우고 바로 시작(저장·결재·상신은 선생님이 직접) */
 async function run(intent, p = {}) {
   if (NAV[intent]) { const [m, t, msg] = NAV[intent]; go(m, t); say(msg); afterGo(); return; }
