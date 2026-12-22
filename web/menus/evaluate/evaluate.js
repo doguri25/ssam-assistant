@@ -1802,8 +1802,11 @@ async function run(job) {
   const planId = S.planId, sets = S.sets;
   S.running.set(key, { ctl });
   set.status = 'running'; set.err = '';
+  const old = job.fresh ? set.items : null;
   if (job.fresh) set.items = set.items.filter(x => x.d);
   const before = new Set(set.items); // 이번에 쓴 문장만 검토
+  // 다시 만들기가 새 문장을 하나도 받지 못하면(키·한도·연결) 지난 문장을 되살림 → 되살렸으면 true
+  const bring = () => { if (!old || set.items.some(x => !before.has(x))) return false; set.items = old.filter(x => !before.has(x) || set.items.includes(x)); return true; };
   const target = job.more ? set.items.length + job.more : Math.max(set.want || N, N);
   set.want = Math.max(N, target);
   renderUnitsSoon(); renderListSoon(job.unitId, job.lv);
@@ -1834,10 +1837,11 @@ async function run(job) {
       renderListSoon(job.unitId, job.lv);
       if (!added) break;
     }
-    set.status = set.items.length >= target ? 'done' : 'part';
+    if (bring() && set.items.length > before.size) { set.status = 'error'; set.err = '새 문장을 받지 못했어요. 지난 문장은 그대로 있어요.'; }
+    else set.status = set.items.length >= target ? 'done' : 'part';
     S.consecutiveErr = 0; concOk();
     // 검토 AI: 새로 쓴 문장을 10개씩 (사용함으로 표시한 문장은 빼고)
-    const fresh = set.items.filter(x => !before.has(x) && !x.d);
+    const fresh = set.items.filter(x => !before.has(x) && !x.d && !(old && old.includes(x)));
     if (!S.noReview && fresh.length && RV() && RV().pick('writing', 'review')) {
       renderListSoon(job.unitId, job.lv);
       // 검토하는 동안 창을 닫아도 쓴 문장은 남게 먼저 저장
@@ -1848,14 +1852,15 @@ async function run(job) {
   } catch (e) {
     const code = (e && e.code) || 'upstream_error';
     if (e && e.text) { const keys = unitKeys(job.unitId); e.text.split('\n').slice(0, -1).forEach(l => addLine(job.unitId, set, l, target, keys)); }
-    set.status = set.items.length ? 'part' : 'idle';
+    const again = bring(); // 줄에 다시 넣는 일도 「다시 만들기」 그대로
+    set.status = set.items.length >= target ? 'done' : set.items.length ? 'part' : 'idle';
     const apiMode = E.engine !== 'account';
     if (code === 'cancelled') { /* 멈춤 */ }
     else if (code === 'rate_limited' && apiMode && (job.retries || 0) < 4) {
       concBackoff();
       // API 키 방식: 잠깐 쉬었다가 저절로 이어서
       const sec = Math.min(90, Math.max(15, Math.round(e.retryAfter || 20 * Math.pow(2, job.retries || 0))));
-      S.queue.unshift({ unitId: job.unitId, lv: job.lv, more: 0, fresh: false, retries: (job.retries || 0) + 1 }); set.status = 'queued';
+      S.queue.unshift({ unitId: job.unitId, lv: job.lv, more: 0, fresh: again, retries: (job.retries || 0) + 1 }); set.status = 'queued';
       S.lastMsg = `${engineName()} 요청 한도에 걸려 ${sec}초 쉬었다가 이어서 만들어요. 만든 평어는 그대로 있어요.`;
       pauseAll('wait');
       clearTimeout(S.waitT); S.waitT = setTimeout(() => { if (S.paused === 'wait') { S.paused = null; S.lastMsg = ''; pump(); renderPane(); } }, sec * 1000);
@@ -1863,12 +1868,12 @@ async function run(job) {
       // 서버가 붐빔(529·5xx)·연결이 잠깐 끊김: 동시 요청을 줄이고 잠깐 쉬었다가 저절로 이어서
       concBackoff();
       const sec = [5, 15, 30][job.retries || 0];
-      S.queue.unshift({ unitId: job.unitId, lv: job.lv, more: 0, fresh: false, retries: (job.retries || 0) + 1 }); set.status = 'queued';
+      S.queue.unshift({ unitId: job.unitId, lv: job.lv, more: 0, fresh: again, retries: (job.retries || 0) + 1 }); set.status = 'queued';
       S.lastMsg = code === 'empty_completion' ? `${engineName()}가 빈 답을 보내서 ${sec}초 뒤 다시 만들어요. 만든 평어는 그대로 있어요.` : `${engineName()} 서버가 붐비거나 연결이 잠깐 끊겨서 ${sec}초 쉬었다가 이어서 만들어요. 만든 평어는 그대로 있어요.`;
       pauseAll('wait');
       clearTimeout(S.waitT); S.waitT = setTimeout(() => { if (S.paused === 'wait') { S.paused = null; S.lastMsg = ''; pump(); renderPane(); } }, sec * 1000);
     } else if (code === 'rate_limited' || code === 'session_expired' || code === 'quota') {
-      S.queue.unshift({ unitId: job.unitId, lv: job.lv, more: 0, fresh: false }); set.status = 'queued';
+      S.queue.unshift({ unitId: job.unitId, lv: job.lv, more: 0, fresh: again }); set.status = 'queued';
       S.lastMsg = errMsg(code, e); pauseAll(code === 'session_expired' ? 'session' : 'limit');
     } else if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'auth', 'bad_model', 'blocked', 'no_engine'].includes(code)) {
       S.lastMsg = errMsg(code, e); pauseAll('denied');
@@ -1998,8 +2003,8 @@ function confirmRegenSubject(name) {
       await new Promise(r => setTimeout(r, 120));
       for (const u of s.units) for (const l of LV) {
         const set = getSet(u.id, l.k);
-        set.items = set.items.filter(x => x.d); set.want = N; set.status = 'idle'; set.err = '';
-        if (S.planId) Store.saveSet(S.planId, setKey(u.id, l.k), set);
+        // 쓰지 않은 문장은 차례가 되어 새로 만들 때 지움(run) — 여기서 모두 지우면 키·한도로 실패했을 때 과목 전체가 사라짐
+        set.want = N; set.status = 'idle'; set.err = '';
       }
       S.genSubjects = [...new Set([...(S.genSubjects || []), name])];
       enqueueSubjects([name], { fresh: true });
@@ -2490,7 +2495,8 @@ function doAct(act, el) {
   switch (act) {
     case 'back': S.showPane = false; $('#planView').classList.remove('show-pane'); break;
     case 'genUnit': if (u) { if (!engineReady()) { openSettings(); break; } enqueueUnit(u.id, true); S.paused = null; pump(); renderList(); } break;
-    case 'retry': if (u) { enqueue(u.id, S.lv, { front: true }); S.paused = null; pump(); renderList(); } break;
+    case 'retry': if (u) { const x = getSet(u.id, S.lv); enqueue(u.id, S.lv, { front: true, fresh: x.items.length >= (x.want || N) }); // 다 찬 칸의 오류는 「다시 만들기」가 실패한 것
+      S.paused = null; pump(); renderList(); } break;
     case 'more': if (u) { if (!engineReady()) { openSettings(); break; } enqueue(u.id, S.lv, { front: true, more: 10 }); S.paused = null; pump(); renderList(); renderTabs(); toast(`${LVNAME[S.lv]} 수준에 10개를 더 만들어요`); } break;
     case 'regen': if (u) confirmRegen(u); break;
     case 'copyAll': {
