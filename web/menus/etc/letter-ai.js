@@ -7,8 +7,9 @@ import { findRoles, swapDate, DATE, isSign, isDateLine, replyCells } from '../..
 export { replyCells };
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 import { maskName } from './gongmun-ai.js';
+import { PHONE_CUT } from '../../core/privacy.js';
 
-const PHONE = /0\d{1,2}[-.\s)]?\d{3,4}[-.\s]?\d{4}/g;
+const PHONE = new RegExp(PHONE_CUT, 'g');
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const clean = (v, n) => String(v == null ? '' : v).replace(PHONE, '').replace(EMAIL, '').replace(/\(\s*\)/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, n);
 /* 줄 앞 공백(단계 들여쓰기)은 남기고 다듬음 */

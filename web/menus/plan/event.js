@@ -33,7 +33,7 @@ const STEPS = ['행사 정보', '구성안', '문서', '설문·결과'];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = n => Number(n || 0).toLocaleString('ko-KR');
 const fmtDay = d => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일(${'일월화수목금토'[weekday(d)]})`;
-/* AI로 보내는 행사 칸(행사명·목적·대상·장소·예산): 전화번호·직함 앞뒤 교직원 이름은 ○○○로(「한가람 선생님 정년퇴임 기념식」).
+/* AI로 보내는 행사 칸(행사명·목적·대상·장소·예산·고른 구성안): 전화번호·직함 앞뒤 교직원 이름은 ○○○로(「한가람 선생님 정년퇴임 기념식」).
    짧은 칸 글이라 직함 뒤는 쌍점 뒤·세 글자 이름만(「부장 선거」는 그대로). 사람 이름(「강사 김솔」「담당 이산」「강사 남다율도」)은 창체 칸(gr-bundle maskAI)처럼 maskPersons로 먼저 */
 const evAI = v => maskStaff(maskPersons(maskContacts(String(v == null ? '' : v))).text, { colonOnly: true }).text.trim();
 const kindName = id => (KINDS.find(k => k[0] === id) || KINDS[3])[1];
@@ -464,7 +464,7 @@ function docsPrompt(e) {
   const s = getSchool();
   return `[행사 문서]\n학교 행사 문서를 써 주세요: 계획서, 안전 점검표, 가정통신문${e.outdoor ? ', 우천 시 대체 일정' : ''}.\n\n`
     + `종류: ${kindName(e.kind)}\n행사명: ${evAI(e.name)}\n목적: ${evAI(e.purpose) || '(없음)'}\n대상: ${evAI(e.grades)}\n날짜: ${e.date}\n장소: ${evAI(e.place)} (${e.outdoor ? '야외' : '실내'})\n예산: ${evAI(e.budget) || '(정하지 않음)'}\n학교: ${s.name || '(학교명 없음)'}\n`
-    + (o ? `\n고른 구성안(${o.label}): ${o.summary}\n시간표:\n${o.timetable.map(t => `- ${t.time} ${t.activity}${t.place ? ' (' + t.place + ')' : ''}`).join('\n')}\n필요 인력: ${o.staffNeed || '-'}\n예산 내역: ${o.budget.map(b => `${b.name} ${b.amount}원`).join(', ') || '-'}\n` : '')
+    + (o ? `\n고른 구성안(${o.label}): ${evAI(o.summary)}\n시간표:\n${o.timetable.map(t => `- ${t.time} ${evAI(t.activity)}${t.place ? ' (' + evAI(t.place) + ')' : ''}`).join('\n')}\n필요 인력: ${evAI(o.staffNeed) || '-'}\n예산 내역: ${o.budget.map(b => `${evAI(b.name)} ${b.amount}원`).join(', ') || '-'}\n` : '')
     + refsPart(e)
     + '\n규칙:\n' + (planFormRule(e) || planOutlineRule(e.refs) || '- plan: 학교 계획서 문체(「가.」「1)」 목록), 개요·운영 방침·세부 운영·안전 대책·평가 순\n')
     + '- safety: 「- 」로 시작하는 점검 항목 목록\n'
@@ -498,7 +498,7 @@ function reviewDocs(id) {
   if (!e) return;
   const keys = ['plan', 'safety', 'letter', ...(e.outdoor ? ['rain'] : [])];
   runPlanReview(id, {
-    title: `${e.name || '행사'} (${kindName(e.kind)}, ${e.date || '날짜 미정'}, ${e.place || '장소 미정'})`,
+    title: `${evAI(e.name) || '행사'} (${kindName(e.kind)}, ${e.date || '날짜 미정'}, ${evAI(e.place) || '장소 미정'})`,
     sections: keys.map(k => ({ key: k, label: DOC_LABEL[k], text: e.docs[k] })),
     guide: '',
     current: () => { flushSave(); const x = getEvent(id); return x && x.docs; },

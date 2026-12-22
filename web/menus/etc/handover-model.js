@@ -5,7 +5,7 @@
 import { get, set } from '../../core/store.js';
 import { isDate, listEvents } from '../../core/calendar.js';
 import { currentYear } from '../../core/years.js';
-import { stripNames, nameCell, looksLikeName, maskStaff, staffName, maskJosaNames, roleNames, MASK } from '../../core/privacy.js';
+import { stripNames, nameCell, looksLikeName, maskStaff, staffName, maskJosaNames, roleNames, maskRoster, maskPeople, PHONE_SRC, INTL_RE, MASK } from '../../core/privacy.js';
 import { listPlans } from '../plan/year-model.js';
 import { listEventPlans } from '../plan/event-model.js';
 import { listRecent } from '../purchase/library.js';
@@ -18,7 +18,7 @@ import { listReports } from '../plan/report-model.js';
 import { reportTitle } from '../plan/report-ai.js';
 import { isSign, isDateLine } from '../../core/hwpx-form.js';
 import { normPages } from './handover-fit.js';
-import { maskPersons } from '../../core/chat-names.js';
+import { maskPersons, GIVEN } from '../../core/chat-names.js';
 
 export { PAGES, PAGE_LINES, LINE_CHARS, normPages, docLines, estPages, fitPages, fitNotice } from './handover-fit.js';
 
@@ -37,7 +37,7 @@ const isoOf = t => { const d = new Date(Number(t) || 0); return `${d.getFullYear
 export const inSchoolYear = (iso, year) => isDate(iso) && iso >= `${year}-03-01` && iso < `${+year + 1}-03-01`;
 
 /* ---------- 이름·전화번호 빼기 ---------- */
-const PHONE = /(?<!\d)\(?0\d{1,2}\)?[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}(?!\d)/g;
+const PHONE = new RegExp(`(?:${INTL_RE.source}|${PHONE_SRC}(?!\\d))`, 'g');
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 // 직함 앞뒤의 교직원 이름(「김가람 선생님」「김솔 선생님께」「강사 김가람」「3학년 부장 김솔」)은 core/privacy.js maskStaff(가정통신문 번역과 같게)
 
@@ -84,8 +84,11 @@ export function cleanText(v, names = []) {
   s = maskStaff(s).text;
   // 조사가 붙은 이름(「이바다에게 받기」「한가람과 협의」)·흔한 이름(「발표자 박솔빛」「김하늘(교무부장)」)·맡은 일 쌍점 뒤(「사회: 한가람, 기록: 박솔빛」)
   for (const n of roleNames(s)) s = s.replace(new RegExp(`(?<![가-힣])${n}(?![가-힣])`, 'g'), MASK);
+  // 이름이 늘어선 명단 줄은 빼지 않고 이름만 ○○○(선생님이 쓴 줄이 말없이 사라지지 않게): 흔한 이름을 가린 뒤에도 명단이면 넓게, 아니면 분명한 이름만
+  const listed = s.split('\n').map(l => stripNames(l).dropped);
   s = maskPersons(maskJosaNames(s).text).text;
-  s = stripNames(s).text;
+  s = s.split('\n').map((l, i) => (stripNames(l).dropped ? maskRoster(l, w => GIVEN.has(w)) : listed[i] ? maskPeople(l) : l)).join('\n');
+  s = stripNames(s, { keep: () => true }).text; // 명단 줄은 위에서 가려서 빼지 않음
   return s.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 

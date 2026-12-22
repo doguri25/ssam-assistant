@@ -2,6 +2,8 @@
 import { getRaw } from './store.js';
 export const SURNAME = new Set('김이박최정강조윤장임한오서신권황안송전홍유류고문양손배백허남심노하곽성차주우구민진나지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예봉경'.split(''));
 const DOUBLE = /^(남궁|황보|제갈|선우|독고)[가-힣]{2}$/;
+/* 직함 뒤 보통 말(「학생 전원이 참여」「문의 전화가 많아」「담당 신청서를」). 「지원이·정원이」는 성 없이 부른 이름일 수 있어 넣지 않음 */
+export const PLAIN_JOSA = ('전원이 전원은 전화가 전화는 안전이 안전은 안내가 안내는 장소가 이동이 장소는 변경이 변경은 구역이 구역은 한명이 한명은 한분이 한분은 신청서').split(' ');
 // 흔한 성씨 글자로 시작하는 세 글자 낱말 (이름으로 세지 않음)
 const COMMON = new Set(['이야기', '우리반', '우리말', '우리들', '도서관', '한국어', '국어과', '기본적', '문제점', '안전한', '공동체', '주제별', '방과후', '진로반', '고학년', '저학년', '중학년', '정리함', '조사표', '기초적', '문화재', '노래방', '한마음', '나눔터',
   '이해도', '성취도', '주도성', '정체성', '연락처', '주인공', '지킴이', '유형별', '연수회', '정보화', '기본권', '성취감', '안전성', '선생님', '어머니',
@@ -18,15 +20,36 @@ const COMMON = new Set(['이야기', '우리반', '우리말', '우리들', '도
   '강낭콩', '봉선화', '반대편', '육성회', '마무리', '금요일', '공휴일', '기념일', '서술형', '공문철', '원어민', '지도안', '위인전',
   // 직함 뒤에 흔히 오는 세 글자 낱말(「선생님 한마디」「강사 소개말」「담당 연락망」 — 직함 뒤 이름으로 가려졌음)
   '한마디', '도움말', '인사말', '소개말', '지시문', '주제어', '연락망', '강의안', '강의록', '장학금', '조례안', '조회대',
-  '인력풀', '강의료', '한마당', '예산안']);
+  '인력풀', '강의료', '한마당', '예산안',
+  // 직함·「문의」 뒤에 흔히 오는 두 글자 낱말 + 이·가·은·는(「학생 전원이」「문의 전화가」「담당 구역은」), 신청서 — chat-names EXCEPT에도 같이
+  ...PLAIN_JOSA]);
 // 전화번호: 0으로 시작하는 국번(앞에 숫자가 붙지 않음) — 「1200000 1150000」「3000 4000 5000」 같은 금액·숫자 줄은 아님
-const PHONE = /(?<!\d)\(?0\d{1,2}\)?[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}/;
+// 줄표 앞뒤를 띄우거나 긴 줄표를 쓴 꼴(「010 - 1234 - 5678」「061) 123 – 4567」)은 진짜 국번으로 시작하고 마지막 구분이 줄표일 때만(「2026. 03. 05 - 1200 - 1500」은 아님)
+const DASH = '[-‐‑‒–—−－]', SEP = `(?:[ \\t]*(?:${DASH}|\\.)?[ \\t]*|\\s)`;
+const GAP_PHONE = `(?:02|03[1-3]|04[1-4]|05[1-5]|06[1-4]|070|080|050\\d|01[016-9])\\)?[ \\t]*(?:${DASH}|\\.)?[ \\t]*\\d{3,4}[ \\t]*${DASH}[ \\t]*\\d{4}`;
+/* 전화번호 식의 글(부르는 쪽이 RegExp로 만듦 — redact·handover-model·letter-translate가 같이 씀). PHONE_CUT: 여는 괄호는 남기고 번호만(AI 답에서 지울 때) */
+export const PHONE_SRC = `(?<!\\d)\\(?(?:0\\d{1,2}\\)?[-.\\s)]{0,2}\\d{3,4}[-.\\s]?\\d{4}|${GAP_PHONE})`;
+export const PHONE_CUT = `0\\d{1,2}[-.\\s)]?\\d{3,4}[-.\\s]?\\d{4}|(?<!\\d)${GAP_PHONE}`;
+const PHONE = new RegExp(PHONE_SRC);
 
 /* 이름처럼 보이는 낱말: 2~4글자 한글, 흔한 성으로 시작 (설문 답 판단용) */
 export const looksLikeName = s => /^[가-힣]{2,4}$/.test(s) && SURNAME.has(s[0]);
 /* 줄 안의 이름 세기: 세 글자 이름(흔한 낱말·조사로 끝나는 낱말 빼고)과 두 글자 성 + 두 글자 */
 const ENDING = /[을를의에과와한할해요고며로도만적형께]$/;
 const nameish = t => (/^[가-힣]{3}$/.test(t) && SURNAME.has(t[0]) && !COMMON.has(t) && !ENDING.test(t)) || DOUBLE.test(t);
+
+/* 이름이 늘어선 명단이 아니라 문장인지(「정산이 늦어 마감이 지연됨」「버스 임차가 어려워 일정이 변경됨」): 이름 모양 낱말이 하나도 남김없이
+   「두 글자 보통 말 + 이·가·은·는」이고 바로 뒤가 서술어이거나, 「~됨·~함·~워·~져」일 때만(이름 「다함」은 빼고) — 하나라도 이름 같으면(「서가은 서지한 정하은 선정됨」「정다함 …」) 명단으로 봄 */
+const PREDICATE = /(?:[어아여워져려해돼서고며면지게한된던할될다음함됨짐림남감옴움임]|[가-힣]요)$/;
+// 가운데(성 다음)가 이름에 흔한 글자면 「장소가·이동이·공지가」처럼 아는 낱말만
+const SENT_WORD = new Set('이동 공지 구성 정원 배송 예산 정산 하교 조성 이수 안내 주차 한도 이용 신용 강수 진도 심사 공사 지도'.split(' '));
+const sentNoun = w => /^[가-힣]{2}[이가은는]$/.test(w) && (TWO_WORD.has(w.slice(0, 2)) || SENT_WORD.has(w.slice(0, 2)) || !(NAME_MID.test(w[1]) || /[가다라노송솔별봄샘새찬단산순분옥란결빛슬온람루]/.test(w[1])));
+const verbish = w => /(?:[됨워져]|[^다]함)$/.test(w);
+const sentence = ws => ws.every((w, i) => {
+  if (!nameish(w) || verbish(w)) return true;
+  const next = ws[i + 1] || '';
+  return sentNoun(w) && PREDICATE.test(next) && (!nameish(next) || verbish(next));
+});
 
 /* 표 칸·직책 옆의 이름: 칸 전체가 세 글자 이름 모양 (조사·어미로 끝나면 낱말. 이름 끝에 흔한 「한·형·도」는 이름으로 봄) */
 const PART = /[을를의에과와할해요고며로만적께]$/;
@@ -241,7 +264,7 @@ export const MASK = '○○○';
 // 주민등록번호·외국인등록번호(6자리-7자리, 뒷자리 첫 수 1~8), 나라 번호를 붙인 전화번호(+82 10-…, +82-2-…).
 // 하이픈은 긴 줄표·전각(–·—·－)도, 뒷자리는 가린 꼴(3******·3xxxxxx)도
 const RRN = /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s*[-‐‑‒–—−－]\s*[1-8][\d*＊xX●]{6}(?![\d*＊xX●])/, // 앞 여섯 자리가 생년월일 꼴일 때만(「300000-1500000원」 같은 금액 범위는 아님)
-      INTL = /\+82[-.\s]?\(?0?\)?\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)/;
+      INTL = new RegExp(`\\+82${SEP}\\(?0?\\)?\\d{1,2}${SEP}\\d{3,4}${SEP}\\d{4}(?!\\d)`);
 export const RRN_RE = RRN, INTL_RE = INTL; // core/redact.js가 같은 규칙을 씀
 export const CONTACT = new RegExp(`${PHONE.source}(?!\\d)|${RRN.source}|${INTL.source}|[\\w.+-]+@[\\w-]+\\.[\\w.]+`, 'g');
 /* 「문의 031-123-4567」 → 「문의 ○○○」: 전화번호 줄을 통째로 빼면(stripNames) 같은 줄의 내용까지 없어질 때 먼저 */
@@ -261,7 +284,7 @@ const STAFF_WORD = new Set(['원어민', '방과후', '행정실', '교무실', 
 const TWO_WORD = new Set(('전담 연구 정보 안전 인성 진로 진학 도서 방송 문화 예술 인권 기획 홍보 공문 문서 국어 국제 한문 한국 도덕 기술 지리 지구 기초 기본 '
   + '우리 모든 여러 전체 전교 전원 전문 명예 원로 신규 신임 기간 남자 여자 이번 이전 지난 선배 하나 한분 한명 모두 연수 선정 기관 전화 '
   + '이름 성함 성명 명단 연락 경력 소개 위촉 배정 지정 신청 안내 지원 지도 지급 진행 채용 모집 공고 구인 선발 추천 문의 변경 인원 장소 '
-  + '이상 이하 우선 모임 정함 배치 조정 조회 현황 명의 구성 방문 서명 도장 원고 강의 강연 소속 주소 연령 성별 경험 전공 명함 차량 강당 반별 주번 반장 '
+  + '이상 이하 우선 구역 모임 정함 배치 조정 조회 현황 명의 구성 방문 서명 도장 원고 강의 강연 소속 주소 연령 성별 경험 전공 명함 차량 강당 반별 주번 반장 '
   + '유치 초등 중등 고등 특기 방과 정규 주간 야간 오전 오후 당번 장학 인솔 임시 대체 기존 현장 강사 '
   + '선생 원장 주임 위원 박사 소장 차장 국장 기사').split(' '));
 // 흔한 성 글자로 시작하는 직함(「주무관님께」「장학사님께」를 이름 + 님께로 보던 것). 끝 글자(관·사·장)로 거르면 이재관·박정관·김태관 같은 이름도 빠져서 목록으로
@@ -277,6 +300,12 @@ const staffJosa = (w, before = '', after = '') => { for (const k of [3, 2]) { if
 // 「인솔:」 뒤 — 사람 무리 말(남교사·전학년·정규직은 personWord가 뺌, 정담임·우천시는 목록)은 이름이 아님. 두 글자는 줄 끝·쉼표·괄호·「선생님」 앞만(「인솔: 이동 시」는 아님)
 const INSOL_GROUP = new Set(['정담임', '부담임', '전담임', '우천시', '이동시', '각반별']);
 const insolName = (n, after) => (n.length === 3 ? personWord(n) && !INSOL_GROUP.has(n) : /^\s*(?:$|[,，)）]|선생님|교사)/.test(after));
+// 글쓴이·보낸 사람 머리 뒤(「작성자: 박솔빛」「발신: 박솔빛」), 부서 이름을 건너뛴 이름(「문의처: 교무기획부 박솔빛」「담당 연구부 오새봄」).
+// 쌍점 뒤는 이름 모양 넓게, 띄어쓰기만이거나 부서 뒤면 홀로 쓴 이름만(「신청자 전원이」「담당 교무부 업무」는 아님)
+const DEPT = '[가-힣]{1,8}[부실과팀][ \\t]+';
+const STAFF_HEAD = new RegExp(`(?<![가-힣])((?:작성자|발신자?|발송자|기안자|보고자|신청자|신청인|문의처)(?:[ \\t]*[:：][ \\t]*|[ \\t]+)(?:${DEPT})?|(?:업무[ \\t]*)?(?:담당자?|문의)(?:[ \\t]*[:：][ \\t]*|[ \\t]+)${DEPT})([가-힣]{2,6})(?![가-힣])`, 'g');
+const staffHead = (pre, r, after) => { const [n, j] = r, wide = /[:：][ \t]*$/.test(pre);
+  return n.length === 3 ? personWord(n) && !INSOL_GROUP.has(n) && (wide || (plainOk(n) && roleWord(n) && COLON_ONLY_J.test(j))) : n.length > 3 || (wide && !j && insolName(n, after)); };
 /* 직함 앞뒤의 교직원 이름만 ○○○로(그 밖의 글은 그대로 — 가린 자리를 되돌릴 수 있게 바꾸기만 함) → { text, masked } */
 /* ---------- 연수 현황판 교직원 명단의 이름 ---------- */
 /* 흔한 이름 목록에 없어도(「남다율」「탁보결」) 명단에 넣은 이름은 어느 메뉴에서든 가림 — 쪽지·공문·채팅·회의록 … (stripNames·maskStaff·maskPersons가 부름) */
@@ -328,11 +357,16 @@ const maskListBody = body => { let n = 0;
     });
   }).join('');
   return [out, n]; };
+/* 글자를 띄어 쓴 이름(「새싹초등학교장  김 하 늘」「성명: 김 하 늘」「담임 | 김 하 늘」): 직함·이름 칸 바로 뒤, 같은 줄에서만 */
+const SPACED_NAME = /((?:학[ \t]+교[ \t]+장|교장|교감|부장|담임|교사|담당자?|강사|주무관|선생님|성[ \t]*명|이[ \t]*름|학생명|학교장)(?:[ \t]*[:：|][ \t]*|[ \t]+))([가-힣])[ \t]+([가-힣])[ \t]+([가-힣])([ \t]+[가-힣])?(?![가-힣])/g;
+// 「교사 한 두 명」「담임 이 세 명」 같은 수, 「이 름 란」은 아님
+const spacedName = n => (n.length === 4 ? DOUBLE.test(n) : SURNAME.has(n[0]) && !COMMON.has(n) && !/^(?:이름|성명)|[한두세네몇][명분번개반]$/.test(n));
 // 명단에 넣은 이름 + 사람 명단 머리 뒤 목록 → { text, masked } (stripNames·maskStaff가 먼저 부름)
 export function maskPeopleList(text) {
   const k = maskKnown(text);
   let masked = k.masked;
-  const s = k.text.replace(LIST_HEAD, (m, head, body) => { const [b, n] = maskListBody(body); masked += n; return head + b; })
+  const s = k.text.replace(SPACED_NAME, (m, head, a, b, c, d = '') => (spacedName(a + b + c + d.trim()) ? (masked++, head + MASK) : m))
+    .replace(LIST_HEAD, (m, head, body) => { const [b, n] = maskListBody(body); masked += n; return head + b; })
     .replace(LIST_BARE, (m, head, body) => { const [b, n] = maskListBody(body); masked += n; return head + b; });
   return { text: s, masked };
 }
@@ -355,6 +389,7 @@ export function maskStaff(text, { colonOnly = false } = {}) {
         && (COLON_ONLY_J.test(r[1]) || (!/^선생님/.test(pre) && COLON_ONLY_J2.test(r[1]))))) return m;
       return (masked++, pre + MASK + r[1]);
     })
+    .replace(STAFF_HEAD, (m, pre, w, off, str) => { const after = str.slice(off + m.length), r = staffJosa(w, str.slice(0, off + pre.length), after); return r && staffHead(pre, r, after) ? (masked++, pre + MASK + r[1]) : m; })
     .replace(INSOL_SPACE, (m, pre, w) => (plainOk(w) && staffName(w) && personWord(w) && (!colonOnly || roleWord(w)) && !INSOL_GROUP.has(w) && !(TWO_WORD.has(w.slice(0, 2)) && /[은는이가을를]$/.test(w)) ? (masked++, pre + MASK) : m));
   return { text: s, masked };
 }
@@ -364,6 +399,13 @@ export function maskStaff(text, { colonOnly = false } = {}) {
 const THING_END = /[락문약료비금권증품물판표실관장소당번처넷스사체어개앞]$/;
 // 「~서·~지·~구·~형·~하·~리·~일·~효」는 가운데가 이름에 흔한 글자일 때만 이름(김민서·이은지·김준형 — 신청서·설문지·서술형·소통하는·이메일은 아님)
 const NAME_MID = /[나도동리미민보서세소수승시아연영예우유윤은재정주준지채태하현혜효희성경상진용혁인선건]/;
+/* 이름만 홀로 놓이는 자리(회의록 「박솔빛: …」「… (박솔빛)」, 파일 이름 「신청서(박솔빛)」)의 세 글자 낱말이 이름인지.
+   머리 말·물건 낱말의 끝(장소명·소요액·기획안·정리본·우천시·이수일·성탄절·공지글·안내문·반영됨)은 아님 — 그 끝의 흔한 이름(박지안)은 chat-names maskPersons가 가림 */
+export const loneName = w => DOUBLE.test(w) || (plainOk(w) && roleWord(w) && staffName(w) && !/[명액안본조일절매면됨짐게]$/.test(w) && !THING_END.test(w) && !roNoun(w) && !CLASS_WORD.has(w));
+// 명단 줄의 이름 꼴: 홀로 쓴 이름 + 「안송이·정하은」처럼 이·은으로 끝나는 이름(「마감이」는 아님)
+const rosterName = w => loneName(w) || (cellName(w) && personWord(w) && /[이은]$/.test(w) && !sentNoun(w));
+/* 명단 줄에서 분명한 이름만 ○○○로(준비물 목록 같은 줄은 그대로) */
+export const maskPeople = line => [...new Set(peopleNames(line))].filter(rosterName).reduce((t, n) => t.replace(new RegExp(`(?<![가-힣])${n}(?![가-힣])`, 'g'), MASK), String(line));
 /* ro: 바꾸는 말 앞 「로·으로」(josaOk가 이름 자리로 본 것) — 끝 글자가 낱말 끝과 같아도 흔한 이름(박정식·김영식·이영표, privacy RO_GIVEN)은 이름 */
 const josaName = (n, ro = false) => (ro && roGivenName(n) && cellName(n))
   || (plainOk(n, ro) && !THING_END.test(n) && (!/[서지구형하리일효]$/.test(n) || NAME_MID.test(n[1])));
@@ -382,17 +424,57 @@ export function maskJosaNames(text) {
   return { text: s, masked };
 }
 
+/* 학년·반·번호 바로 뒤 학생 이름(「6학년 2반 박솔빛(남)」「6-2 오새봄: …」「6학년2반12번오새봄」). 뒤가 줄 끝·괄호·쌍점·쉼표일 때, 번호까지 있으면 띄어 쓴 말 앞도.
+   「n-n」은 단원-차시와 헷갈려서 활동지(unitNo)에서는 보지 않음 */
+const CLASS_NO = /((?<!\d)\d{1,2}[ \t]*반[ \t]*(\d{1,2}[ \t]*번[ \t]*)?|(?<![\d-])\d-\d{1,2}[ \t]+(\d{1,2}[ \t]*번[ \t]*)?)([가-힣]{2,4})(?=[ \t]*(?:$|([(（]\s*(?:남|여))|[()（）:：,，·/|])|([ \t]))/g;
+// 반·번호 뒤에 오는 보통 말(흔한 성 글자 + 이름 글자) — 다른 자리에서는 예전대로 봄
+const CLASS_WORD = new Set('유리창 유리병 유리문 손수건 옥수수 은하수 우주선 소나무 원주율 반지름 용수철 고사리 송사리 천문대 임시안 예시안 모둠원 주인공 신문지 정리정'.split(' '));
+// sure: 번호까지 있거나 뒤에 「(남)」이 붙음 — 「정다함·이재관」 같은 이름도. 두 글자(「김솔(남)」)는 「(남)」이 붙을 때만(「1번 문제」는 아님)
+const className = (n, sure, sex) => !CLASS_WORD.has(n) && (DOUBLE.test(n) || (sure ? (n.length === 3 || (sex && n.length === 2)) && personWord(n) : n.length === 3 && josaName(n) && roleWord(n)));
+/* 표에서 왼쪽 칸이 이름·담당 칸이면 바로 옆 칸 이름(「성명 | 박솔빛」「담당자 | 최이든」 — 한글 파일 표는 칸이 「 | 」로 이어짐) */
+const SIDE_NAME = /^(?:이름|성명|학생명|학생이름|학생성명|보호자명|보호자성명)$/;
+const SIDE_HEAD = /^(?:(?:업무)?담당(?:자|자명)?|담당교사|담임교사|강사명?|강사이름|수상자|작성자|발신자?|신청자|신청인|보고자|인솔자|기안자|대표자)$/;
+// 옆 칸이 이름이 아니라 머리 말(「성명 | 임용일」「담당 | 예산액」「강사 | 강의명」)
+const HEAD_CELL = new Set('이메일 임용일 신청일 접수일 지급일 지정일 위촉일 이수일 연수일 방문일 변경일 공고일 진행일 강의일 전입일 전출일 마감일 구입일 강의명 강좌명 과정명 기관명 장소명 연수명 주제명 전공명 도서명 도서실 방송실 교무실 안내서 신청서 지원서 추천서 주소지 이수증 신청교 추천교 제출자 지도자 연구자 기록자 신고자 조사자 주관자'.split(' '));
+const sideCell = (cells, below, j) => {
+  const label = cells[j - 1].replace(/\s+/g, ''), strict = SIDE_NAME.test(label);
+  if (!strict && !SIDE_HEAD.test(label)) return '';
+  const m = /^\s*([가-힣]{2,4})(?=\s*(?:$|[(（,，/]))/.exec(cells[j]), n = m ? m[1] : '';
+  if (!n || HEAD_CELL.has(n) || /액$/.test(n) || !personWord(n)) return '';
+  // 바로 아래 칸이 이름이면 이 줄은 머리 줄 — 옆 칸이 분명한 이름 꼴일 때만
+  const head = !!below && nameUnderHead(below[j - 1]);
+  if (n.length === 2) return strict && !head && cells.filter(c => c.trim()).length === 2 && n !== '나이' ? n : '';
+  return head ? (josaName(n) ? n : '') : n;
+};
+/* 명단 줄의 이름을 줄을 빼지 않고 모두 ○○○로(인수인계서 — 줄이 말없이 사라지지 않게). 명단 줄이라 넓게:
+   세 글자 낱말은 흔한 낱말·직함·부서·「~됨」이 아니면 모두, 두 글자는 흔한 성으로 시작하는 것, 조사가 붙은 이름도.
+   머리 말이 준비물·장소 같은 물건 목록이면 물건 낱말(안내문·도시락)은 둠 */
+export function maskRoster(line, given = () => false) {
+  const s = String(line == null ? '' : line);
+  const goods = !peopleNames(s).length && /[가-힣]/.test(s) && THING_HEAD.test(/[가-힣]+/.exec(s.replace(BULLET, ''))?.[0] || '');
+  const plain = w => COMMON.has(w) || TITLE.has(w) || STAFF_WORD.has(w) || TWO_WORD.has(w) || LIST_WORD.has(w) || ROLE_END.test(w) || verbish(w);
+  return s.replace(/(?<![가-힣○])[가-힣]{2,6}(?![가-힣])/g, (w, at) => {
+    if (goods) return rosterName(w) ? MASK : w;
+    if (given(w) || DOUBLE.test(w)) return MASK;
+    if (w.length === 2) return personWord(w) && !LABEL_WORD.has(w) && !/\d$/.test(s.slice(0, at)) ? MASK : w; // 「1모둠」「정답」은 아님
+    if (w.length === 3) return plain(w) ? w : MASK;
+    const n = w.slice(0, 3), j = w.slice(3);
+    return SURNAME.has(n[0]) && !plain(n) && JOSA.test(j) ? MASK + j : w;
+  });
+}
+
 /* 명단·담임 표처럼 이름이 늘어선 줄과 전화번호 줄은 빼고, 한 줄에 하나씩 적힌 이름(임원·학생 명단 표, 직책 옆 이름, 「이름 김민수」 칸, 번호 명단)은 ○○○로 가림
    → { text, dropped(뺀 줄), masked(가린 이름) } */
 /* keep(line): 이름이 많아 보여도 빼지 않을 줄(채팅의 묻는 글처럼 명단이 아닌 줄 — 이름만 가림). 전화번호 줄은 늘 뺌 */
-export function stripNames(text, { keep = null } = {}) {
+/* unitNo: 「3-1 …」이 단원-차시인 글(활동지)이면 학년-반으로 보지 않음 */
+export function stripNames(text, { keep = null, unitNo = false } = {}) {
   const src = String(text || '');
   if (!src) return { text: '', dropped: 0, masked: 0 };
   let dropped = 0, masked = 0;
   const ls = src.split('\n').filter(line => {
     const words = line.split(/[\s|,·/()]+/).filter(t => /^[가-힣]+$/.test(t)), names = words.filter(nameish).length;
     const cells = line.includes('|') ? line.split('|').map(c => c.trim()).filter(Boolean) : [], cn = cells.filter(cellName).length;
-    const many = (names >= 3 && names / words.length >= 0.6) || (cn >= 3 && cn / cells.length >= 0.5);
+    const many = (names >= 3 && names / words.length >= 0.6 && !sentence(words)) || (cn >= 3 && cn / cells.length >= 0.5);
     if ((many && !(keep && keep(line))) || PHONE.test(line)) { dropped++; return false; }
     return true;
   });
@@ -409,6 +491,9 @@ export function stripNames(text, { keep = null } = {}) {
     const r = nameJosa(w, labelOk(strong), before + pre, str.slice(off + m.length));
     return r ? (masked++, pre + MASK + r[1]) : m;
   });
+  // 학년·반·번호 바로 뒤 이름
+  for (let i = 0; i < ls.length; i++) ls[i] = ls[i].replace(CLASS_NO, (m, pre, no, no2, n, sex, sp) => (
+    (unitNo && !/반/.test(pre)) || (sp && !(no || no2)) || !className(n, !sp && !!(sex || no || no2), !!sex) ? m : (masked++, pre + MASK)));
   // 이름 뒤 「학생·어머니」(「김민수 학생은」), 쉼표로 이은 둘째 이름부터(「관심 학생: ○○○(정서 불안), 최하은(교우 관계)」)
   for (let i = 0; i < ls.length; i++) {
     ls[i] = ls[i].replace(AFTER, (m, pre, n, sp, who) => (plainOk(n) ? (masked++, pre + MASK + sp + who) : m));
@@ -429,6 +514,10 @@ export function stripNames(text, { keep = null } = {}) {
       if (!(head && hits.length) && !(hits.length >= 3 && cued >= 3)) continue;
       for (const r of hits) { r[j] = r[j].replace(cell(r), MASK); masked++; }
     }
+    // 이름·담당 칸 바로 옆 칸, 번호와 남녀 사이 칸(「6 | 2 | 12 | 오새봄 | 남」 한 줄)
+    rows.map((r, k) => r.map((c, j) => (j < 1 ? '' : sideCell(r, rows[k + 1], j)
+      || (/^\s*\d{1,2}\s*$/.test(r[j - 1]) && /^\s*(?:남|여|남자|여자)\s*$/.test(r[j + 1] || '') && cellName(c.trim()) ? c.trim() : ''))))
+      .forEach((ns, k) => ns.forEach((n, j) => { if (n) { rows[k][j] = rows[k][j].replace(n, MASK); masked++; } }));
     rows.forEach((r, k) => { ls[a + k] = r.join('|'); });
     a = b;
   }

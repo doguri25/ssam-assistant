@@ -7,10 +7,10 @@
    「준비물: 도시락, 우비, 안내문」처럼 머리 말이 사람이 아닌 것의 목록이면 배우지 않음), learnList로 받은 칸(회의록 참석 칸 — 사람만 적음)은 두~세 글자 이름도(privacy.js personNames).
    자리 표시가 사라진 값은 끝에 붙이지 않음. bad(t): 없는 번호·깨진 자리 표시(괄호를 바꾼 【이름1】·{1}도)가 남았는지(되돌린 글에 섞이지 않게 — 부르는 쪽이 그 줄을 버림).
    가정통신문 번역(letter-translate guard)은 따로 그대로 둠 */
-import { MASK, maskStaff, maskJosaNames, maskList, personNames, peopleNames, personUse, roleNames, nameHead, nameUnderHead, stripNames, RRN_RE, INTL_RE } from './privacy.js';
+import { MASK, maskStaff, maskJosaNames, maskList, personNames, peopleNames, personUse, roleNames, nameHead, nameUnderHead, stripNames, RRN_RE, INTL_RE, PHONE_SRC } from './privacy.js';
 import { maskPersons } from './chat-names.js';
 
-const PHONE = /(?<!\d)\(?0\d{1,2}\)?[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}(?!\d)/;
+const PHONE = new RegExp(`${PHONE_SRC}(?!\\d)`);
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
 const SECRET = new RegExp(`${INTL_RE.source}|${PHONE.source}|${EMAIL.source}`, 'g');
 // 계좌: 낱말(계좌·예금주) 또는 숫자 묶음 셋 넘게·숫자 열 개 넘게(123456-01-234567). 날짜(2026-11-15)·금액 범위는 아님. 전화번호는 먼저 {{n}}으로 바뀜

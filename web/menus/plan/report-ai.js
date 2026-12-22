@@ -3,14 +3,14 @@
 import { normDate, fmtDay } from '../etc/message-ai.js';
 import { schoolYearOf, yearOfMonth } from '../../core/calendar.js';
 import { attachText } from '../purchase/rules.js';
-import { maskStaff, maskContacts } from '../../core/privacy.js';
+import { maskStaff, maskContacts, PHONE_CUT } from '../../core/privacy.js';
 import { maskName } from '../etc/gongmun-ai.js';
 
 export const SOURCE_KINDS = [['plan', '계획서'], ['official', '관련 공문'], ['last', '작년 보고서'], ['etc', '기타']];
 const KIND_IDS = SOURCE_KINDS.map(k => k[0]);
 export const kindLabel = k => (SOURCE_KINDS.find(x => x[0] === k) || SOURCE_KINDS[3])[1];
 
-const PHONE = /0\d{1,2}[-.\s)]?\d{3,4}[-.\s]?\d{4}/g;
+const PHONE = new RegExp(PHONE_CUT, 'g');
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const clean = (v, n) => String(v == null ? '' : v).replace(PHONE, '').replace(EMAIL, '').replace(/\(\s*문의\s*\)|\(\s*\)/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, n);
 const KO = '가나다라마바사아자차카타파하';

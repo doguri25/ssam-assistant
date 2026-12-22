@@ -10,7 +10,7 @@ export function cleanSheet(text, { staff = true } = {}) {
   const src = String(text || '').split('\n');
   let named = 0;
   const kept = src.filter(l => !RRN.test(l)).map(l => l.replace(FILLED, (m, pre) => { named++; return pre.replace(/\s+$/, ''); }));
-  const r = stripNames(kept.join('\n'));
+  const r = stripNames(kept.join('\n'), { unitNo: !staff });
   // 직함 앞뒤 교직원 이름(「남다율 선생님께」「강사: 탁보결」)도 — 쪽지·가정통신문·공문 처리·결과 보고가 이 글을 AI로 보냄
   // 활동지(staff: false)는 예전대로 — 「선생님 설명을」「선생님 도움을」을 이름으로 가리면 문항·정답 글이 바뀌어 채점 기준이 틀어짐
   const st = maskStaff(r.text, { colonOnly: !staff });
@@ -26,7 +26,7 @@ export function cleanSheet(text, { staff = true } = {}) {
   const body = out.map(x => {
     if (!x) { lines++; return null; }
     return show(x.text.replace(/〔\s*이름\s*(\d+)\s*〕/g, (m, n) => { if (rd.names[+n - 1] !== '○○○') names++; return '○○○'; })
-      .replace(/\{\{\s*(\d+)\s*\}\}/g, (m, n) => rd.secrets[+n - 1] ?? ''));
+      .replace(/\{\{\s*\d+\s*\}\}/g, () => { names++; return '○○○'; })); // 전자 우편·+82 번호도 되돌리지 않고 가린 채로
   }).filter(x => x != null).join('\n');
   return { text: body.trim(), cut: lines + names, lines, names };
 }

@@ -2,18 +2,21 @@
    기한 차례·D-n·달력 일정·오늘 수업 띠 규칙. 화면 없이 돌아감(시험) */
 import { normDate, schoolDate } from './message-ai.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
-import { nameCell } from '../../core/privacy.js';
+import { nameCell, loneName, PHONE_CUT } from '../../core/privacy.js';
 /* 넣은 파일 이름도 본문처럼 이름을 가려 AI로(「계획(담당 박솔빛).hwp」「동의서_김하늘.hwp」) — 「_」「-」는 띄어 읽음 */
 // 「_」로 이은 마디가 통째로 이름 모양이면(「연수 안내_이바다」 — 파일 이름 끝에 흔히 붙이는 담당자·학생 이름) 가림(파일 이름이라 지나치게 가려도 글은 그대로)
 export const maskName = n => {
   const s = String(n || ''), ext = (/\.[A-Za-z0-9]{2,5}$/.exec(s) || [''])[0];
-  const stem = cleanSheet(s.slice(0, s.length - ext.length).split(/_+/).map(x => (nameCell(x.trim()) ? '○○○' : x)).join(' ')).text.replace(/\s+/g, ' ').trim();
+  // 「신청서(박솔빛)」 괄호 안이 통째로 이름, 「12번오새봄」 번호 뒤에 붙은 이름도
+  const named = s.slice(0, s.length - ext.length).split(/_+/).map(x => (nameCell(x.trim()) ? '○○○' : x)).join(' ')
+    .replace(/([(（]\s*|\d\s*번\s*)([가-힣]{3,4})(?=\s*(?:[)）\-]|$))/g, (m, pre, w) => (loneName(w) ? pre + '○○○' : m));
+  const stem = cleanSheet(named).text.replace(/\s+/g, ' ').trim();
   return stem ? stem + ext : '';
 };
 
 export const KINDS = [['message', '쪽지'], ['letter', '가정통신문'], ['purchase', '품의'], ['report', '결과 보고']];
 const KIND_IDS = KINDS.map(k => k[0]);
-const PHONE = /0\d{1,2}[-.\s)]?\d{3,4}[-.\s]?\d{4}/g, EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
+const PHONE = new RegExp(PHONE_CUT, 'g'), EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const clean = (v, n) => String(v == null ? '' : v).replace(PHONE, '').replace(EMAIL, '').replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 export const MAX_TEXT = 8000;
 /* 넣은 공문의 처음 제목(AI가 읽기 전·AI 키 없을 때): 파일이면 확장자를 뺀 파일 이름, 붙여 넣은 글이면 그 첫 줄 그대로

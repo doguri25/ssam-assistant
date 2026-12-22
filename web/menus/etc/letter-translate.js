@@ -5,7 +5,7 @@
    화면 없이 돌아감(시험) */
 import { isTableLine, splitCells } from '../../core/body-table.js';
 import { replyCells } from '../../core/hwpx-form.js';
-import { MASK, maskStaff, maskJosaNames } from '../../core/privacy.js';
+import { MASK, maskStaff, maskJosaNames, PHONE_SRC, INTL_RE } from '../../core/privacy.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 
 /* no·student·parent·sign: 회신서의 정해진 칸 이름(앱이 넣음, AI 안 부름) */
@@ -38,7 +38,7 @@ export function splitMarker(line) {
   return { lead, mark, text: s.slice(lead.length + mark.length) };
 }
 // 전화번호(0으로 시작하는 국번, privacy.js와 같은 꼴)·이메일
-const PHONE = /(?<!\d)\(?0\d{1,2}\)?[-.\s)]{0,2}\d{3,4}[-.\s]?\d{4}(?!\d)/;
+const PHONE = new RegExp(`${INTL_RE.source}|${PHONE_SRC}(?!\\d)`);
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
 const SECRET = new RegExp(`${PHONE.source}|${EMAIL.source}`, 'g');
 const DATE_BITS = /\d+\s*(?:년|월|일|시|분|초)|\(\s*[월화수목금토일](?:요일)?\s*\)|[월화수목금토일]요일/g;

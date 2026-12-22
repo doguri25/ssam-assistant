@@ -1,9 +1,10 @@
 /* 기타 › 쪽지 작성 (스펙 2026-11-02 4장): 공문·계획 → 안내 쪽지. AI는 일시·장소·대상 같은 칸만 뽑고, 쪽지 글은 앱이 맞춤.
    화면 없이 돌아감(시험) */
 import { attachText } from '../purchase/rules.js';
+import { PHONE_CUT } from '../../core/privacy.js';
 
 export const KINDS = { training: '연수 안내', meeting: '회의 안내', event: '행사 안내', submit: '제출 안내', etc: '안내' };
-const PHONE = /0\d{1,2}[-.\s)]?\d{3,4}[-.\s]?\d{4}/g;
+const PHONE = new RegExp(PHONE_CUT, 'g');
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 const clean = (v, n) => String(v == null ? '' : v).replace(PHONE, '').replace(EMAIL, '').replace(/\(\s*문의\s*\)|\(\s*\)/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const WD = '일월화수목금토';

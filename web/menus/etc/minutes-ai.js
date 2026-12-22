@@ -2,6 +2,7 @@
    개조식(~함·~임), 메모에 없는 결정·숫자는 지어내지 않음, 연도 없는 날은 학년도 규칙(쪽지·공문 처리와 같게).
    복사 글·쌤비서 기본 회의록 문서, 끝내지 않은 할 일(7일 안·지남 → 「오늘」). 화면 없이 돌아감(시험) */
 import { makeRedactor } from '../../core/redact.js';
+import { loneName } from '../../core/privacy.js';
 import { schoolDate, normDate, fmtDay } from './message-ai.js';
 
 export const KINDS = [['grade', '학년 협의회'], ['subject', '교과 협의회'], ['dept', '부서 협의회'], ['council', '학교운영위원회'], ['etc', '기타']];
@@ -28,6 +29,10 @@ export function guessKind(title) {
   return 'etc';
 }
 
+/* 메모의 사람 자리에 홀로 놓인 이름(흔한 이름 목록에 없어도): 줄 머리 발언자 「박솔빛: …」, 줄 끝 「… (박솔빛)」「… → 박솔빛」「…: 박솔빛」 */
+const NAME_SPOTS = [/^([가-힣]{3,4})\s*[:：]/, /[(（]\s*([가-힣]{3,4})\s*[)）]\s*[.。]?$/, /(?:→|⇒|->|=>|[:：])\s*([가-힣]{3,4})\s*[.。]?$/];
+const spotNames = ls => ls.flatMap(l => { const s = l.replace(BULLET, '').trim(); return NAME_SPOTS.map(re => (re.exec(s) || [])[1]).filter(w => w && loneName(w)); });
+
 /* AI로 보낼 메모·칸을 한 가리개로 가림(같은 이름은 같은 자리 표시): 명단·주민번호·계좌 줄은 뺌(dropped).
    메모는 줄을 한꺼번에(core/redact.js lines — 한 줄에 한 명씩인 번호 명단·「이름」 머리 칸 아래 표, 다른 줄(앞 줄도)에서 알아낸 이름),
    칸(참석 칸도 — 보내지는 않음)의 이름도 먼저 배워 메모에서 가림(참석 칸은 이름이 하나여도, 메모의 「참석: …」 명단 줄도). 보내는 칸은 회의 종류·이름·날짜·시간·장소(이름·시간·장소도 가림) */
@@ -37,7 +42,10 @@ export function redactInput(memo, meta = {}) {
   const memoLines = String(memo == null ? '' : memo).split('\n');
   r.learn(memoLines); // 자리 표시 번호는 메모에 나온 차례(〔이름1〕이 메모의 첫 이름), 칸에서만 나온 이름은 그 뒤
   r.learnList(one(m.attendees, 200));
-  const out = r.lines(memoLines, { learn: [cells.title, cells.time, cells.place, one(m.attendees, 200)].filter(Boolean) });
+  const send = () => r.lines(memoLines, { learn: [cells.title, cells.time, cells.place, one(m.attendees, 200)].filter(Boolean) });
+  let out = send();
+  const left = spotNames(memoLines).filter(n => out.some(x => x && x.text.includes(n)));
+  if (left.length) { r.learnList(left.join(' ')); out = send(); }
   const text = out.filter(Boolean).map(x => x.text).join('\n');
   const hide = s => { if (!s) return ''; const x = r.line(s); return x ? x.text : ''; };
   const sent = { kind: KIND_IDS.includes(m.kind) ? m.kind : '', title: hide(cells.title), date: one(m.date, 20), time: hide(cells.time), place: hide(cells.place) };
