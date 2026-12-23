@@ -4639,6 +4639,8 @@ let pdfP = null;
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); });
 }
+/* 글꼴이 들어 있지 않은 한글 PDF(견적서·공문 출력물에 흔함)는 한글 글자표(cmaps)가 있어야 글자가 보임 — 없으면 글자를 못 읽고 그림도 흰 종이가 되어 AI가 내용을 지어낼 수 있었음 */
+const openPdf = (lib, data) => lib.getDocument({ data, isEvalSupported: false, cMapUrl: 'vendor/pdfjs/cmaps/', cMapPacked: true }).promise;
 function loadPdfJs() {
   if (window.pdfjsLib && window.pdfjsWorker) return Promise.resolve(window.pdfjsLib);
   if (pdfP) return pdfP;
@@ -4691,7 +4693,7 @@ function whiteCanvas(w, h) {
 }
 async function readPdfPages(file, onPage) {
   const lib = await loadPdfJs();
-  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const doc = await openPdf(lib, new Uint8Array(await file.arrayBuffer()));
   const out = [];
   try {
     for (let i = 1; i <= doc.numPages; i++) {
@@ -7912,7 +7914,7 @@ window.SSAM = {
     // PDF의 글자 층 → 글 (쪽 사이는 빈 줄). { columns: true }면 2쪽 모아찍기 쪽은 왼쪽 단을 먼저
     async pdfText(u8, opts = {}) {
       const lib = await loadPdfJs();
-      const doc = await lib.getDocument({ data: u8, isEvalSupported: false }).promise;
+      const doc = await openPdf(lib, u8);
       const out = [];
       try {
         for (let i = 1; i <= doc.numPages; i++) {

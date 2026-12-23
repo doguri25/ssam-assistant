@@ -58,6 +58,7 @@ for (const p of list) for (const t of licenseTexts(p)) {
 
 const WEB = [
   ['pdf.js 3.11.174', 'Apache-2.0', 'https://github.com/mozilla/pdf.js', 'web/vendor/pdfjs/LICENSE'],
+  ['Adobe CMap 한글 글자표 (pdf.js 3.11.174에 든 것)', 'BSD-3-Clause', 'https://github.com/adobe-type-tools/cmap-resources', 'web/vendor/pdfjs/cmaps/LICENSE'],
   ['Pretendard 1.3.9 (글꼴)', 'SIL Open Font License 1.1', 'https://github.com/orioncactus/pretendard', 'web/fonts/pretendard/LICENSE.txt'],
   ['SUIT 2.0.5 (글꼴)', 'SIL Open Font License 1.1', 'https://github.com/sun-typeface/SUIT', 'web/fonts/suit/LICENSE.txt']
 ];
