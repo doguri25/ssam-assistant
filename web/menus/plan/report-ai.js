@@ -64,14 +64,16 @@ export function normReport(v, { year } = {}) {
   const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const p = o.period && typeof o.period === 'object' ? o.period : {};
   const start = schoolDay(p.start, year);
-  let end = start ? schoolDay(p.end, schoolYearOf(start)) : '';
+  // 끝 날을 날만 적은 것(「16일」)은 시작 날과 같은 달(예전에는 끝 날이 말없이 빠졌음)
+  const only = /^\s*(\d{1,2})\s*일?\s*(?:[(（][일월화수목금토][)）])?\s*$/.exec(String(p.end == null ? '' : p.end));
+  let end = start ? schoolDay(only ? `${start.slice(0, 8)}${only[1].padStart(2, '0')}` : p.end, schoolYearOf(start)) : '';
   if (end && end <= start) end = '';
   const arr = x => (Array.isArray(x) ? x : []);
   return {
     name: clean(o.name, 80),
     related: arr(o.related).filter(x => x && typeof x === 'object').slice(0, 4).map(x => ({ no: clean(x.no, 40), date: schoolDay(x.date, year), title: clean(x.title, 100) })).filter(x => x.no || x.title),
     period: { start, end, time: clean(p.time, 40) },
-    place: clean(o.place, 80), target: clean(o.target, 80), count: clean(o.count, 40), summary: clean(o.summary, 200),
+    place: clean(o.place, 80), target: clean(o.target, 80), count: clean(o.count, 40).replace(/^\d[\d,]*$/, '$&명'), summary: clean(o.summary, 200),
     sections: arr(o.sections).filter(s => s && typeof s === 'object').map(s => ({ h: clean(s.h, 40), lines: arr(s.lines).map(l => clean(l, 300)).filter(Boolean).slice(0, 20) }))
       .filter(s => s.h && s.lines.length).slice(0, 8),
     photos: arr(o.photos).slice(0, 12).map(x => (typeof x === 'string' ? clean(x, 80) : ''))
@@ -87,7 +89,8 @@ export const reportTitle = r => `${reportBase(r)} 결과 보고서`;
 const dotDate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? `${+m[1]}. ${+m[2]}. ${+m[3]}.` : ''; };
 export const relText = x => [x.no ? `${x.no}${x.date ? `(${dotDate(x.date)})` : ''}` : '', x.title ? `「${x.title}」` : ''].filter(Boolean).join(' ');
 const periodText = p => [p.start ? (p.end ? `${fmtDay(p.start)}~${fmtDay(p.end, { noYear: p.end.slice(0, 4) === p.start.slice(0, 4) })}` : fmtDay(p.start)) : '', p.time].filter(Boolean).join(' ');
-const targetText = r => (r.target && r.count ? `${r.target}(${r.count})` : r.target || r.count || '');
+// 대상 칸에 인원까지 있으면(「전교생 320명」) 되풀이하지 않음
+const targetText = r => (r.target && r.count && !r.target.replace(/\s/g, '').includes(r.count.replace(/\s/g, '')) ? `${r.target}(${r.count})` : r.target || r.count || '');
 
 /* 결과 보고 공문 { title, body } (에듀파인 기안 본문 꼴) */
 export function composeReportLetter(r) {
@@ -112,9 +115,10 @@ export function reportDoc(r, photos = [], captions = []) {
   const blocks = [{ type: 'h', text: '1. 개요' }, { type: 'table', head: true, rows: [['구분', '내용'], ...rows] }];
   let n = 2;
   // 소제목에 붙어 온 번호(「1. 목적」「Ⅱ. 추진 내용」「가. 성과」)는 떼고 앱이 차례대로 매김(「2. 1. 목적」이 되지 않게)
-  const bare = h => String(h || '').replace(/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|\d{1,2}|[가-하])[.)]\s*/, '').trim() || String(h || '');
+  // (「3.1절 계기교육」「4.19 혁명」의 앞 수는 번호가 아님)
+  const bare = h => String(h || '').replace(/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|\d{1,2}|[가-하])[.)](?!\d{1,2}(?:[\s.(]|절|운동|혁명|민주|전쟁|광복))\s*/, '').trim() || String(h || '');
   for (const s of x.sections || []) {
-    blocks.push({ type: 'h', text: `${n++}. ${bare(s.h)}` }, { type: 'p', text: s.lines.map(l => (/^\s*([-·•○※]|\d+[.)]|[가-하][.)])\s*/.test(l) ? l.replace(/^\s*[·•]\s*/, '- ') : `- ${l}`)).join('\n') });
+    blocks.push({ type: 'h', text: `${n++}. ${bare(s.h)}` }, { type: 'p', text: s.lines.map(l => (/^\s*([-·•○※]|\d+[.)](?!\d{1,2}(?:[\s.(]|절|운동|혁명|민주|전쟁|광복))|[가-하][.)])\s*/.test(l) ? l.replace(/^\s*[·•]\s*/, '- ') : `- ${l}`)).join('\n') });
   }
   const items = (photos || []).filter(p => p && p.bytes && p.bytes.length).map((p, i) => ({ ...p, caption: String(captions[i] || '').trim() || String((x.photos || [])[i] || '').trim() }));
   if (items.length) blocks.push({ type: 'h', text: `${n}. 사진 자료` }, { type: 'photos', items });

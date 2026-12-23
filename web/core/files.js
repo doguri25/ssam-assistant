@@ -18,6 +18,9 @@ export const isFileCode = code => !!MSG[code];
 const bridge = () => (window.SSAM && window.SSAM.files) || {};
 const tidy = s => String(s || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
+/* 워드 표에서 칸이 둘 넘는 줄: 칸 안에서 줄을 바꾼 글(문단 여럿·줄바꿈)은 빈칸으로 이음(한글 읽기와 같게) — 예전에는 줄이 갈라져 뒤 칸이 다른 줄이 됐음 */
+const oneRow = x => x.replace(/<w:tr\b(?:(?!<w:tr\b)[\s\S])*?<\/w:tr>/g, tr => ((tr.match(/<w:tc\b/g) || []).length < 2 ? tr
+  : tr.replace(/<w:tc\b[\s\S]*?<\/w:tc>/g, tc => { const t = tc.replace(/<w:br\b[^>]*\/>/g, ' '), last = t.lastIndexOf('</w:p>'); return t.replace(/<\/w:p>/g, (m, at) => (at < last ? ' ' : m)); })));
 /* 워드 본문 XML → 글: 문단마다 줄, 표 칸은 탭(줄 끝 탭은 뺌), 줄바꿈·탭 표시.
    본문이 아닌 것은 먼저 뺌: 글상자의 옛 워드용 사본(mc:Fallback — 워드 2010 이후는 같은 글상자를 Choice·Fallback에 한 벌씩 저장해 글이 두 번 들었음),
    변경 내용 추적으로 지운 글(w:delText)·옮기기 전 자리(w:moveFrom), 목차·쪽 번호 필드 코드(w:instrText — 「 PAGEREF _Toc15 \h」) */
@@ -25,7 +28,7 @@ const XENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 function docxText(files) {
   const x = files.get('word/document.xml');
   if (!x) throw { code: 'READ_FAILED' };
-  return new TextDecoder().decode(x)
+  return oneRow(new TextDecoder().decode(x))
     .replace(/<mc:Fallback\b[^>]*\/>|<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/g, '')
     .replace(/<w:(delText|instrText|delInstrText)\b[^>]*\/>|<w:(delText|instrText|delInstrText)\b[^>]*>[\s\S]*?<\/w:\2>/g, '')
     .replace(/<w:moveFrom\b[^>]*\/>|<w:moveFrom\b[^>]*>[\s\S]*?<\/w:moveFrom>/g, '')
@@ -35,7 +38,8 @@ function docxText(files) {
     .replace(/\t+\n/g, '\n');
 }
 
-/* opts.columns: 2쪽 모아찍기 PDF는 왼쪽 단을 먼저 (단원평가 문제지·정답지) */
+/* opts.columns: 2쪽 모아찍기 PDF는 왼쪽 단을 먼저 (단원평가 문제지·정답지).
+   opts.grid: 한글 표의 합친 칸 자리를 빈칸으로 남김(견적서·예산 표처럼 열 자리로 읽을 때) */
 export async function readText(file, opts = {}) {
   const name = String(file && file.name || '');
   const ext = (/\.([a-z0-9]+)$/i.exec(name) || [, ''])[1].toLowerCase();
@@ -45,7 +49,7 @@ export async function readText(file, opts = {}) {
   let u8;
   try { u8 = new Uint8Array(await file.arrayBuffer()); } catch (e) { throw { code: 'READ_FAILED' }; }
   try {
-    if (ext === 'hwp' || ext === 'hwpx') return tidy(await bridge().readHwpText(u8));
+    if (ext === 'hwp' || ext === 'hwpx') return tidy(await (opts.grid && bridge().readHwpGridText ? bridge().readHwpGridText(u8, { once: true }) : bridge().readHwpText(u8)));
     if (ext === 'pdf') {
       const t = await bridge().pdfText(u8, { columns: !!opts.columns });
       if (String(t).replace(/\s/g, '').length < 20) throw { code: 'PDF_NO_TEXT' };
@@ -54,7 +58,7 @@ export async function readText(file, opts = {}) {
     if (ext === 'txt') return tidy(decodeText(u8));
     if (ext === 'docx') return tidy(docxText(await unzip(u8)));
     const rows = await readTable(name, u8);
-    return rows.map(r => r.join('\t').replace(/\t+$/, '')).join('\n').trim();
+    return rows.map(r => (r.filter(c => String(c || '').trim()).length > 1 ? r.map(c => String(c == null ? '' : c).replace(/\s*\n\s*/g, ' ')) : r).join('\t').replace(/\t+$/, '')).join('\n').trim();
   } catch (e) {
     if (e && e.code) throw e;
     const m = String(e && e.message || '');

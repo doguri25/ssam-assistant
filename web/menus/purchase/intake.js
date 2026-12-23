@@ -3,7 +3,7 @@
 import * as ai from '../../core/ai.js';
 import { emptyItem, findPersonal, toNumber, plainItemName, plainOfficial, PER_UNIT } from './rules.js';
 import { readQuote, qtyCell, wonText } from './quote.js';
-import { findItems, isTotalName, totalKey, sumText, minusCell } from '../../core/sheet.js';
+import { findItems, isTotalName, totalKey, sumText, minusCell, saidOf } from '../../core/sheet.js';
 import { readText } from '../../core/files.js';
 import { nameCell, staffName, MASK, maskContacts, peopleNames, RRN_RE } from '../../core/privacy.js';
 import { makeRedactor } from '../../core/redact.js';
@@ -431,6 +431,7 @@ function rowItem(cells) {
   const rest = cells.slice(at + 1).filter(Boolean);
   const nums = rest.filter(c => NUM_CELL.test(c)).map(toNumber);
   if (!nums.length) return null;
+  if (nums.length >= 3 && nums[0] === 0 && nums[2] === 0) return null; // 시키지 않은 줄(「A4용지 | 0 | 20,000 | 0」)
   // 포장 단위 칸을 수량으로 보는 것은 남은 수가 단가 하나일 때(「색종이 | 10묶음 | 3,000」)나 그 수 × 단가가 금액과 대충 맞을 때
   // (「현수막 | 2개 | 45,000 | 90,000」 — 부가세 포함·할인·끝수로 금액이 딱 맞지 않는 「2개 | 45,000 | 99,000」「3세트 | 3,333 | 10,000」도).
   // 「품명 | 규격 | 수량 | 단가」의 규격 칸이 「12자루」「1000개」「1식」이면(「색연필 | 12자루 | 30 | 4,500」) 그 칸은 규격, 수 둘이 수량·단가.
@@ -455,19 +456,29 @@ function rowItem(cells) {
   }
   return { ...emptyItem(), name, spec: texts[0] || '', unit, qty: String(qty > 0 ? qty : 1), price: String(Math.round(price)) };
 }
+/* 엑셀에서 복사한 칸 안에 줄바꿈·따옴표가 있으면 엑셀이 칸을 "…"로 감쌈(「"A4용지⏎(80g)"⇥5」): 한 칸으로 풂. 예전에는 줄이 갈라져 품명이 「(80g)"」였음 */
+const unquote = text => text.replace(/(^|\t|\n)"((?:[^"\t]|"")*)"(?=\t|\r?\n|\r?$)/g, (m, a, v) => a + v.replace(/""/g, '"').replace(/\s+/g, ' ').trim());
+/* 이미 품목이 있는 품의에 더할 때: 표·글에 적힌 합계는 새로 읽은 것만의 합계라 있던 품목의 금액을 더해 견줌 */
+export function fieldsToAdd(form, fields) {
+  const have = (form.items || []).reduce((n, it) => n + (emptyRow(it) ? 0 : Math.round((toNumber(it.qty) || 1) * toNumber(it.price))), 0);
+  return have && fields && !blank(fields.total) ? { ...fields, total: String(have + toNumber(fields.total)) } : fields;
+}
 export function tableItems(text) {
   const rows = String(text || '').split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t').map(c => c.trim()));
   const off = [], head = findItems(rows, off);
-  if (head.length) return { items: splitBasis(head.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), basis: it.basis }))), fields: {}, missed: off };
+  if (head.length) return { items: splitBasis(head.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), basis: it.basis }))), fields: off.said ? { total: String(off.said) } : {}, missed: [...off] };
   const items = [], missed = [];
+  let said = 0;
   for (const cells of rows) {
+    said = saidOf(cells) || said;
     // 수량·금액이 빼는 수인 줄(반품·할인)은 품목이 아니라 못 읽은 줄로
     const it = cells.some(minusCell) ? null : rowItem(cells);
     if (it && (TOTAL.test(sumText(it.name).trim()) || isTotalName(it.name))) continue;
     // 금액이 없는 줄(계획서 본문·날짜·제목·머리줄)은 품목을 못 읽은 줄로 세지 않음 — 계획서를 넣으면 「못 읽은 줄 44개」가 떴음
     if (it) items.push(it); else if (cells.some(c => /\d\s*원|\d,\d{3}/.test(c))) missed.push(cells.filter(Boolean).join(' '));
   }
-  return { items: splitBasis(items), fields: {}, missed };
+  const sum = items.reduce((n, it) => n + Math.round(toNumber(it.qty) * toNumber(it.price)), 0);
+  return { items: splitBasis(items), fields: items.length && said && said !== sum ? { total: String(said) } : {}, missed };
 }
 
 export function intakePrompt(kind, text = '') {
@@ -495,7 +506,8 @@ const TOTAL = /^(합\s*계|소\s*계|부\s*가\s*세|공급\s*가|할인|총\s*(
    품의 사유 첫 문장이 계획서 제목을 그대로 따라 쓰지 않게: 제목은 「1. 관련:」 줄로, 계획서의 목적은 목적 칸으로(초안 AI가 첫 문장에 씀).
    제목: 앞 네 줄 안에서 「… 계획(서)(안)」으로 끝나는 짧은 줄(금액·수량이 든 줄은 아님 — 「수업 계획에 쓸 색종이 3000원」) */
 const PLAN_TITLE = /계획\s*서?\s*(?:\(\s*안\s*\))?$/;
-const HEAD_NO = /^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.?|\d+\s*[.)]|\(\d+\)|[가-하]\s*[.)]|\([가-하]\)|[○●◦▪■□◆◇※·•\-–*])\s*/;
+// (「3.1절의 의의」「4.19 혁명」의 앞 수는 번호가 아님)
+const HEAD_NO = /^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.?|\d+\s*[.)](?!\d{1,2}(?:[\s.(]|절|운동|혁명|민주|전쟁|광복))|\(\d+\)|[가-하]\s*[.)]|\([가-하]\)|[○●◦▪■□◆◇※·•\-–*])\s*/;
 const PURPOSE = /^목\s*적\s*(?:[:：]\s*(.*))?$/;
 const tidyLine = s => String(s || '').replace(HEAD_NO, '').replace(/[.。]\s*$/, '').trim().slice(0, 120);
 export function planHead(text) {
@@ -507,7 +519,7 @@ export function planHead(text) {
     const m = PURPOSE.exec(lines[i].replace(HEAD_NO, ''));
     if (!m) continue;
     // 「1. 목적: …」 한 줄, 아니면 바로 다음 줄(「가. …」「- …」) — 다음 줄이 다른 큰 항목(「2. 일시: …」)이면 목적 없음
-    const body = m[1] && m[1].trim() ? m[1] : (lines[i + 1] && !/^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.?|\d+\s*[.)])\s*\S/.test(lines[i + 1]) ? lines[i + 1] : '');
+    const body = m[1] && m[1].trim() ? m[1] : (lines[i + 1] && !/^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.?|\d+\s*[.)](?!\d{1,2}(?:[\s.(]|절|운동|혁명|민주|전쟁|광복)))\s*\S/.test(lines[i + 1]) ? lines[i + 1] : '');
     if (tidyLine(body)) out.purpose = tidyLine(body);
     break;
   }
@@ -590,7 +602,8 @@ export function vendorsOf(items) {
 export function splitByVendor(form) {
   const vs = vendorsOf(form.items);
   if (vs.length < 2) return [form];
-  return vs.map((v, i) => ({ ...form, items: form.items.filter(it => (vendorOf(it) || (i === 0 ? v : '')) === v && !emptyRow(it)) }));
+  // 총액은 나누기 전 견적 전체의 합계라 비움(그대로 두면 나눈 품의마다 「총액이 달라요」)
+  return vs.map((v, i) => ({ ...form, total: '', items: form.items.filter(it => (vendorOf(it) || (i === 0 ? v : '')) === v && !emptyRow(it)) }));
 }
 
 /* AI로 보내는 글의 사람 이름(줄을 넘지 않음 — 「… 학생\n한라봉 2박스」의 품목은 아님): 「김철수 강사」「이영희 선생님」 → 「○○○ 강사」, 「강사 김철수」「외부강사: 박하늘」 → 「강사 ○○○」.
@@ -682,13 +695,22 @@ export async function readIntake({ text, file, noAI = false } = {}) {
     if (q.by === 'ai' && q.fields) return q;
     // 품명·단가 머리줄이 없는(「물품·가격」처럼 다른 이름인) 엑셀·CSV 표, 한글 파일의 표(칸은 「 | 」)·줄글 목록: 칸 모양·줄글 규칙으로 읽음.
     // 견적서가 아닌 파일(명단 등)을 잘못 넣어도 이름이 가지 않게 AI로는 보내지 않음
-    if (!q.items.length && /\.(hwpx?|xlsx|csv)$/i.test(String(file.name || ''))) return readIntake({ text: (await readText(file)).replace(/[ \t]*\|[ \t]*/g, '\t'), noAI: true });
+    if (q.tables) {
+      let r = null;
+      for (const rows of q.tables) {
+        const x = await readIntake({ text: rows.map(l => l.map(c => String(c == null ? '' : c).replace(/\s+/g, ' ')).join('\t').replace(/\t+$/, '')).join('\n').trim(), noAI: true });
+        if (x.items.length) return x;
+        r = r || x;
+      }
+      return r;
+    }
+    if (!q.items.length && /\.hwpx?$/i.test(String(file.name || ''))) return readIntake({ text: (await readText(file, { grid: true })).replace(/[ \t]*\|[ \t]*/g, '\t'), noAI: true });
     // 한글·PDF 계획서를 넣으면 표의 품목과 함께 계획서 제목(관련)·목적(planHead)
     const head = /\.(hwpx?|pdf)$/i.test(String(file.name || '')) ? await readText(file).then(planHead, () => ({})) : {};
     return { items: splitBasis(q.items.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), vendor: it.vendor || '', basis: it.basis }))), fields: { ...(q.fields || {}), ...head }, by: q.by, missed: q.missed || [] };
   }
   // 주민번호·계좌 모양이 있는 줄은 읽지 않고(AI로도 보내지 않음) 수만 알려 줌
-  const lines = String(text || '').split(/\r?\n/);
+  const lines = (String(text || '').includes('\t') ? unquote(String(text)) : String(text || '')).split(/\r?\n/);
   const personal = lines.filter(l => findPersonal(l)).length;
   const safe = lines.filter(l => !findPersonal(l)).join('\n');
   // 계획서 글이면 제목(관련)·목적은 글에 적힌 그대로(AI가 읽은 칸보다 앞섬 — AI는 제목을 목적에 옮기곤 함)
