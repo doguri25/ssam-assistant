@@ -26,8 +26,17 @@ export function normInfo(v) {
   return {
     school: clip(o.school, 60), position: o.position == null ? '교사' : clip(o.position, 30), name: clip(o.name, 30),
     gradeClass: clip(o.gradeClass, 30), subject: clip(o.subject, 60), homeroom: clip(o.homeroom, 20), duty: clip(o.duty, 80), head: clip(o.head, 20),
-    from: isDate(o.from) ? o.from : '', to: isDate(o.to) ? o.to : '', short: !!o.short
+    from: isDate(o.from) ? o.from : '', to: isDate(o.to) ? o.to : '', short: !!o.short,
+    ...(typeof o.schoolAuto === 'string' && o.schoolAuto ? { schoolAuto: clip(o.schoolAuto, 60) } : {})
   };
+}
+/* 학교 이름은 설정 › 학교 정보를 따름. schoolAuto: 앱이 채운 값 — 지금 값과 같으면 선생님이 고친 적이 없는 것이라 설정이 바뀌면 같이 바뀜.
+   예전에는 처음 채운 이름 그대로라 설정에서 학교를 바꿔도 자료에는 옛 학교가 들어갔음. 선생님이 고친 이름은 지키고, 비우면 다시 설정 값 */
+export function followSchool(info, name) {
+  const n = clip(name, 60);
+  if (!n || (info.school && info.school !== info.schoolAuto && info.school !== n)) return info;
+  info.school = info.schoolAuto = n;
+  return info;
 }
 const normEntry = e => (isObj(e) ? { v: clip(e.v, 20).trim(), count: clip(e.count, 20).trim(), deduct: clip(e.deduct, 20).trim() } : undefined);
 const normEvidence = list => {

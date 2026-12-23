@@ -18,7 +18,7 @@ import { forms, newFormId, MAX_FORM } from '../../core/form-store.js';
 import { readText, fileMessage, isFileCode } from '../../core/files.js';
 import { currentYear } from '../../core/years.js';
 import { getSchool } from '../../core/settings.js';
-import { getMulti, saveMulti, remapQuant, shiftPick, syncNotes, qualParsed, VIEWS, HOMEROOM, HEAD } from './multi-model.js';
+import { getMulti, saveMulti, followSchool, remapQuant, shiftPick, syncNotes, qualParsed, VIEWS, HOMEROOM, HEAD } from './multi-model.js';
 import { parseQuantText, defaultQuant, isDefaultQuant, deriveItem, tierOf, itemScore, groupScore, totalScore, allItems, fmtPts, toNum, missingItems, groupBar, countCalc, stepCount } from './multi-quant.js';
 import { parseQualText, quantFacts, prefillBasics, buildReport, refreshMissing, normReport, remapFilled, getAt, setAt, mergeReport, missingCount, SELF_LEVELS } from './multi-qual.js';
 import { evidenceLabel, composeLabel, isComplete, okEvidenceFile, isImageName, fileBase, EVIDENCE_ACCEPT } from './multi-evidence.js';
@@ -45,7 +45,9 @@ const F = { store: null, told: false };
 const visible = () => curTab === 'multi' && box && box.isConnected && !box.hidden && !box.closest('[hidden]');
 const load = () => {
   st = getMulti();
-  if (!st.info.school && getSchool().name) st.info.school = getSchool().name;
+  const { school, schoolAuto } = st.info;
+  followSchool(st.info, getSchool().name);
+  if (school && schoolAuto !== st.info.schoolAuto) save(); // 앱이 채운 이름이라는 표시를 남겨 다음에 설정이 바뀌면 따라감
   if (open.info == null) open.info = !st.info.name; // 처음엔 이름이 없을 때만 펼침(그 뒤로는 선생님이 펼친 대로)
 };
 const save = () => { if (!saveMulti(st)) { toast(FULL_MSG, 7000); return false; } return true; };
