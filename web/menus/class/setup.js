@@ -14,7 +14,7 @@ import { readText, fileMessage } from '../../core/files.js';
 import { readSheets } from '../../core/sheet.js';
 import { getSchool } from '../../core/settings.js';
 import { redactText } from '../../core/redact.js';
-import { normName, periodStart, lessonYear, parseJindo, parseTimetable, jindoYear, sheetsText } from './class-import.js';
+import { normName, slotName, periodStart, lessonYear, parseJindo, parseTimetable, jindoYear, sheetsText } from './class-import.js';
 import {
   getInfo, setInfo, getTimetable, setTimetable, listSubjects, saveSubject, removeSubject, setSubjects, resetRecords,
   nextLessonOf, makeCtx, progressOf, setNext, today, normLessons, normTimetableAI, hasTimetable, importSubjects, termStart, replaceLessons, addSubject,
@@ -94,7 +94,7 @@ function subHTML(ctx, s) {
     <button class="btn text" type="button" data-c="delSub" data-id="${esc(s.id)}">삭제</button>
   </li>`;
 }
-/* 1·2월에 지난 학년도에서 준비하면: 새 학년도를 먼저 시작하라고 알림 (지금 넣은 것은 새 학년도를 시작할 때 가져갈 수 있음) */
+/* 1·2월에(3월이 지났는데도) 지난 학년도에서 준비하면: 새 학년도를 먼저 시작하라고 알림 (지금 넣은 것은 새 학년도를 시작할 때 가져갈 수 있음) */
 function prepNote() {
   let cur = 0;
   try { cur = getYears(window.localStorage).current; } catch (e) { return ''; }
@@ -190,7 +190,8 @@ function ttPrompt(info, text) {
 /* AI가 읽은 시간표 칸의 자리 표시(가려 보낸 전담 교사 이름)는 되돌리고, 되돌리지 못한 것(○○○)은 괄호째 뺌 — 「영어(〔이름1〕)」가 시간표·주간학습안내에 남지 않게 */
 export function ttBack(v, back) {
   if (!v || typeof v !== 'object' || !Array.isArray(v.cells)) return v;
-  const cell = c => (typeof c === 'string' ? back(c).replace(/\(\s*(?:○○○\s*)+\)|○○○/g, '').trim() : c);
+  // 빈 시간을 「-」「×」로 옮겨 쓴 칸은 빈칸으로(slotName)
+  const cell = c => (typeof c !== 'string' ? c : !slotName(c) ? '' : back(c).replace(/\(\s*(?:○○○\s*)+\)|○○○/g, '').trim());
   return { ...v, cells: v.cells.map(r => (Array.isArray(r) ? r.map(cell) : r)) };
 }
 async function runTtAi() {

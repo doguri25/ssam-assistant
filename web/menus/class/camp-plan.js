@@ -59,13 +59,16 @@ function linePeriods(line, span) {
   return n >= 1 && n <= 10 && n * 30 <= span ? n : null;
 }
 
+const NAME_HEAD = /^(?:(?:\d{1,2}|[가-하])\s*[.)]\s*)?(?:프로그램|사업|캠프|교실|과정)\s*(?:명|이름)\s*[:：|]\s*/;
 /* 운영 계획서 글 → { name, target, subjects, teacher, range, weekdays, start, end, periods, minutes, rest } (못 찾은 것은 ''·null·[]) */
 export function readPlan(text, { year, today } = {}) {
   const t = str(text).replace(/\r\n?/g, '\n');
   const lines = t.split('\n').map(tidy).filter(Boolean);
   // 이름: 앞 줄들에서 「캠프」(없으면 「기초학력」·「교실」) 든 줄, 앞의 학년도·끝의 「운영 계획(서)」은 뺌
   const head = lines.slice(0, 6);
-  const nameLine = head.find(l => /캠프/.test(l)) || head.find(l => /기초\s*학력|교실|학급/.test(l)) || '';
+  // 「1. 프로그램명: 겨울 캠프」「프로그램명 | 겨울 캠프 | 대상 | …」은 머리말을 떼고 그 칸만(확인서·출석부 제목에 머리말이 들어가지 않게)
+  const named = l => { const m = NAME_HEAD.exec(l); return m ? l.slice(m[0].length).split('|')[0] : l; };
+  const nameLine = named(head.find(l => /캠프/.test(l.replace(NAME_HEAD, ''))) || head.find(l => /기초\s*학력|교실|학급/.test(l)) || head.find(l => NAME_HEAD.test(l)) || '');
   const name = tidy(nameLine.replace(/^20\d{2}\s*(?:학년도|년)?\s*/, '').replace(/\s*(?:운영\s*)?(?:계획서?|계획\s*\(안\)|운영안|추진\s*계획)\s*$/, '')).slice(0, 60);
   // 대상: 「3학년」「1~2학년」이 있으면 그것, 없으면 앞 20자
   const tv = field(lines, '대\\s*상');

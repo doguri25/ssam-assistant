@@ -258,11 +258,14 @@ export const offEvent = e => !!e && e.source !== 'gongmun' && OFF_TITLE.test(str
 export function dayOff(ctx, date) {
   const r = noClass(date, ctx.breaks);
   if (r) return r;
+  if (ctx.first && date < ctx.first) return `${ctx.first.slice(0, 4)}학년도 시작 전`;
   const e = (ctx.events || []).find(x => x.date === date && offEvent(x));
   return e ? e.title.trim() : '';
 }
+/* 그 주(월요일 mon) 다섯 날이 모두 수업 없는 날인지 */
+export const weekOff = (ctx, mon) => [0, 1, 2, 3, 4].every(i => !!dayOff(ctx, addDays(mon, i)));
 /* 체크한 뒤에 선생님이 수업 없는 날로 넣은 날(재량휴업일·방학·휴교)의 기록은 시수·진도에 세지 않음 — 오늘 수업·주간학습안내가 그날 칸을 보이지 않아 풀 수도 없음.
-   기록은 지우지 않아 그날을 수업일로 되돌리면 다시 셈. 공휴일은 앱이 정한 날이라(제헌절처럼 뒤에 더해짐) 선생님이 체크해 둔 기록을 그대로 셈. 셈마다 되풀이되는 날이라 ctx마다 기억 */
+   새 학년도 첫날 앞(2월에 먼저 시작한 뒤 그 앞 날에 체크해 둔 것)도. 기록은 지우지 않아 그날을 수업일로 되돌리면 다시 셈. 공휴일은 앱이 정한 날이라(제헌절처럼 뒤에 더해짐) 선생님이 체크해 둔 기록을 그대로 셈. 셈마다 되풀이되는 날이라 ctx마다 기억 */
 const offMemo = new WeakMap();
 function closedOn(ctx, date) {
   let m = offMemo.get(ctx);
@@ -270,7 +273,7 @@ function closedOn(ctx, date) {
     const inBreak = d => (ctx.breaks || []).some(b => b && b.from && d >= b.from && d <= (b.to || b.from));
     offMemo.set(ctx, m = { breaks: ctx.breaks, events: ctx.events, inBreak, days: new Set((ctx.events || []).filter(offEvent).map(e => e.date)) });
   }
-  return m.days.has(date) || m.inBreak(date);
+  return m.days.has(date) || m.inBreak(date) || !!(ctx.first && date < ctx.first);
 }
 
 /* ---------- 교과 이름 맞추기 ---------- */
@@ -291,7 +294,10 @@ export function findSubject(subjects, name) {
 export const extraKey = name => base(name);
 
 /* ---------- 차시 배정 ---------- */
-export const makeCtx = (t = today()) => ({ tt: getTimetable(), subjects: listSubjects(), log: getLog(), breaks: getSchool().breaks, events: listEvents(), extra: getExtra(), today: t });
+/* first: 지금 자료의 학년도 첫날(3월 1일). 2월에 새 학년도를 먼저 시작하면 그 앞 날(지난 학년도)에 새 시간표의 수업·새 진도표의 1차시가 나오지 않게(dayOff).
+   학년도를 저장하지 않았거나 체험용(9999)이면 '' */
+const yearFirst = () => { const y = (get('years', null) || {}).current; return Number.isInteger(y) && y > 2000 && y < 9000 ? `${y}-03-01` : ''; };
+export const makeCtx = (t = today()) => ({ tt: getTimetable(), subjects: listSubjects(), log: getLog(), breaks: getSchool().breaks, events: listEvents(), extra: getExtra(), today: t, first: yearFirst() });
 
 /* 그날 교시 목록: 그날 쓰던 시간표 판의 칸, 기록이 있는 교시는 기록된 교과(교체·보강 — 시간표 교과는 planned, 시간표에 없는 교시는 planned '') */
 export function slotsOn(ctx, date) {

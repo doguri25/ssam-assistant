@@ -5,6 +5,8 @@ import { schoolYearOf, yearOfMonth, weekday, isDate } from '../../core/calendar.
 export { schoolYearOf };
 
 export const normName = s => String(s == null ? '' : s).replace(/\s+/g, '');
+/* 시간표 파일의 빈 시간 표시(「-」「×」「/」 같은 것만 든 칸)는 빈칸으로 — 교과로 세지 않게 */
+export const slotName = s => (/^[-‐‑‒–—―−－ㅡ~·.xX×✕✖╳/／]+$/.test(normName(s)) ? '' : normName(s));
 
 // 「3.2~3.6」「3. 2.~3. 6.」「3.2∼3.6」「3.2.(월)~3.6.(금)」「3/2~3/6」「3월 2일~3월 6일」
 const PERIOD = /^(\d{1,2})\s*(?:[./]|월)\s*(\d{1,2})\s*[.일]?\s*(?:\([^)]{1,3}\))?\s*[~∼〜～–-]\s*(\d{1,2})\s*(?:[./]|월)\s*(\d{1,2})\s*[.일]?\s*(?:\([^)]{1,3}\))?$/;
@@ -199,7 +201,7 @@ export function parseTimetable(text, { grade, room } = {}) {
         r = k - 1;
         continue;
       }
-      rows.push(DAYS.map((d, n) => normName(lines[r][at + 1 + n] || '')));
+      rows.push(DAYS.map((d, n) => slotName(lines[r][at + 1 + n] || '')));
     }
     let periods = rows.length;
     while (periods > 0 && rows[periods - 1].every(x => !x)) periods--;

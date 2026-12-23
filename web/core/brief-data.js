@@ -9,9 +9,9 @@ const pad2 = n => String(n).padStart(2, '0');
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 
 export async function gather(t = today()) {
-  const mods = await Promise.all(['../menus/etc/gongmun-model.js', '../menus/plan/event-model.js', '../menus/evaluate/unit/unit-model.js', '../menus/evaluate/activity/activity-model.js', '../menus/etc/minutes-model.js', '../menus/purchase/budget-model.js', './years.js', '../menus/training/training-model.js', '../menus/etc/message-model.js', '../menus/evaluate/eval-stage.js']
+  const mods = await Promise.all(['../menus/etc/gongmun-model.js', '../menus/plan/event-model.js', '../menus/evaluate/unit/unit-model.js', '../menus/evaluate/activity/activity-model.js', '../menus/etc/minutes-model.js', '../menus/purchase/budget-model.js', './years.js', '../menus/training/training-model.js', '../menus/etc/message-model.js', '../menus/evaluate/eval-stage.js', '../menus/class/class-model.js']
     .map(p => import(p).catch(() => null)));
-  const [gm, evm, um, am, mm, bm, ym, tm, msg, es] = mods;
+  const [gm, evm, um, am, mm, bm, ym, tm, msg, es, cm] = mods;
   // 보낸 쪽지의 신청·회신 기한(스펙 2026-11-19-yearend-design §3)
   let messages = [];
   try { messages = msg ? msg.deadlineLines(msg.listMessages(), t) : []; } catch (e) { messages = []; }
@@ -30,7 +30,10 @@ export async function gather(t = today()) {
   const grs = (es ? es.mergeSets(recs) : recs).slice(0, 3).map(b => ({ id: ((b.parts || []).find(p => p.students.some(noText)) || b).id, title: b.title, students: b.students }));
   // 금요일: 다음 주 주간학습안내를 이미 쓰기 시작했는지(글이 있는 칸)
   const w = get('class:weekly:' + addDays(t, 3), null), filled = v => (typeof v === 'string' ? !!v.trim() : v && typeof v === 'object' ? Object.values(v).some(filled) : false);
-  return { today: t, budgets, trainings, messages, docs: gm ? gm.listDocs() : [], meetings: mm ? mm.listMinutes() : [], events: listEvents(), plans: evm ? evm.listEventPlans() : [], units, activities, grs, weekly: { started: !!(w && (filled(w.notes) || filled(w.cells))) } };
+  // 다음 주가 모두 방학·쉬는 날이면(겨울방학 금요일마다) 주간학습안내 줄을 내지 않음
+  let off = false;
+  try { off = !!cm && cm.weekOff(cm.makeCtx(t), addDays(t, 3)); } catch (e) { off = false; }
+  return { today: t, budgets, trainings, messages, docs: gm ? gm.listDocs() : [], meetings: mm ? mm.listMinutes() : [], events: listEvents(), plans: evm ? evm.listEventPlans() : [], units, activities, grs, weekly: { started: !!(w && (filled(w.notes) || filled(w.cells))), off } };
 }
 
 async function optional(path, name) {
