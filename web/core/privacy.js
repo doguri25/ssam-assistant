@@ -46,6 +46,13 @@ const GAP_PHONE = `(?:02|03[1-3]|04[1-4]|05[1-5]|06[1-4]|070|080|050\\d|01[016-9
 export const PHONE_SRC = `(?<!\\d)\\(?(?:0\\d{1,2}\\)?[-.\\s)]{0,2}\\d{3,4}[-.\\s]?\\d{4}|${GAP_PHONE})`;
 export const PHONE_CUT = `0\\d{1,2}[-.\\s)]?\\d{3,4}[-.\\s]?\\d{4}|(?<!\\d)${GAP_PHONE}`;
 const PHONE = new RegExp(PHONE_SRC);
+/* 꼴이 다른 전화번호: 사이를 다른 글자로 나눈 휴대폰(「010/1234/5678」「010·1234·5678」「010_1234_5678」「010ー1234ー5678」), 전각 숫자(「０１０－１２３４－５６７８」),
+   앞 0이 빠진 휴대폰(엑셀 숫자 칸 「1012345678」, 「10-1234-5678」 — 뒤에 「원」이 오면 금액) */
+const FD = '[\\d０-９]', FGAP = '[^\\n\\d０-９가-힣A-Za-z|]{0,3}';
+const ODD_PHONE_SRC = [`(?<!${FD})[0０][1１][016-9０１６-９]${FGAP}${FD}{3,4}${FGAP}${FD}{4}(?!${FD})`,
+  `(?<![０-９])０[０-９]{1,2}${FGAP}[０-９]{3,4}${FGAP}[０-９]{4}(?![０-９])`,
+  `(?<![\\d.,-])10-?\\d{4}-?\\d{4}(?![\\d-]|[.,]\\d|\\s*원)`].join('|');
+const ODD_PHONE = new RegExp(ODD_PHONE_SRC);
 
 /* 이름처럼 보이는 낱말: 2~4글자 한글, 흔한 성으로 시작 (설문 답 판단용) */
 export const looksLikeName = s => /^[가-힣]{2,4}$/.test(s) && SURNAME.has(s[0]);
@@ -284,7 +291,15 @@ export const MASK = '○○○';
 const RRN = /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s*[-‐‑‒–—−－]\s*[1-8][\d*＊xX●]{6}(?![\d*＊xX●])/, // 앞 여섯 자리가 생년월일 꼴일 때만(「300000-1500000원」 같은 금액 범위는 아님)
       INTL = new RegExp(`\\+82${SEP}\\(?0?\\)?\\d{1,2}${SEP}\\d{3,4}${SEP}\\d{4}(?!\\d)`);
 export const RRN_RE = RRN, INTL_RE = INTL; // core/redact.js가 같은 규칙을 씀
-export const CONTACT = new RegExp(`${PHONE.source}(?!\\d)|${RRN.source}|${INTL.source}|[\\w.+-]+@[\\w-]+\\.[\\w.]+`, 'g');
+/* 꼴이 다른 개인정보 번호(그 자리만 가림 — redact·letter-translate·handover-model도 같이 씀): 위의 전화번호, 줄표 없는 주민등록번호(「1503123123456」「150312 3123456」)·전각,
+   여권번호, 빈칸·전각·(at)으로 쓴 전자 우편, 한글 도메인 */
+const YMD = '\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])', DOM = '[\\w가-힣-]+(?:\\.[A-Za-z가-힣][\\w가-힣-]*)*\\.[A-Za-z][\\w-]*';
+export const ODD_SRC = [ODD_PHONE_SRC,
+  `(?<![\\d.-])${YMD}[ \\t]?[1-8]\\d{6}(?![\\d-]|[.,]\\d|\\s*원)`,
+  '(?<![０-９])[０-９]{6}\\s*[-‐‑‒–—−－ー]?\\s*[１-８][０-９＊]{6}(?![０-９])',
+  '(?<=여권[^\\n]{0,12})(?<![A-Za-z\\d])[A-Za-z]{1,2}\\d[\\dA-Za-z]\\d{5,6}(?![A-Za-z\\d])', '(?<![A-Za-z\\d-])[MSROD]\\d{3}[A-Z]\\d{4}(?![A-Za-z\\d-])',
+  `[\\w.+-]+[ \\t]?(?:[@＠]|[(\\[{<]\\s*(?:at|AT|At|골뱅이)\\s*[)\\]}>])[ \\t]?${DOM}`, `(?<![가-힣])[가-힣]{2,10}[@＠]${DOM}`].join('|');
+export const CONTACT = new RegExp(`${PHONE.source}(?!\\d)|${RRN.source}|${INTL.source}|[\\w.+-]+@[\\w-]+\\.[\\w.]+|${ODD_SRC}`, 'g');
 /* 「문의 031-123-4567」 → 「문의 ○○○」: 전화번호 줄을 통째로 빼면(stripNames) 같은 줄의 내용까지 없어질 때 먼저 */
 export const maskContacts = text => String(text == null ? '' : text).replace(CONTACT, m => (m[0] === '(' && !m.includes(')') ? '(' + MASK : MASK)); // 「(031-…)」의 여는 괄호는 남김
 
@@ -333,7 +348,7 @@ const insolName = (n, after) => (n.length === 3 ? personWord(n) && !INSOL_GROUP.
 // 글쓴이·보낸 사람 머리 뒤(「작성자: 박솔빛」「발신: 박솔빛」), 부서 이름을 건너뛴 이름(「문의처: 교무기획부 박솔빛」「담당 연구부 오새봄」).
 // 쌍점 뒤는 이름 모양 넓게, 띄어쓰기만이거나 부서 뒤면 홀로 쓴 이름만(「신청자 전원이」「담당 교무부 업무」는 아님)
 const DEPT = '[가-힣]{1,8}[부실과팀][ \\t]+';
-const STAFF_HEAD = new RegExp(`(?<![가-힣])((?:작성자|발신자?|발송자|기안자|보고자|신청자|신청인|문의처)(?:[ \\t]*[:：][ \\t]*|[ \\t]+)(?:${DEPT})?|(?:업무[ \\t]*)?(?:담당자?|문의)(?:[ \\t]*[:：][ \\t]*|[ \\t]+)${DEPT})([가-힣]{2,6})(?![가-힣])`, 'g');
+const STAFF_HEAD = new RegExp(`(?<![가-힣])((?:작성자|발신자?|발송자|기안자|보고자|신청자|신청인|문의처|신고자|목격자|피해자|가해자|민원인|제보자|전입생|전출생|편입생)(?:[ \\t]*[:：][ \\t]*|[ \\t]+)(?:${DEPT})?|(?:업무[ \\t]*)?(?:담당자?|문의)(?:[ \\t]*[:：][ \\t]*|[ \\t]+)${DEPT})([가-힣]{2,6})(?![가-힣])`, 'g');
 const staffHead = (pre, r, after) => { const [n, j] = r, wide = /[:：][ \t]*$/.test(pre);
   return n.length === 3 ? personWord(n) && !INSOL_GROUP.has(n) && (wide || (plainOk(n) && roleWord(n) && COLON_ONLY_J.test(j))) : n.length > 3 || (wide && !j && insolName(n, after)); };
 /* 직함 앞뒤의 교직원 이름만 ○○○로(그 밖의 글은 그대로 — 가린 자리를 되돌릴 수 있게 바꾸기만 함) → { text, masked } */
@@ -509,7 +524,7 @@ export function stripNames(text, { keep = null, unitNo = false } = {}) {
     const many = ((names >= 3 && names / words.length >= 0.6 && !sentence(words)) || (cn >= 3 && cn / cells.length >= 0.5))
       // 부서·보통 말만 늘어놓은 줄(「담당 부서: 연구부, 정보부, 안전부」「제출 서류: 이력서, 원고료 청구서, 신청서」)은 명단이 아님
       && words.some(w => DOUBLE.test(w) || (/^[가-힣]{2,3}$/.test(w) && SURNAME.has(w[0]) && !plainWord(w) && !STAFF_WORD.has(w) && !TWO_WORD.has(w)));
-    if ((many && !(keep && keep(line))) || PHONE.test(line)) { dropped++; return false; }
+    if ((many && !(keep && keep(line))) || PHONE.test(line) || ODD_PHONE.test(line)) { dropped++; return false; }
     return true;
   });
   // 연수 현황판 교직원 명단의 이름·「미제출: …」 같은 사람 명단 머리 뒤 목록

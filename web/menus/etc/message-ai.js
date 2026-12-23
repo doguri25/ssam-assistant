@@ -75,7 +75,7 @@ export function normMessage(v, { year, today = '' } = {}) {
   // 일시가 글 하나·글 목록으로 와도 받음: 날짜는 읽고 나머지는 시간
   const raw = Array.isArray(o.when) ? o.when : typeof o.when === 'string' ? [o.when] : [];
   const when = raw.map(x => (typeof x === 'string' ? fromText(x, year) : x))
-    .filter(x => x && typeof x === 'object').slice(0, 5).map(x => {
+    .filter(x => x && typeof x === 'object').slice(0, 30).map(x => { // 여러 번 하는 연수(8회)의 뒤 날짜가 빠지고 「외 4회」로 틀리지 않게 넉넉히
       const [d0, d1] = splitRange(x.date);
       const date = schoolDate(d0, year, today), endRaw = String(x.end || d1 || '');
       let end = date ? normDate(endRaw, Number(date.slice(0, 4))) : '';

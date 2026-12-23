@@ -5,7 +5,7 @@
    화면 없이 돌아감(시험) */
 import { isTableLine, splitCells } from '../../core/body-table.js';
 import { replyCells } from '../../core/hwpx-form.js';
-import { MASK, maskStaff, maskJosaNames, PHONE_SRC, INTL_RE } from '../../core/privacy.js';
+import { MASK, maskStaff, maskJosaNames, PHONE_SRC, INTL_RE, ODD_SRC } from '../../core/privacy.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 
 /* no·student·parent·sign: 회신서의 정해진 칸 이름(앱이 넣음, AI 안 부름) */
@@ -40,7 +40,7 @@ export function splitMarker(line) {
 // 전화번호(0으로 시작하는 국번, privacy.js와 같은 꼴)·이메일
 const PHONE = new RegExp(`${INTL_RE.source}|${PHONE_SRC}(?!\\d)`);
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
-const SECRET = new RegExp(`${PHONE.source}|${EMAIL.source}`, 'g');
+const SECRET = new RegExp(`${PHONE.source}|${EMAIL.source}|${ODD_SRC}`, 'g');
 const DATE_BITS = /\d+\s*(?:년|월|일|시|분|초)|\(\s*[월화수목금토일](?:요일)?\s*\)|[월화수목금토일]요일/g;
 const ONLY = /^[\s\d.,:;~\-–—_/\\()（）[\]{}<>〈〉「」『』·•∙%+=#*'"“”‘’!?☎☏℡✆○●◦□■※▶▷→←|]*$/;
 /* 전화번호·날짜·시간·숫자(와 꾸밈 표)만 있는 글 → 보내지 않고 그대로 */
@@ -70,13 +70,21 @@ export function shape(ko) {
 
 /* ---------- 개인정보 ---------- */
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function restore(t, keep, names) {
+// AI가 표시를 다른 꼴로 돌려줄 때(「{1}」「｛｛1｝｝」「[[1]]」「{{1}」, 「〇〇〇」「◯◯◯」「OOO」) → 보낸 꼴로. 보낸 글에 그 글자가 원래 있었으면 그대로
+const ODD_NUM = /[{｛]{1,2}\s*(\d{1,2})\s*[}｝]{1,2}|\[\[\s*(\d{1,2})\s*\]\]/g, ODD_MASK = /\{\{\s*○○○\s*\}\}|[〇◯]{3}|[○〇◯](?:[ \t][○〇◯]){2}|(?<![A-Za-z])(?:O{3}|o{3})(?![A-Za-z])/g;
+function restore(t, keep, names, sentText = '') {
   let s = String(t == null ? '' : t);
+  const sent = sentText.replace(/\{\{\d+\}\}/g, '');
+  const max = keep.length + (names.length > 1 ? names.length : 0);
+  if (max) s = s.replace(ODD_NUM, (m, a, b) => (+(a || b) >= 1 && +(a || b) <= max && !sent.includes(m) ? `{{${+(a || b)}}}` : m));
+  if (names.length === 1) s = s.replace(ODD_MASK, m => (sent.includes(m) ? m : MASK)); // 보낸 글의 「OOO」는 그대로
+  const lost = names.length === 1 && !s.includes(MASK);
   // 이름이 하나면 ○○○(번역이 두 번 써도 같은 이름), 둘이 넘으면 {{번호}}(keep 다음 번호)
   if (names.length === 1) s = s.replace(new RegExp(MASK, 'g'), () => names[0]);
   const used = new Set();
   s = s.replace(/\{\{\s*(\d+)\s*\}\}/g, (m, n) => { const v = keep[+n - 1] ?? (names.length > 1 ? names[+n - 1 - keep.length] : null); if (v == null) return ''; used.add(+n); return v; });
-  const left = keep.filter((v, i) => !used.has(i + 1));
+  // 번역에서 빠진 전화번호·이름은 줄 끝에(이름이 말없이 사라지지 않게)
+  const left = [...(lost ? names : names.length > 1 ? names.filter((v, i) => !used.has(keep.length + i + 1)) : []), ...keep.filter((v, i) => !used.has(i + 1))];
   return left.length ? `${s} ${left.join(' ')}`.trim() : s;
 }
 /* 보낼 조각 → { text(AI로 보낼 글), back(번역 → 가린 것을 되돌린 글) }. 명단·주민번호처럼 뺄 줄이거나 이름을 되돌릴 수 없으면 null(보내지 않음).
@@ -85,7 +93,7 @@ function restore(t, keep, names) {
    한 조각에 다른 이름이 둘 넘게 있으면 이름마다 {{n}} — 번역이 말 차례를 바꾸면(「○○○ 학생의 담임 ○○○ 선생님」) 나온 차례로 되돌릴 때 이름이 서로 바뀌었음 */
 export function guard(text) {
   const keep = [];
-  const s = String(text == null ? '' : text).trim().replace(SECRET, m => { keep.push(m); return `{{${keep.length}}}`; });
+  const s = String(text == null ? '' : text).trim().replace(SECRET, m => { const p = m[0] === '(' && !m.includes(')') ? '(' : ''; keep.push(m.slice(p.length)); return `${p}{{${keep.length}}}`; }); // 「이바다(010-…)」의 여는 괄호는 남김
   const cl = cleanSheet(s);
   if (cl.lines) return null;
   const st = maskStaff(cl.text), jn = maskJosaNames(st.text);
@@ -96,7 +104,7 @@ export function guard(text) {
     names = [...new Set(m.slice(1))];
     if (names.length > 1) { let k = 0; out = out.replace(new RegExp(MASK, 'g'), () => `{{${keep.length + names.indexOf(m[++k]) + 1}}}`); }
   }
-  return { text: out, back: t => restore(t, keep, names) };
+  return { text: out, back: t => restore(t, keep, names, out) };
 }
 
 /* ---------- 계획·저장 ---------- */
@@ -188,8 +196,9 @@ export function normAnswers(v, jobs = []) {
   if (isObj(o) && !jobs.some(j => own(o, j.id) || own(o, `[${j.id}]`))) { const inner = Object.values(o).find(x => isObj(x) || Array.isArray(x)); if (inner) o = inner; }
   const out = {};
   if (Array.isArray(o)) {
+    const all = o.length === jobs.length; // 줄 수가 다르면(두 줄을 합쳐 옮김) 어느 줄인지 몰라 받지 않음 — 뒤 줄이 하나씩 밀려 다른 줄 번역이 됨
     o.forEach((x, i) => {
-      if (typeof x === 'string') { if (jobs[i]) out[jobs[i].id] = x; return; }
+      if (typeof x === 'string') { if (all) out[jobs[i].id] = x; return; }
       const t = isObj(x) ? [x.text, x.t, x.tr, x.translation].find(s => typeof s === 'string') : null;
       if (t != null && x.id != null) out[String(x.id).replace(/[[\]]/g, '')] = t;
     });

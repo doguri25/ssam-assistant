@@ -5,7 +5,7 @@
 import { get, set } from '../../core/store.js';
 import { isDate, listEvents } from '../../core/calendar.js';
 import { currentYear } from '../../core/years.js';
-import { stripNames, nameCell, looksLikeName, maskStaff, staffName, maskJosaNames, roleNames, maskRoster, maskPeople, PHONE_SRC, INTL_RE, MASK } from '../../core/privacy.js';
+import { stripNames, nameCell, looksLikeName, maskStaff, staffName, maskJosaNames, roleNames, maskRoster, maskPeople, PHONE_SRC, INTL_RE, ODD_SRC, MASK } from '../../core/privacy.js';
 import { listPlans } from '../plan/year-model.js';
 import { listEventPlans } from '../plan/event-model.js';
 import { listRecent } from '../purchase/library.js';
@@ -37,7 +37,7 @@ const isoOf = t => { const d = new Date(Number(t) || 0); return `${d.getFullYear
 export const inSchoolYear = (iso, year) => isDate(iso) && iso >= `${year}-03-01` && iso < `${+year + 1}-03-01`;
 
 /* ---------- 이름·전화번호 빼기 ---------- */
-const PHONE = new RegExp(`(?:${INTL_RE.source}|${PHONE_SRC}(?!\\d))`, 'g');
+const PHONE = new RegExp(`(?:${INTL_RE.source}|${PHONE_SRC}(?!\\d)|${ODD_SRC})`, 'g');
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
 // 직함 앞뒤의 교직원 이름(「김가람 선생님」「김솔 선생님께」「강사 김가람」「3학년 부장 김솔」)은 core/privacy.js maskStaff(가정통신문 번역과 같게)
 

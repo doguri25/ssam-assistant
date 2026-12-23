@@ -288,6 +288,7 @@ await run('minutes', [
     await toastHas('다른 회의록을 정리하는 중');
     assert(mins().length === n0 + 1, '새 회의록도 정리함 ' + (mins().length - n0));
     // 정리 중인 회의록을 다시 열면 저장된 옛 사본이 아니라 「정리하는 중」, 다 되면 결과
+    page.once('dialog', d => d.accept()); // 넣기 칸에 아직 정리하지 않은 메모가 있어 비울지 물음(2026-12-23)
     await page.click(`${B} #mnRecent li:has-text("5학년 학년 협의회") [data-mn-open]`);
     await page.waitForFunction(b => document.querySelector(`${b} [data-mnf="title"]`).value === '5학년 학년 협의회', B);
     assert(await page.isDisabled(RD) && (await page.textContent(RD)).includes('정리하는 중'), '다시 열어도 정리하는 중');

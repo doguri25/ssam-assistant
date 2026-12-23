@@ -29,12 +29,46 @@ const ATT_COUNT = /출석률|현황|몇\s*명|누가|누구|어때|어땠|많|�
 const GRADE_ADMIN = /성적.*(?:통지표|처리|입력|산출|정정|까지)|통지표/; // 성적 처리·통지표
 const DAYW = [['오늘', 0], ['내일', 1], ['모레', 2], ['글피', 3], ['그저께', -2], ['그제', -2], ['어제', -1]];
 const WEEK = [['일요일', 0], ['월요일', 1], ['화요일', 2], ['수요일', 3], ['목요일', 4], ['금요일', 5], ['토요일', 6]];
+/* 「다다음 주」 2 · 「다음 주」 1 · 「이번 주」 0 · 「지난주」 -1 · 「지지난주」 -2, 주 말이 없으면 null (「다음 주」가 「다다음 주」 안에도 있어 긴 말 먼저) */
+const weekShift = t => (/다다음\s*주|다음\s*다음\s*주/.test(t) ? 2 : /(?:다음|담)\s*주/.test(t) ? 1 : /지지난\s*주|저저번\s*주/.test(t) ? -2 : /지난\s*주|저번\s*주/.test(t) ? -1 : /이번\s*주|금주/.test(t) ? 0 : null);
+/* 달도 같게(「다음 달」이 「다다음 달」 안에 있음) */
+export const monthShift = t => (/다다음\s*달|다음\s*다음\s*달/.test(t) ? 2 : /다음\s*달|담달/.test(t) ? 1 : /지지난\s*달|저저번\s*달/.test(t) ? -2 : /지난\s*달|저번\s*달/.test(t) ? -1 : /이번\s*달|이달/.test(t) ? 0 : null);
+/* 「내년」 1 · 「내후년」 2 · 「작년」 -1 · 「재작년」 -2 · 「올해」 0, 없으면 null */
+export const yearShift = t => (/내후년/.test(t) ? 2 : /내년|다음\s*해/.test(t) ? 1 : /재작년|지지난해/.test(t) ? -2 : /작년|지난\s*해/.test(t) ? -1 : /올해|금년/.test(t) ? 0 : null);
+const pad2 = n => String(n).padStart(2, '0');
+const DATE = /\d{1,2}\s*월\s*\d{1,2}\s*일|(?<![\d.])\d{1,2}\s*[./]\s*\d{1,2}(?![\d])/;
+const MONTHEND = /말일|마지막\s*날/;
+const DAYNUM = /(?<![\d월./-]\s*|\d)(\d{1,2})\s*일(?!\s*(?:차|간|동안|째|씩|치|정))/; // 달 없이 「25일」
+const LATER = /(?:(\d{1,2})\s*일|(\d)\s*주(?:일)?|(일주일|하루|이틀|사흘|나흘))\s*(뒤|후|전)(?=에|의|엔|[^가-힣]|$)/;
+/* 달·해·며칠로 말한 날(「내년 3월 2일」「2027년 3월 2일」「다음 달 5일」「12월 말일」「25일」「3일 뒤」), 없으면 '' */
+function saidDay(t, today) {
+  const ty = +today.slice(0, 4), tm = +today.slice(5, 7), td = +today.slice(8, 10);
+  const at = (y, m, d) => { const s = `${y}-${pad2(m)}-${pad2(d)}`; return m >= 1 && m <= 12 && fromD(toD(s)) === s ? s : ''; };
+  const last = (y, m) => fromD(new Date(Date.UTC(y, m, 0)));
+  const full = /(?<!\d)(20\d{2})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)/.exec(t), ys = yearShift(t), fy = /(?<!\d)(20\d{2})\s*년/.exec(t);
+  if (full) return at(+full[1], +full[2], +full[3]);
+  const year = fy ? +fy[1] : ys != null ? ty + ys : 0, m = /(\d{1,2})\s*월/.exec(t), ms = monthShift(t);
+  if (MONTHEND.test(t)) {
+    if (m && +m[1] >= 1 && +m[1] <= 12) return last(year || (+m[1] <= 2 ? (tm <= 2 ? ty : ty + 1) : tm <= 2 ? ty - 1 : ty), +m[1]);
+    return last(ty, tm + (ms || 0));
+  }
+  if (m) { const d = year && /월\s*(\d{1,2})\s*일/.exec(t); return d ? at(year, +m[1], +d[1]) : ''; }
+  const la = LATER.exec(t);
+  if (la) { const n = la[1] ? +la[1] : la[2] ? +la[2] * 7 : { 일주일: 7, 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4 }[la[3]]; return addDays(today, la[4] === '전' ? -n : n); }
+  const d = DAYNUM.exec(t);
+  if (!d || +d[1] < 1 || +d[1] > 31) return '';
+  // 달을 말하지 않은 「5일」은 다가올 그날(이번 달에 지났으면 다음 달 — 요일과 같게)
+  const on = k => at(ty + Math.floor(k / 12), ((k % 12) + 12) % 12 + 1, +d[1]), k = tm - 1 + (ms != null ? ms : +d[1] < td ? 1 : 0);
+  return on(k) || (ms != null ? '' : on(k + 1)); // 2월의 「31일」은 3월 31일
+}
 function dayOf(t, today) {
+  const said = saidDay(t, today);
+  if (said) return said;
   // 날짜(「11월 24일」「12/1」「12. 1.」): 해는 오늘이 든 학년도(3~12월은 그해, 1·2월은 다음 해).
   // 다만 1·2월에 묻는 3~12월은 지난 학년도와 곧 올 학년도 가운데 오늘에 가까운 날(2월에 「3월 2일」은 곧 올 3월, 「12월 5일」은 지난 12월)
   const dm = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(t) || /(?<![\d.])(\d{1,2})\s*[./]\s*(\d{1,2})(?![\d])(?!\s*교시)/.exec(t);
   if (dm && +dm[1] >= 1 && +dm[1] <= 12 && +dm[2] >= 1 && +dm[2] <= 31) {
-    const ty = +today.slice(0, 4), tm = +today.slice(5, 7), sy = tm <= 2 ? ty - 1 : ty, mmdd = `${String(+dm[1]).padStart(2, '0')}-${String(+dm[2]).padStart(2, '0')}`;
+    const ty = +today.slice(0, 4), tm = +today.slice(5, 7), sy = tm <= 2 ? ty - 1 : ty, mmdd = `${pad2(+dm[1])}-${pad2(+dm[2])}`;
     const ok = y => { const d = `${y}-${mmdd}`; return fromD(toD(d)) === d ? d : ''; };
     let d = ok(+dm[1] <= 2 ? sy + 1 : sy);
     const up = tm <= 2 && +dm[1] >= 3 ? ok(ty) : '';
@@ -43,21 +77,20 @@ function dayOf(t, today) {
   }
   if (/내일\s*모레/.test(t)) return addDays(today, 2);
   for (const [w, n] of DAYW) if (t.includes(w)) return addDays(today, n);
-  const next = /다음\s*주/.test(t), last = /지난\s*주|저번\s*주/.test(t), mon = addDays(today, -((wday(today) + 6) % 7)); // 이번 주 월요일
+  const wk = weekShift(t), mon = addDays(today, -((wday(today) + 6) % 7)); // 이번 주 월요일
   // 「이번 주·금주 월요일」은 이번 주 그 요일(지난 요일이어도 — 다음 주로 넘기지 않음). 주 말이 없는 「월요일」만 다가올 그 요일
-  const thisW = /이번\s*주|금주/.test(t);
   for (const [w, n] of WEEK) if (t.includes(w) || t.includes(w.slice(0, 1) + '욜')) {
-    if (next || last || thisW) return addDays(mon, (n + 6) % 7 + (next ? 7 : last ? -7 : 0));
+    if (wk != null) return addDays(mon, (n + 6) % 7 + wk * 7);
     return addDays(today, (n - wday(today) + 7) % 7);
   }
   return today;
 }
-/* 요일·날짜·오늘/내일 같은 말 없이 「다음 주·이번 주·지난주(저번 주)」만 있으면 그 주 월요일, 아니면 '' */
+/* 요일·날짜·오늘/내일 같은 말 없이 「다음 주·이번 주·지난주(저번 주)·다다음 주」만 있으면 그 주 월요일, 아니면 '' */
 function weekOf(t, today) {
-  const next = /다음\s*주/.test(t), last = /지난\s*주|저번\s*주/.test(t);
-  if (!(next || last || /이번\s*주|금주/.test(t))) return '';
-  if (/\d{1,2}\s*월\s*\d{1,2}\s*일|(?<![\d.])\d{1,2}\s*[./]\s*\d{1,2}(?![\d])/.test(t) || DAYW.some(([w]) => t.includes(w)) || WEEK.some(([w]) => t.includes(w) || t.includes(w.slice(0, 1) + '욜'))) return '';
-  return addDays(addDays(today, -((wday(today) + 6) % 7)), next ? 7 : last ? -7 : 0);
+  const wk = weekShift(t);
+  if (wk == null) return '';
+  if (DATE.test(t) || saidDay(t, today) || DAYW.some(([w]) => t.includes(w)) || WEEK.some(([w]) => t.includes(w) || t.includes(w.slice(0, 1) + '욜'))) return '';
+  return addDays(addDays(today, -((wday(today) + 6) % 7)), wk * 7);
 }
 const subjectOf = (t, extra = []) => [...extra, ...SUBJECTS].find(s => s && t.includes(s)) || '';
 // 학생 번호(「3번 문항」「3번 문제」는 아님)

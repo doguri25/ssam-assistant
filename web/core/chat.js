@@ -15,10 +15,10 @@ import { go, MENUS } from './shell.js';
 import * as ai from './ai.js';
 import { maskContacts } from './privacy.js';
 import { weekday } from './calendar.js';
-import { routeText, payloadFor, isSure, INTENT_IDS, intentLabel, LANGS, langLabel, parseMemo, memoAsk, memoSplit, maskMemo, memoLine, appendMemo, nosText, safeText, handoffText, policyAsk, TOKTOK_NOTE, WRITE_IDS, MEMO_END } from './chat-route.js';
+import { routeText, payloadFor, isSure, INTENT_IDS, intentLabel, LANGS, langLabel, parseMemo, memoAsk, memoSplit, maskMemo, memoLine, appendMemo, nosText, safeText, handoffText, policyAsk, TOKTOK_NOTE, WRITE_IDS, MEMO_END, splitJobs } from './chat-route.js';
 import { assistPrompt, parseAssist, replyHTML, mentionedNos, planActions, offlineWay } from './chat-assist.js';
 import { offlineAnswer } from './chat-knowledge.js';
-import { dataQuestion, answerFor } from './chat-data.js';
+import { dataQuestion, answerFor, monthShift } from './chat-data.js';
 import { screenQuestion, screenAnswer, readScreen } from './chat-screen.js';
 import { briefing, EMPTY } from './briefing.js';
 import { gather, goRoute } from './brief-data.js';
@@ -216,18 +216,28 @@ export async function send(text) {
   // 메뉴에 넘길 글: 전화번호·전자 우편·사람 이름만 그 자리에서 가림(줄을 통째로 빼면 같은 줄의 내용까지 없어짐), 줄바꿈은 그대로
   const said = handoffText(raw);
   // 기록에 남길 「3번 …」 글도 전자 우편·주민등록번호·전화번호를 먼저 그 자리만 가림(maskMemo는 이름만 가림)
-  const r = routeText(said), pm = parseMemo(maskContacts(raw)), many = pm && memoSplit(maskContacts(raw)); // many: 여러 학생을 한 번에 쓴 메모
+  const pm = parseMemo(maskContacts(raw)), many = pm && memoSplit(maskContacts(raw)); // many: 여러 학생을 한 번에 쓴 메모
   // 기록에는 이름을 가린 글: 「3번 …」(학생 이야기)은 관찰 메모에 저장하는 모양, 그 밖은 AI로 보내는 글과 같게(명단 줄 빼기·전화번호·이름 가리기). 너무 긴 글은 줄여서
   const one = m => `${nosText(m.nos)} ${maskMemo(m.body).text}`;
   const shown = (many && many.list ? many.list.map(one).join('\n') : pm ? one(pm) : safeText(raw)) || '(이름·전화번호만 있는 글)';
   const me = push({ who: 'me', text: shown.length > 1000 ? shown.slice(0, 1000) + '…' : shown });
   mem.set(me.id, { text: said, raw });
+  // 한 줄에 두 가지 일(「3번 발표 잘함 메모하고 오늘 시간표 알려줘」): 둘 다 저마다 분명하면 차례로 — 하나만 하고 나머지를 말없이 버리지 않게
+  const jobs = splitJobs(raw);
+  if (jobs && jobs.every(sureJob)) { for (const j of jobs) await doJob(j, me); return; }
+  await doJob(raw, me);
+}
+const ask4 = said => dataQuestion(said, { today: today(), subjects: subjectNames() });
+const sureJob = raw => { const said = handoffText(raw); return isSure(routeText(said)) || !!ask4(said); };
+/* 글 하나 → 앱 자료 답·할 일·도우미 (me: 기록에 넣은 선생님 글) */
+async function doJob(raw, me) {
+  const said = handoffText(raw), r = routeText(said), many = parseMemo(maskContacts(raw)) && memoSplit(maskContacts(raw));
   // 「이 화면에서 뭐 해?」: 채팅 창 뒤 화면(메뉴 › 탭·단계·화면 설명·다음 할 일)으로 AI 없이(스펙 2026-11-14 §3)
   // 「3번 … 알려 줌」「… 발표함」처럼 관찰 메모 끝말로 끝나는 「n번 …」은 메모(화면 질문·앱 자료 답보다 먼저 — 「12번 성적 알려줘」는 그대로 자료 답)
   const memoNow = isSure(r) && r.intent === 'memo' && MEMO_END.test(String((r.payload || {}).body || ''));
   if (!memoNow && screenQuestion(said)) { say(screenAnswer(readScreen({ nav: get('nav', null), menus: MENUS })), { md: true, src: me.id }); return; }
   // 앱 자료로 답할 수 있는 묻는 글(단원평가 평균·학생 점수·도달·진도·시간표·출석률·공문 기한)은 AI 없이 바로(스펙 2026-11-14 §1)
-  const dq = dataQuestion(said, { today: today(), subjects: subjectNames() });
+  const dq = ask4(said);
   // 다만 쓰는 일이 분명하면(「남은 예산으로 색종이 구입 품의 부탁해」) 그 일로 — 넘길 글을 잃지 않게.
   // 교체·보강·수업 메모를 넣는 말(「3교시 보강 넣기」「5교시 수업 메모」 — 규칙이 오늘 수업으로 고름)도 시간표 답이 아니라 학급 › 오늘 수업으로
   const lessonEdit = isSure(r) && r.intent === 'today' && /교체|보강|메모|기록|넣기/.test(said);
@@ -337,6 +347,8 @@ const NAV = {
 };
 const NO_AI = 'AI가 준비되지 않아 시작하지 못했어요. 설정 › AI에서 키를 넣거나 시험용 AI를 써 주세요.';
 const ASK_FIRST = '이미 써 둔 것이 있어 화면에 창을 띄워 여쭤봤어요. 어떻게 할지 골라 주세요.';
+/* 쓰던 글을 고쳐 달라는 말(「아까 그 쪽지에 준비물 추가해 줘」): 새 글로 쓰지 않고 그 화면만 엶 */
+const EDIT_HERE = (tab, recent) => `문서·소통 › ${tab}으로 왔어요. 쓰던 글은 그대로 두었어요. 「쌤」은 쓰던 글을 고치지 못해서, 고칠 곳은 이 화면에서 직접 고쳐 주세요(지난 글은 「${recent}」에 있어요).`;
 /* 메뉴가 돌려준 상태 → 할 말(started: 시작함, ask: 되묻는 창을 띄움, no-ai, busy: 이미 하는 중, empty: 넣을 것이 없음). 모르는 상태는 error */
 const tell = (st, words) => say(words[st] || (st === 'ask' ? ASK_FIRST : words.error) || '하지 못했어요. 그 화면에서 다시 해 주세요.');
 /* 할 일 하기: 분명하면 그 메뉴로 가서 칸을 채우고 바로 시작(저장·결재·상신은 선생님이 직접) */
@@ -346,7 +358,7 @@ async function run(intent, p = {}) {
     // 「다음 달 일정」이면 다음 달로
     const raw = String((p && p.text) || ''), m = await import('../menus/home/month-model.js'), now = m.monthOf(today());
     // 「12월 일정」: 그 학년도의 그 달(3~12월은 학년도 해, 1·2월은 다음 해)
-    let ym = /다음\s*달/.test(raw) ? m.shiftMonth(now, 1) : /지난\s*달/.test(raw) ? m.shiftMonth(now, -1) : now;
+    let ym = m.shiftMonth(now, monthShift(raw) || 0); // 「다다음 달」 2 · 「지지난달」 -2
     if (p && p.mon >= 1 && p.mon <= 12) { const mm = String(p.mon).padStart(2, '0'), cal = +today().slice(0, 4);
       // 「2027년 3월」「내년 3월」은 그 해, 해를 말하지 않으면 학년도의 그 달
       if (p.year) ym = `${p.year}-${mm}`; else if (typeof p.rel === 'number') ym = `${cal + p.rel}-${mm}`;
@@ -379,6 +391,7 @@ async function run(intent, p = {}) {
   }
   if (intent === 'purchase') {
     // 「저장한 품의 템플릿」「최근 품의 보여 줘」는 그 탭(payloadFor view), 「쓰던 품의 이어서」는 새 품의 탭(쓰던 품의 그대로)
+    if (p.edit) { go('purchase', 'new'); say('품의 › 새 품의로 왔어요. 쓰던 품의는 그대로 두었어요. 「쌤」은 쓰던 품의를 고치지 못해서, 수량·품목은 이 화면에서 직접 고쳐 주세요(지난 품의는 「최근 작성」에 있어요).'); afterGo(); return; }
     if (!p.text && p.view === 'templates') { go('purchase', 'templates'); say('품의 › 저장한 템플릿으로 왔어요.'); afterGo(); return; }
     if (!p.text && p.view === 'recent') { go('purchase', 'recent'); say('품의 › 최근 작성으로 왔어요. [열기]로 그 품의를 다시 열어요.'); afterGo(); return; }
     if (!p.text) { go('purchase', 'new'); say('품의 › 새 품의로 왔어요. 사려는 것을 적어 주세요. 예) 알코올램프 10개 5,000원'); afterGo(); return; }
@@ -387,6 +400,7 @@ async function run(intent, p = {}) {
     afterGo(); return;
   }
   if (intent === 'message') {
+    if (p.edit) { go('etc', 'message'); say(EDIT_HERE('쪽지 작성', '최근 쪽지')); afterGo(); return; }
     if (!p.text) { go('etc', 'message'); say('문서·소통 › 쪽지 작성으로 왔어요. 공문·계획 파일을 넣거나 내용을 붙여 넣어 주세요.'); afterGo(); return; }
     const st = await (await import('../menus/etc/message.js')).putMessageFiles([], { text: p.text }).catch(() => 'error');
     tell(st, { started: '쪽지 작성에 넣고 쪽지를 쓰고 있어요. 다 되면 칸과 본문을 확인해 주세요. 보내기는 직접 해 주세요.',
@@ -395,6 +409,7 @@ async function run(intent, p = {}) {
     afterGo(); return;
   }
   if (intent === 'letter') {
+    if (p.edit) { go('etc', 'letter'); say(EDIT_HERE('가정통신문', '최근 가정통신문')); afterGo(); return; }
     if (!p.text) { go('etc', 'letter'); say('문서·소통 › 가정통신문으로 왔어요. 넣을 내용을 적어 주세요.'); afterGo(); return; }
     const m = await import('../menus/etc/letter.js');
     // 쓰던 가정통신문(넣을 내용·공문)이 있으면 바꾸지 않고 끝에 덧붙임 — 두 내용이 섞여 써지지 않게 바로 쓰지 않음

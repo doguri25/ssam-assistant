@@ -9,7 +9,9 @@ export const KINDS = [['grade', '학년 협의회'], ['subject', '교과 협의�
 const KIND_IDS = KINDS.map(k => k[0]);
 export const kindLabel = id => (KINDS.find(k => k[0] === id) || KINDS[KINDS.length - 1])[1];
 // MAX_TEXT: AI로 보내는 메모 글자 수(넘으면 화면이 알림 — 뒤쪽 결정·할 일이 말없이 빠지지 않게)
-export const MAX_TEXT = 12000, MAX_AGENDA = 12, MAX_LINES = 12, MAX_TODOS = 20;
+export const MAX_TEXT = 12000, MAX_AGENDA = 40, MAX_LINES = 40, MAX_TODOS = 60;
+// 칸 글자 수(저장·문서·AI로 보내기 전 이름 배우기가 같은 길이를 씀 — 교직원 회의 참석자 50명은 250자가 넘어, 짧으면 뒤 이름이 말없이 사라지고 메모에서 가려지지도 않았음)
+export const LEN = { att: 1000, line: 600, task: 300, topic: 300 };
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const one = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
@@ -42,8 +44,8 @@ export function redactInput(memo, meta = {}) {
   const cells = { title: one(m.title, 200), time: one(m.time, 40), place: one(m.place, 200) };
   const memoLines = String(memo == null ? '' : memo).split('\n');
   r.learn(memoLines); // 자리 표시 번호는 메모에 나온 차례(〔이름1〕이 메모의 첫 이름), 칸에서만 나온 이름은 그 뒤
-  r.learnList(one(m.attendees, 200));
-  const send = () => r.lines(memoLines, { learn: [cells.title, cells.time, cells.place, one(m.attendees, 200)].filter(Boolean) });
+  r.learnList(one(m.attendees, LEN.att));
+  const send = () => r.lines(memoLines, { learn: [cells.title, cells.time, cells.place, one(m.attendees, LEN.att)].filter(Boolean) });
   let out = send();
   const left = spotNames(memoLines).filter(n => out.some(x => x && x.text.includes(n)));
   if (left.length) { r.learnList(left.join(' ')); out = send(); }
@@ -86,7 +88,7 @@ export function backAll(v, back) {
   return v;
 }
 
-function lines(v, n = 200, max = MAX_LINES) {
+function lines(v, n = LEN.line, max = MAX_LINES) {
   const raw = Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : [];
   return raw.map(x => (typeof x === 'string' || typeof x === 'number' ? lineOf(x, n) : isObj(x) ? lineOf(x.text || x.content || '', n) : '')).filter(Boolean).slice(0, max);
 }
@@ -110,12 +112,12 @@ export function normMinutes(v, { year, today = '' } = {}) {
     .map(a => ({ title: lineOf(a.title || a.name || '', 120), discussion: lines(a.discussion || a.discussions), decisions: lines(a.decisions || a.decision) }))
     .filter(a => a.title || a.discussion.length || a.decisions.length).slice(0, MAX_AGENDA);
   const todos = (Array.isArray(o.todos) ? o.todos : []).map(t => (typeof t === 'string' ? { task: t } : isObj(t) ? t : null)).filter(Boolean)
-    .map(t => ({ task: lineOf(t.task || t.text || '', 150), who: one(t.who, 60), due: schoolDate(t.due, year, ref), done: false })).filter(t => t.task).slice(0, MAX_TODOS);
+    .map(t => ({ task: lineOf(t.task || t.text || '', LEN.task), who: one(t.who, 60), due: schoolDate(t.due, year, ref), done: false })).filter(t => t.task).slice(0, MAX_TODOS);
   const nx = isObj(o.next) ? o.next : { topic: typeof o.next === 'string' ? o.next : '' };
   const att = Array.isArray(o.attendees) ? o.attendees.map(x => one(x, 80)).filter(Boolean).join(', ') : o.attendees;
   return {
-    kind: KIND_IDS.includes(o.kind) ? o.kind : guessKind(title), title, date, time: one(o.time, 40), place: one(o.place, 100), attendees: one(att, 200),
-    agenda, todos, next: { date: schoolDate(nx.date, year, ref), topic: one(nx.topic, 150) }
+    kind: KIND_IDS.includes(o.kind) ? o.kind : guessKind(title), title, date, time: one(o.time, 40), place: one(o.place, 100), attendees: one(att, LEN.att),
+    agenda, todos, next: { date: schoolDate(nx.date, year, ref), topic: one(nx.topic, LEN.topic) }
   };
 }
 
@@ -169,9 +171,9 @@ export function keepFields(next, prev, touched = []) {
 }
 
 /* ---------- 내보내기 ---------- */
-const agendaOf = x => (Array.isArray(x.agenda) ? x.agenda : []).filter(isObj).map(a => ({ title: one(a.title, 120), discussion: (a.discussion || []).map(l => one(l, 200)).filter(Boolean), decisions: (a.decisions || []).map(l => one(l, 200)).filter(Boolean) }))
+const agendaOf = x => (Array.isArray(x.agenda) ? x.agenda : []).filter(isObj).map(a => ({ title: one(a.title, 120), discussion: (a.discussion || []).map(l => one(l, LEN.line)).filter(Boolean), decisions: (a.decisions || []).map(l => one(l, LEN.line)).filter(Boolean) }))
   .filter(a => a.title || a.discussion.length || a.decisions.length);
-const todosOf = x => (Array.isArray(x.todos) ? x.todos : []).filter(t => isObj(t) && one(t.task, 150));
+const todosOf = x => (Array.isArray(x.todos) ? x.todos : []).filter(t => isObj(t) && one(t.task, LEN.task));
 const whenOf = x => [fmtDay(x.date), one(x.time, 40)].filter(Boolean).join(' ');
 /* 회의 날과 같은 해의 날은 연도 없이 「11. 20.(금)」 */
 const dayIn = (iso, x) => fmtDay(iso, { noYear: !!x.date && String(iso).slice(0, 4) === String(x.date).slice(0, 4) });
@@ -191,7 +193,7 @@ export function minutesText(rec) {
   const when = whenOf(x);
   if (when) out.push(`□ 일시: ${when}`);
   if (one(x.place, 100)) out.push(`□ 장소: ${one(x.place, 100)}`);
-  if (one(x.attendees, 200)) out.push(`□ 참석: ${one(x.attendees, 200)}`);
+  if (one(x.attendees, LEN.att)) out.push(`□ 참석: ${one(x.attendees, LEN.att)}`);
   const ag = agendaOf(x);
   if (ag.length) {
     out.push('');
@@ -205,10 +207,10 @@ export function minutesText(rec) {
   if (td.length) {
     out.push('', '□ 할 일', ...td.map(t => {
       const meta = [one(t.who, 60) && `담당: ${one(t.who, 60)}`, fmtDay(t.due) && `기한: ${dayIn(t.due, x)}`].filter(Boolean);
-      return `  - ${t.done ? '[완료] ' : ''}${one(t.task, 150)}${meta.length ? ` (${meta.join(', ')})` : ''}`;
+      return `  - ${t.done ? '[완료] ' : ''}${one(t.task, LEN.task)}${meta.length ? ` (${meta.join(', ')})` : ''}`;
     }));
   }
-  const nx = x.next || {}, nt = [fmtDay(nx.date) && dayIn(nx.date, x), one(nx.topic, 150)].filter(Boolean).join(' / ');
+  const nx = x.next || {}, nt = [fmtDay(nx.date) && dayIn(nx.date, x), one(nx.topic, LEN.topic)].filter(Boolean).join(' / ');
   if (nt) out.push('', `□ 다음 회의: ${nt}`);
   return out.join('\n');
 }
@@ -216,7 +218,7 @@ export function minutesText(rec) {
 /* 쌤비서 기본 회의록 문서(core/hwpx.js 문서 꼴 — 한글·워드·PDF, 학교 양식 채우기에도) */
 export function minutesDoc(rec) {
   const x = rec || {}, blocks = [];
-  const info = [['회의 종류', x.kind && x.kind !== 'etc' && KIND_IDS.includes(x.kind) ? kindLabel(x.kind) : ''], ['일시', whenOf(x)], ['장소', one(x.place, 100)], ['참석', one(x.attendees, 200)]].filter(r => r[1]);
+  const info = [['회의 종류', x.kind && x.kind !== 'etc' && KIND_IDS.includes(x.kind) ? kindLabel(x.kind) : ''], ['일시', whenOf(x)], ['장소', one(x.place, 100)], ['참석', one(x.attendees, LEN.att)]].filter(r => r[1]);
   if (info.length) blocks.push({ type: 'table', rows: info, widths: [1, 4] });
   const L = ['가', '나'];
   agendaOf(x).forEach((a, i) => {
@@ -228,9 +230,9 @@ export function minutesDoc(rec) {
   const td = todosOf(x);
   if (td.length) {
     blocks.push({ type: 'h', text: '할 일' });
-    blocks.push({ type: 'table', head: true, widths: [5, 2, 2, 1], rows: [['할 일', '담당', '기한', '확인'], ...td.map(t => [one(t.task, 150), one(t.who, 60), fmtDay(t.due), t.done ? '완료' : ''])] });
+    blocks.push({ type: 'table', head: true, widths: [5, 2, 2, 1], rows: [['할 일', '담당', '기한', '확인'], ...td.map(t => [one(t.task, LEN.task), one(t.who, 60), fmtDay(t.due), t.done ? '완료' : ''])] });
   }
-  const nx = x.next || {}, nt = [fmtDay(nx.date), one(nx.topic, 150)].filter(Boolean).join(' · ');
+  const nx = x.next || {}, nt = [fmtDay(nx.date), one(nx.topic, LEN.topic)].filter(Boolean).join(' · ');
   if (nt) blocks.push({ type: 'h', text: '다음 회의' }, { type: 'p', text: nt });
   return { title: docName(x), blocks };
 }
@@ -244,10 +246,10 @@ export function dueTodos(list, today, { days = 7, max = Infinity } = {}) {
   for (const m of Array.isArray(list) ? list : []) {
     if (!isObj(m) || !Array.isArray(m.todos)) continue;
     m.todos.forEach((x, i) => {
-      if (!isObj(x) || x.done || !one(x.task, 150)) return;
+      if (!isObj(x) || x.done || !one(x.task, LEN.task)) return;
       const d = dayNo(x.due);
       if (d == null || d - t > days) return;
-      out.push({ id: m.id, i, task: one(x.task, 150), who: one(x.who, 60), due: x.due, n: Math.round(d - t), title: one(m.title, 100) });
+      out.push({ id: m.id, i, task: one(x.task, LEN.task), who: one(x.who, 60), due: x.due, n: Math.round(d - t), title: one(m.title, 100) });
     });
   }
   return out.sort((a, b) => a.n - b.n).slice(0, max);

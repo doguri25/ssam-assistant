@@ -7,18 +7,20 @@
    「준비물: 도시락, 우비, 안내문」처럼 머리 말이 사람이 아닌 것의 목록이면 배우지 않음), learnList로 받은 칸(회의록 참석 칸 — 사람만 적음)은 두~세 글자 이름도(privacy.js personNames).
    자리 표시가 사라진 값은 끝에 붙이지 않음. bad(t): 없는 번호·깨진 자리 표시(괄호를 바꾼 【이름1】·{1}도)가 남았는지(되돌린 글에 섞이지 않게 — 부르는 쪽이 그 줄을 버림).
    가정통신문 번역(letter-translate guard)은 따로 그대로 둠 */
-import { MASK, maskStaff, maskJosaNames, maskList, personNames, peopleNames, personUse, roleNames, nameHead, nameUnderHead, stripNames, RRN_RE, INTL_RE, PHONE_SRC } from './privacy.js';
+import { MASK, maskStaff, maskJosaNames, maskList, personNames, peopleNames, personUse, roleNames, nameHead, nameUnderHead, stripNames, RRN_RE, INTL_RE, PHONE_SRC, ODD_SRC } from './privacy.js';
 import { maskPersons } from './chat-names.js';
 
 const PHONE = new RegExp(`${PHONE_SRC}(?!\\d)`);
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
-const SECRET = new RegExp(`${INTL_RE.source}|${PHONE.source}|${EMAIL.source}`, 'g');
+const SECRET = new RegExp(`${INTL_RE.source}|${PHONE.source}|${EMAIL.source}|${ODD_SRC}`, 'g');
 // 계좌: 낱말(계좌·예금주) 또는 숫자 묶음 셋 넘게·숫자 열 개 넘게(123456-01-234567). 날짜(2026-11-15)·금액 범위는 아님. 전화번호는 먼저 {{n}}으로 바뀜
 const ACCOUNT_WORD = /계좌|예금주/;
 const ACCOUNT_NO = /(?<![\d-])\d{2,6}(?:-\d{2,8}){2,3}(?![\d-])/g;
 const account = s => ACCOUNT_WORD.test(s) || [...s.matchAll(ACCOUNT_NO)].some(m => m[0].replace(/\D/g, '').length >= 10);
 /* 계좌 줄인지(계획 자료 글도 같은 규칙으로 뺌 — plan/year-model.js sourceForAI). 전화번호 줄은 먼저 뺀 글에 씀 */
 export const accountLine = s => account(String(s == null ? '' : s));
+/* 계좌번호만 그 자리에서 ○○○(채팅처럼 줄을 뺄 수 없는 글) */
+export const maskAccounts = s => String(s == null ? '' : s).replace(ACCOUNT_NO, m => (m.replace(/\D/g, '').length >= 10 ? MASK : m)).replace(/((?:계좌|예금주)[^\n\d]{0,20})\d[\d-]{8,}\d/g, `$1${MASK}`);
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // 아는 이름 뒤에 붙어도 되는 것(조사·호칭) — 낱말 안의 같은 글자(「바다이바다」)는 건드리지 않음
 const AFTER_NAME = '(?=$|[^가-힣]|(?:으로|에게|한테|부터|처럼|께서|이랑|이가|이는|이를|이의|이와|이도|이에|이한테|이처럼|님|씨|군|양|[이가은는을를의에께와과도로랑만]))';
@@ -45,8 +47,9 @@ export function makeRedactor() {
   /* 아는 이름을 글자 그대로 자리 표시로(긴 이름부터). 이미 넣은 자리 표시 〔이름n〕 안의 「이름」은 건드리지 않음 */
   function known(t) {
     let out = t;
-    names.map((n, i) => [n, i + 1]).filter(([n]) => /^[가-힣]{2,4}$/.test(n)).sort((a, b) => b[0].length - a[0].length)
-      .forEach(([n, k]) => { out = out.replace(new RegExp(`(?<![가-힣〔])${reEsc(n)}${AFTER_NAME}`, 'g'), `〔이름${k}〕`); });
+    // 외국 이름(「응우옌 티 란」「압둘라흐만」「Nguyen Thi Lan」)도 다른 줄에서 글자 그대로
+    names.map((n, i) => [n, i + 1]).filter(([n]) => /^[가-힣]{2,4}$/.test(n) || (/^(?:[가-힣]+(?:[ ·][가-힣]+)*|[A-Z][A-Za-z.'’-]*(?: [A-Z][A-Za-z.'’-]*)+)$/.test(n) && n.length > 4)).sort((a, b) => b[0].length - a[0].length)
+      .forEach(([n, k]) => { out = out.replace(new RegExp(`(?<![가-힣〔${/^[A-Z]/.test(n) ? 'A-Za-z' : ''}])${reEsc(n)}${/^[A-Z]/.test(n) ? '(?![A-Za-z])' : AFTER_NAME}`, 'g'), `〔이름${k}〕`); });
     return out;
   }
   /* 가린 글(stLine — 여러 줄 규칙을 거친 줄)과 원래 글(s)을 맞대어 이름마다 번호 → 보낼 글(아는 이름 가리기 전), 못 맞추면 null.

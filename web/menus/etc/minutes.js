@@ -17,7 +17,7 @@ import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { formSlotHTML, registerFormDoc } from '../../core/school-form.js';
 import { normDate, fmtDay } from './message-ai.js';
 import { KINDS, kindLabel, redactInput, minutesPrompt, validMinutes, backAll, normMinutes, keepFields, keptKeys, minutesText, minutesDoc, docName, MAX_TEXT, MAX_AGENDA, MAX_LINES, MAX_TODOS } from './minutes-ai.js';
-import { sameText, askReread } from './reread.js';
+import { sameText, askReread, leaveText } from './reread.js';
 import { ask } from '../../core/ask.js';
 import { blankMinutes, hasContent, listMinutes, getMinutes, saveMinutes, removeMinutes, currentId, setCurrent, MAX_MINUTES } from './minutes-model.js';
 
@@ -243,6 +243,8 @@ export async function putMinutesText(text, { files = [] } = {}) {
   if (files.length) await addFiles(files); else render();
   return readMinutes();
 }
+// 넣기 칸에 아직 정리하지 않은 메모가 있나(정리하는 중인 메모는 아님)
+const unread = () => { const x = cur(), s = src.get(x.id); return !!M.paste.trim() && !(job && job.x === x) && !(s && sameText(s.text, M.paste)); };
 function newRecord() { switchTo(blankMinutes()); M.paste = ''; M.images = []; render(); }
 
 /* ---------- 누르기·입력 ---------- */
@@ -262,7 +264,7 @@ document.addEventListener('click', e => {
     return;
   }
   const op = t.closest('[data-mn-open]');
-  if (op) { openMinutes(op.dataset.mnOpen); return; }
+  if (op) { leaveText(unread() && op.dataset.mnOpen !== x.id, () => openMinutes(op.dataset.mnOpen)); return; }
   const addl = t.closest('[data-mn-addl]');
   if (addl) {
     const i = +addl.dataset.mnAddl, k = addl.dataset.mnk, a = x.agenda[i];
