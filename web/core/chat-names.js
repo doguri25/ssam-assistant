@@ -4,7 +4,7 @@
    「구구단을」「모둠원과」「마무리를」「한국사를」「고무줄을」「조각품을」처럼 흔한 성 글자로 시작하는 낱말은 그대로 */
 import { SURNAME, MASK, nameCell, loneName, roName, roSpot, roGivenName, maskKnown, PLAIN_JOSA, SCHOOL } from './privacy.js';
 import { maskForeign, foreignSpans } from './foreign-names.js';
-import { fullName } from './given-names.js';
+import { fullName, givenOnly, givenAlone } from './given-names.js';
 
 /* 흔한 이름(성을 뺀 두 글자): 요즘 학생 이름과 선생님·보호자 나이대 이름. 흔한 낱말과 겹치는 것(정한·해진·어진·하진·대한·성원·정원·연수·진주·나라)은 뺌 */
 const NAMES = (
@@ -103,6 +103,7 @@ const HAE_AUX = /^(?:줌|준|줄|줘|줬[가-힣]?|주(?:었|어|고|며|는|기
 // 성 없는 이름 + 이것(「지호가」「준서는」「서아를」「예나랑」 — 받침 없는 이름), 받침이 있어도 없어도(「민수도」「하준한테」)
 const GIVEN_V = /^(?:가|는|를|랑|와)$/, GIVEN_ANY = /^(?:한테|에게|하고|도|만|의|처럼|보다)$/;
 // 성 없는 이름을 홀로 쓰고 뒤에 오는 말(「시우 학생」「민수 결석」 — 낱말 같은 이름은 뺌)
+const GIVEN_ILL = /^(?:결석|지각|조퇴|병결|상담|전학|생일)/; // 「다율이」 뒤에 와서 사람임을 알려 주는 말
 const GIVEN_NEXT = /^(?:학생|군|양|결석|지각|조퇴|병결|상담|때문|또(?!는)|오늘|요즘|자꾸|문제(?![집지])|좀$)/;
 // 행특 메모(memo)에서 목록 밖 이름에 넓게 보는 조사(을·를·과·와·도·만 …) — 이름 글자가 아닌 글자가 있으면 사람 조사만, 예전 규칙(nameCell)으로
 // 「~같」: 「한결같이·한결같은」(한결 + 같다)은 이름이 아님
@@ -181,7 +182,10 @@ function hit(tok, prev, next, { memo = false, first = false, before = '', after 
   if (tok.length >= 3 && tok[2] === '이') {
     const g = tok.slice(0, 2), s = tok.slice(3);
     if (GIVEN.has(g) && batchim(g[1]) && (GIVEN_I.test(s) || (!s && FAMILY.test(next || '')))) return 3;
+    // 흔한 이름 목록에 없는 이름도(「다율이가 울었어요」「솔빛이 어머니」「다율이 결석」)
+    if (batchim(g[1]) && ((givenOnly(g) && /^(?:가|는|를|랑|도|의|만|한테|에게|하고|처럼|보다|께)$/.test(s)) || (s === '네' && givenAlone(g) && /^(?:집|가족|부모|식구)/.test(next || '')) || (!s && givenAlone(g) && (FAMILY.test(next || '') || GIVEN_ILL.test(next || ''))))) return 3;
   }
+  if (tok.length === 2 && givenAlone(tok) && FAMILY.test(next || '')) return 2;
   // 성 없는 이름 + 가족(「민수 엄마」「지우네」)
   if (GIVEN.has(tok.slice(0, 2)) && (tok.length === 2 ? FAMILY.test(next || '') : /^네(?:가|는|를|도|에|의|랑)?$/.test(tok.slice(2)))) return 2;
   if (GIVEN.has(tok.slice(0, 2)) && FAMILY_GLUED.test(tok.slice(2))) return tok[2] === '이' && batchim(tok[1]) ? 3 : 2;

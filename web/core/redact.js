@@ -26,11 +26,13 @@ const accountNo = (n, at, s) => {
   if (n.replace(/\D/g, '').length < 10 || NOT_ACCOUNT.test(s.slice(Math.max(0, at - 24), at))) return false;
   return !(taxNo(n) && !BANK.test(s.slice(s.lastIndexOf('\n', at) + 1).split('\n')[0]));
 };
-const account = s => ACCOUNT_WORD.test(s) || [...s.matchAll(ACCOUNT_NO)].some(m => accountNo(m[0], m.index, s));
+// 줄표 없이 이은 계좌번호는 은행 이름 바로 뒤에서만(「카카오뱅크 3333011234567」)
+const BANK_NO = /((?:은행|뱅크|농협|신협|수협|축협|금고|우체국|토스|국민|신한|하나|우리|기업)[ \t]*(?:은행|통장)?[ \t]*[:：(]?[ \t]*)\d{10,14}(?!\d|[ \t]*원)/g;
+const account = s => ACCOUNT_WORD.test(s) || s.search(BANK_NO) >= 0 || [...s.matchAll(ACCOUNT_NO)].some(m => accountNo(m[0], m.index, s));
 /* 계좌 줄인지(계획 자료 글도 같은 규칙으로 뺌 — plan/year-model.js sourceForAI). 전화번호 줄은 먼저 뺀 글에 씀 */
 export const accountLine = s => account(String(s == null ? '' : s));
 /* 계좌번호만 그 자리에서 ○○○(채팅처럼 줄을 뺄 수 없는 글) */
-export const maskAccounts = s => String(s == null ? '' : s).replace(ACCOUNT_NO, (m, at, all) => (accountNo(m, at, all) ? MASK : m)).replace(/((?:계좌|예금주)[^\n\d]{0,20})\d[\d-]{8,}\d/g, `$1${MASK}`);
+export const maskAccounts = s => String(s == null ? '' : s).replace(ACCOUNT_NO, (m, at, all) => (accountNo(m, at, all) ? MASK : m)).replace(/((?:계좌|예금주)[^\n\d]{0,20})\d[\d-]{8,}\d/g, `$1${MASK}`).replace(BANK_NO, `$1${MASK}`);
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // 아는 이름 뒤에 붙어도 되는 것(조사·호칭) — 낱말 안의 같은 글자(「바다이바다」)는 건드리지 않음
 const AFTER_NAME = '(?=$|[^가-힣]|(?:으로|에게|한테|부터|처럼|께서|이랑|이가|이는|이를|이의|이와|이도|이에|이한테|이처럼|님|씨|군|양|[이가은는을를의에께와과도로랑만]))';

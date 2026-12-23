@@ -240,7 +240,7 @@ async function doJob(raw, me) {
   const dq = ask4(said);
   // 다만 쓰는 일이 분명하면(「남은 예산으로 색종이 구입 품의 부탁해」) 그 일로 — 넘길 글을 잃지 않게.
   // 교체·보강·수업 메모를 넣는 말(「3교시 보강 넣기」「5교시 수업 메모」 — 규칙이 오늘 수업으로 고름)도 시간표 답이 아니라 학급 › 오늘 수업으로
-  const lessonEdit = isSure(r) && r.intent === 'today' && /교체|보강|메모|기록|넣기/.test(said);
+  const lessonEdit = isSure(r) && r.intent === 'today' && /교체|보강|메모|기록|넣기|완료/.test(said);
   if (dq && !memoNow && !lessonEdit && !(isSure(r) && WRITE_IDS.includes(r.intent))) { await answerData(dq, me); return; }
   if (isSure(r)) {
     // 관찰 메모는 이름을 가리기 전 글로 넘김(메모에 넣을 때 가리고 가린 수를 알림 — 전화번호만 먼저 가림)
@@ -474,6 +474,7 @@ async function run(intent, p = {}) {
   }
   if (intent === 'docedit') { go('etc', 'docedit'); say('문서·소통 › 문서 다듬기로 왔어요. 한글(.hwpx) 파일을 넣고 「공문체로 다듬어 줘」처럼 고칠 내용을 적어 주세요. 모양(글꼴·문단·결재란)은 그대로 둬요.'); afterGo(); return; }
   if (intent === 'report') {
+    if (p.edit) { go('plan', 'report'); say('계획 › 결과 보고로 왔어요. 쓰던 글은 그대로 두었어요. 「쌤」은 쓰던 글을 고치지 못해서, 고칠 곳은 이 화면에서 직접 고쳐 주세요.'); afterGo(); return; }
     if (!p.text) { go('plan', 'report'); say('계획 › 결과 보고로 왔어요. 계획서·공문이나 한 일을 넣어 주세요.'); afterGo(); return; }
     const m = await import('../menus/plan/report.js');
     // 아직 쓰지 않은 결과 보고(한 일 메모·자료·사진)가 있으면 바꾸지 않고 끝에 덧붙임 — 두 내용이 섞여 써지지 않게 바로 쓰지 않음(가정통신문과 같음)

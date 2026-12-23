@@ -21,7 +21,7 @@ const relWord = (date, today) => ({ '-2': '그제', '-1': '어제', 0: '오늘',
 // 묻는 꼴(이게 있어야 자료 질문)
 const ASK = /[?？]|몇|얼마|어때|어땠|어떤가|어떻게\s*(?:돼|되)|알려|보여|뭐(?:야|예요|에요|지|임|\s*있|\s*남)|누구|누가|어디까지|남았|남은|있어|있나|있니|있을까|나왔|나갔|궁금|됐어|됐나|볼래/;
 // 하는 법·만들기·명령(자료를 묻는 게 아님)
-const NOT = /어떻게(?!\s*(?:돼|되))|어떡|방법|하는\s*법|요령|양식|서식|만들|뽑아|뽑는|채점\s*해|넣어|넣는|넣을|바꾸|바꿔|고치|고쳐|처리\s*해|정리|써\s*줘|써줘|쓰는|작성|결과지|결과표|출석부|확인서|보고서|내려받|인쇄|체크/;
+const NOT = /어떻게(?!\s*(?:돼|되))|어떡|방법|하는\s*법|요령|양식|서식|만들|뽑아|뽑는|채점\s*해|넣어|넣는|넣을|넣고|바꾸|바꿔|고치|고쳐|처리\s*해|정리|써\s*줘|써줘|쓰는|작성|결과지|결과표|출석부|확인서|보고서|내려받|인쇄|체크/;
 // 자료가 아니라 규정·쓰는 곳을 묻는 말 — 종류마다 따로 봄(NOT에 넣으면 「남은 공문 언제까지 내야 해?」까지 막힘)
 const WHERE = /어디(?:서|에|로|\s*있)|등록|수정|삭제|지우|지울/; // 시간표·진도표·출석을 넣거나 고치는 곳
 const ATT_RULE = /인정|신고서|결석계|(?:언제|며칠|몇\s*(?:일|시))\s*까지|규정|체험\s*학습|병결|처리|(?:하|되|걸리|아프)면/; // 출결 규정(「독감 걸리면 출석 인정 결석이야?」)
@@ -54,6 +54,9 @@ function saidDay(t, today) {
   }
   if (m) { const d = year && /월\s*(\d{1,2})\s*일/.exec(t); return d ? at(year, +m[1], +d[1]) : ''; }
   const la = LATER.exec(t);
+  // 「2주 뒤 월요일」은 그 주의 그 요일(며칠 뒤가 아니라)
+  const lw = la && (la[2] || la[3] === '일주일') && WEEK.find(([w]) => t.includes(w));
+  if (lw) return addDays(addDays(today, -((wday(today) + 6) % 7)), (lw[1] + 6) % 7 + (la[2] ? +la[2] : 1) * 7 * (la[4] === '전' ? -1 : 1));
   if (la) { const n = la[1] ? +la[1] : la[2] ? +la[2] * 7 : { 일주일: 7, 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4 }[la[3]]; return addDays(today, la[4] === '전' ? -n : n); }
   const d = DAYNUM.exec(t);
   if (!d || +d[1] < 1 || +d[1] > 31) return '';
@@ -105,18 +108,24 @@ export function dataQuestion(text, { today = '', subjects = [] } = {}) {
   const base = { subject, nos };
   // 기초학력 출석: 기초학력·캠프라고 했거나 셀 말이 있을 때만. 출결 규정을 묻는 글은 도우미·안내가 답함
   if (/출석|결석|출결/.test(t) && ask) return !WHERE.test(t) && (/기초\s*학력|캠프/.test(t) || ((ATT_COUNT.test(t) || nos.length) && !ATT_RULE.test(t))) ? { kind: 'attendance', ...base } : null;
-  if (/공문/.test(t) && /기한|마감|남|밀린|급한|언제|몇|뭐/.test(t) && ask) return { kind: 'gongmun', ...base };
+  if (/공문/.test(t) && /기한|마감|남|밀린|급한|언제|몇|뭐|(?:내야|제출|처리|낼)[가-힣\s]{0,6}공문/.test(t) && ask) return { kind: 'gongmun', ...base };
   // 예산 남은 돈(「예산 얼마 남았어?」「사업 예산 집행률은?」) — 「예산 과목」은 아님
   if (/예산|집행률/.test(t) && /얼마|남|집행률|현황|몇|어때|어떻게\s*돼/.test(t) && ask && !/과목|품의\s*(?:써|만들)/.test(t)) return { kind: 'budget', ...base };
   // 필수연수 남은 것(「연수 몇 개 남았어?」「필수연수 뭐 남았지?」) — 「연수 안내 쪽지 뭐라고 써?」는 아님
   if (/필수\s*연수|의무\s*연수|연수.{0,6}(?:남았|남은|몇\s*개|이수\s*(?:했|안|못))|이수\s*(?:안|못)\s*한\s*연수/.test(t) && ask && !/쪽지|안내문|공문/.test(t)) return { kind: 'training', ...base };
   if (WHERE.test(t) && /시간표|교시|진도표/.test(t)) return null;
-  if ((/시간표|\d\s*교시/.test(t) && (ask || short)) || (/(?:오늘|내일|모레|글피|어제|그제|그저께|[월화수목금]요일)\s*수업/.test(t) && ask)) {
+  // 「오늘 몇 교시까지 있어?」「내일 체육 있어?」「다다음 주 화요일 시간표」(보여 달라는 말이 없어도)도 시간표
+  const dayWord = weekShift(t) != null || DATE.test(t) || DAYW.some(([w]) => t.includes(w)) || WEEK.some(([w]) => t.includes(w));
+  const howMany = (dayWord || /지금/.test(t)) && /몇\s*교시/.test(t) && !nos.length && !/남|시수|진도|단원|보강|결석|조퇴|지각/.test(t);
+  const hasSub = dayWord && subject && !nos.length && new RegExp(`${subject}\\s*(?:수업|시간)?\\s*(?:이|은|도)?\\s*(?:있|들었|들어\\s*있)`).test(t);
+  if ((/시간표|\d\s*교시/.test(t) && (ask || short)) || (dayWord && t.length <= 30 && !/째\s*주/.test(t) && /시간표\s*[.!~]*$/.test(t)) || (ask && (howMany || hasSub)) || (/(?:오늘|내일|모레|글피|어제|그제|그저께|[월화수목금]요일)\s*수업/.test(t) && ask)) {
     const p = t.match(/(\d)\s*교시/);
     // 요일·날짜 없이 「다음 주·이번 주·지난주 시간표」: 그 주 월~금(week: 그 주 월요일)
     const wk = weekOf(t, today);
     return { kind: 'timetable', ...base, day: wk || dayOf(t, today), period: p ? +p[1] : 0, ...(wk ? { week: wk } : {}) };
   }
+  // 「3번 수학 점수」「5번 단원평가 결과」처럼 묻는 말 없이 점수만 말해도(관찰 메모로 넣지 않게)
+  if (nos.length && t.length <= 20 && /(?:점수|성적|단원\s*평가(?:\s*결과)?)\s*[.!~]*$/.test(t)) return { kind: 'student', ...base };
   if (!ask) return null;
   if (/도달\s*(?:하지\s*)?못|미도달|도달\s*안|결손|부진|기초\s*학력\s*(?:에\s*)?(?:들어갈|넣을|대상|갈)|기준\s*(?:미만|아래|안\s*되)/.test(t)) return { kind: 'gap', ...base };
   if (GRADE_ADMIN.test(t)) return null;
