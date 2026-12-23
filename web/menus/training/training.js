@@ -222,12 +222,14 @@ async function expand(files) {
   }
   return out;
 }
-function staffSheet() {
+/* blanks: 방금 넣은 명단에서 합친 칸인지 정말 빈칸인지 모르는 부서 빈칸 [{ id, name, above(위 부서) }] — 누르면 그 부서로 */
+function staffSheet(blanks = []) {
   const b = T.getBoard();
+  const askHTML = blanks.length ? `<div class="banner info tr-blank" id="trBlank"><span class="grow">부서 칸이 빈 분이 ${blanks.length}명 있어요. 위 칸과 합친 칸이었으면 부서를 눌러 주세요. 정말 빈칸이면 그대로 두면 돼요.</span>${blanks.map(x => `<span class="tr-blank-p">${esc(x.name)} <button class="btn tiny" type="button" data-tr-above="${esc(x.id)}" data-v="${esc(x.above)}">${esc(x.above)}</button></span>`).join('')}</div>` : '';
   SS().openSheet(`<div id="trStaffSheet"><h3>교직원 명단</h3><p class="muted" style="margin:0">한 줄에 한 명 — 「이름 ⇥ 부서」(엑셀 두 칸 복사)나 「이름, 부서」도 돼요. 같은 이름·부서는 한 번만 넣어요.</p>
     <textarea class="field" id="trStaffText" rows="6" placeholder="김하늘&#9;교무부&#10;이바다&#9;3학년"></textarea>
     <div class="row"><button class="btn" type="button" id="trStaffPick" data-drop-pick>명단 파일 넣기(엑셀·CSV)</button><span class="grow"></span><button class="btn primary" type="button" id="trStaffAdd">더하기</button></div>
-    ${b.staff.length ? `<h4 style="margin:6px 0 0">지금 명단 ${b.staff.length}명 <span class="muted">— 구분(교원·직원·공무직)은 부서로 짐작했어요. 다르면 고쳐 주세요(교육청 실적 표에 써요).</span></h4><ul class="tr-staff">${b.staff.map(s => `<li><span>${esc(s.name)}${s.dept ? ` <span class="muted">${esc(s.dept)}</span>` : ''}</span>
+    ${askHTML}${b.staff.length ? `<h4 style="margin:6px 0 0">지금 명단 ${b.staff.length}명 <span class="muted">— 구분(교원·직원·공무직)은 부서로 짐작했어요. 부서·구분이 다르면 고쳐 주세요(교육청 실적 표에 써요).</span></h4><ul class="tr-staff">${b.staff.map(s => `<li><span>${esc(s.name)}</span><input class="field tr-dept" data-tr-dept="${esc(s.id)}" value="${esc(s.dept)}" maxlength="30" placeholder="부서" aria-label="${esc(s.name)} 부서" autocomplete="off">
       <select class="field tiny" data-tr-kind="${esc(s.id)}" aria-label="${esc(s.name)} 구분">${[['', '구분 없음'], ...T.KINDS.map(k => [k, k])].map(([v, l]) => `<option value="${v}"${s.kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <button class="icon-btn tiny" type="button" data-tr-rmstaff="${esc(s.id)}" aria-label="${esc(s.name)} 빼기">${ico('x')}</button></li>`).join('')}</ul>` : ''}
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>닫기</button></div></div>`, sh => {
@@ -246,7 +248,27 @@ function staffSheet() {
       ta.dispatchEvent(new Event('input', { bubbles: true }));
     });
     sh.querySelector('#trStaffPick').addEventListener('click', () => { const f = box && box.querySelector('#trStaffFile'); if (f) f.click(); });
+    // 부서를 고치면 짐작한 구분도 함께(직접 고른 구분은 그대로)
+    const toDept = (id, v) => {
+      const cur = T.getBoard(), next = T.setDept(cur.staff, id, v), s = next.find(x => x.id === id);
+      if (!s || !putBoard({ ...cur, staff: next })) return false;
+      const inp = sh.querySelector(`[data-tr-dept="${id}"]`), sel = sh.querySelector(`[data-tr-kind="${id}"]`);
+      if (inp) inp.value = s.dept;
+      if (sel) sel.value = s.kind;
+      render();
+      return true;
+    };
+    sh.addEventListener('click', e => {
+      const a = e.target.closest('[data-tr-above]');
+      if (!a) return;
+      const id = a.dataset.trAbove, s = T.getBoard().staff.find(x => x.id === id), bx = sh.querySelector('#trBlank');
+      if (s && !toDept(id, [a.dataset.v, s.dept].filter(Boolean).join(' '))) return;
+      a.parentElement.remove();
+      if (bx && !bx.querySelector('[data-tr-above]')) bx.remove();
+    });
     sh.addEventListener('change', e => {
+      const d = e.target.closest('[data-tr-dept]');
+      if (d) { toDept(d.dataset.trDept, d.value); return; }
       const k = e.target.closest('[data-tr-kind]');
       if (!k) return;
       const cur = T.getBoard();
@@ -291,7 +313,9 @@ function addStaff(list, note = {}) {
   if (SS().closeSheet) SS().closeSheet();
   render();
   const fill = [m.filled ? `이미 있던 ${m.filled}명은 부서를 채웠어요` : '', note.filled ? `부서가 빈 ${note.filled}명은 합친 칸으로 보고 위 부서를 이어 적었어요` : ''].filter(Boolean).join(' · ');
-  toast(m.added ? `교직원 ${m.added}명을 넣었어요${fill && ` · ${fill}`}` : fill || '이미 있는 이름이에요');
+  const blanks = (note.unsure || []).map(u => ({ ...u, id: (m.staff.find(s => s.name === u.name && s.dept === u.dept) || {}).id })).filter(u => u.id);
+  if (blanks.length) staffSheet(blanks);
+  toast((m.added ? `교직원 ${m.added}명을 넣었어요${fill && ` · ${fill}`}` : fill || '이미 있는 이름이에요') + (blanks.length ? ` · 부서가 빈 ${blanks.length}명은 확인해 주세요` : ''), blanks.length || note.filled ? 6000 : undefined);
 }
 /* 연수 대상: 아무것도 고르지 않으면 전 교직원 */
 const targetHTML = cur => `<fieldset class="tr-target"><legend class="lab">대상 <span class="muted">(고르지 않으면 전 교직원)</span></legend>${T.KINDS.map(k => `<label class="chk"><input type="checkbox" data-tr-tg value="${k}"${cur.includes(k) ? ' checked' : ''}> ${k}</label>`).join('')}</fieldset>`;

@@ -1,0 +1,71 @@
+// 2026-12-23 열한 번째 버그 찾기(학급·연수·오늘·설정). 예시 이름은 모두 지어낸 이름
+import test, { mock } from 'node:test';
+import assert from 'node:assert/strict';
+import * as store from '../../web/core/store.js';
+import * as T from '../../web/menus/training/training-model.js';
+
+const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
+store.useStorage(mem());
+const clock = d => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: new Date(d) }); };
+const staff = (t, note = {}) => T.parseStaff(t, note).map(s => `${s.name}|${s.dept}`);
+
+/* ---------- 연수 명단: 부서 빈칸 하나(적어 둔 한계) ---------- */
+test('명단 붙여넣기: 합친 칸인지 정말 빈칸인지 모르는 부서 빈칸은 비워 두고 누구인지·위 부서가 무엇인지 알림', () => {
+  const ask = t => { const note = {}; const l = staff(t, note); return [l, (note.unsure || []).map(u => `${u.name}|${u.above}`), note.filled || 0]; };
+  assert.deepEqual(ask('부서\t성명\n교무부\t김하늘\n\t이바다\n연구부\t한가람\n체육부\t박솔빛'), [['김하늘|교무부', '이바다|', '한가람|연구부', '박솔빛|체육부'], ['이바다|교무부'], 0]);
+  assert.deepEqual(ask('교무부\t김하늘\n\t이바다\n연구부\t한가람\n체육부\t박솔빛')[1], ['이바다|교무부'], '머리 줄 없이');
+  assert.deepEqual(ask('부서\t성명\n교무부\t김하늘\n연구부\t이바다\n체육부\t한가람\n\t박솔빛')[1], ['박솔빛|체육부'], '맨 끝');
+  // 직위만 있는 분도(「교사」) — 위 부서를 앞에
+  assert.deepEqual(ask('부서\t직위\t성명\n교무부\t교사\t김하늘\n\t교사\t이바다\n연구부\t교사\t한가람\n체육부\t교사\t박솔빛').slice(0, 2), [['김하늘|교무부 교사', '이바다|교사', '한가람|연구부 교사', '박솔빛|체육부 교사'], ['이바다|교무부']]);
+});
+test('명단 붙여넣기: 부서 줄이 모두 부장이고 빈 줄이 교사면 합친 칸으로 보고 채움', () => {
+  const note = {};
+  assert.deepEqual(staff('부서\t직위\t성명\n교무부\t부장\t김하늘\n\t교사\t이바다\n연구부\t부장\t한가람\n체육부\t부장\t박솔빛', note), ['김하늘|교무부 부장', '이바다|교무부 교사', '한가람|연구부 부장', '박솔빛|체육부 부장']);
+  assert.deepEqual([note.filled, (note.unsure || []).length], [1, 0]);
+});
+test('명단 붙여넣기: 표 모양으로 아는 빈칸은 묻지 않음(줄마다 적은 표·교장·업무 칸)', () => {
+  const none = t => { const note = {}; staff(t, note); assert.deepEqual(note.unsure || [], [], t); };
+  none('부서\t성명\n교무부\t김하늘\n교무부\t이바다\n\t한가람\n연구부\t박솔빛');
+  none('부서\t직위\t성명\n\t교장\t김하늘\n교무부\t부장\t한가람\n연구부\t부장\t박솔빛\n체육부\t부장\t이바다\n\t행정실장\t남다율');
+  none('김하늘\t교무부\t방송\n이바다\t교무부\t\n한가람\t연구부\t정보\n박솔빛\t연구부\t평가');
+  none('김하늘\t교무부\n이바다\t');
+  none('이름\t부서\n김하늘\t교무부\n이바다\t3학년\n한가람\t행정실\n박솔빛');
+  none('교무부\t김하늘\n\t이바다\n연구부\t한가람');
+});
+
+test('명단: 부서를 고치면 짐작한 구분도 다시, 직접 고른 구분은 그대로. 「체육부」 같은 업무 부서는 교원', () => {
+  const st = [{ id: 'a', name: '이바다', dept: '', kind: '' }, { id: 'b', name: '한가람', dept: '교무부', kind: '직원' }];
+  assert.deepEqual(T.setDept(st, 'a', ' 교무부 ').map(s => `${s.dept}|${s.kind}`), ['교무부|교원', '교무부|직원']);
+  assert.deepEqual(T.setDept(st, 'b', '행정실').map(s => `${s.dept}|${s.kind}`), ['|', '행정실|직원']);
+  assert.deepEqual(['체육부', '생활안전부', '정보과학부', '행정실', '급식부', '교무실무사', '학부모부', ''].map(T.guessKind), ['교원', '교원', '교원', '직원', '', '공무직', '교원', '']);
+});
+
+/* ---------- 연수: 구글 폼 응답 시각의 다른 꼴(적어 둔 한계) ---------- */
+const FB = () => T.normBoard({ staff: ['김하늘', '이바다', '한가람', '박솔빛'].map((name, i) => ({ id: 'abcd'[i], name, dept: '' })), courses: [{ id: 'c1', title: '청렴교육' }] });
+const form = (stamps, now = '2026-12-23T09:00:00') => {
+  clock(now);
+  try {
+    const names = ['김하늘', '이바다', '한가람', '박솔빛'], r = T.formResponses([['Timestamp', '성명'], ...stamps.map((s, i) => [s, names[i % 4]])], FB());
+    return r.hits.map(h => { const d = new Date(r.when.get(h)), p = n => String(n).padStart(2, '0'); return `${h.date} ${p(d.getHours())}:${p(d.getMinutes())}`; });
+  } finally { mock.timers.reset(); }
+};
+test('폼 응답: 영어식 시각(11/2/2026 14:03:22, 2:03:22 PM)도 읽고, 월·일 차례는 파일 전체로 정함', () => {
+  assert.deepEqual(form(['11/2/2026 14:03:22', '11/13/2026 9:00:00']), ['2026-11-02 14:03', '2026-11-13 09:00']);
+  assert.deepEqual(form(['11/2/2026 2:03:22 PM', '11/2/2026 12:10:00 AM']), ['2026-11-02 14:03', '2026-11-02 00:10']);
+  assert.deepEqual(form(['2/11/2026 14:03:22', '13/11/2026 9:00:00']), ['2026-11-02 14:03', '2026-11-13 09:00'], '일/월(영국식) — 13이 앞');
+  // 둘 다 되는 날뿐이면: 시각 차례대로인 쪽 → 아직 오지 않은 날이 없는 쪽 → 월/일(영어 폼 기본)
+  assert.deepEqual(form(['11/2/2026 9:00:00', '12/1/2026 9:00:00']), ['2026-11-02 09:00', '2026-12-01 09:00'], '월/일로만 차례가 맞음');
+  assert.deepEqual(form(['2/11/2026 9:00:00', '1/12/2026 9:00:00']), ['2026-11-02 09:00', '2026-12-01 09:00'], '일/월로만 차례가 맞음');
+  assert.deepEqual(form(['11/2/2026 9:00:00'], '2026-11-05T09:00:00'), ['2026-11-02 09:00']);
+  assert.deepEqual(form(['5/11/2026 9:00:00'], '2026-11-05T12:00:00'), ['2026-05-11 09:00'], '하나뿐이고 둘 다 지난 날이면 월/일');
+  assert.deepEqual(form(['10/12/2026 9:00:00'], '2026-11-05T12:00:00'), ['2026-10-12 09:00']);
+  assert.deepEqual(form(['12/11/2026 9:00:00'], '2026-11-20T12:00:00'), ['2026-11-12 09:00'], '월/일이면 아직 오지 않은 날');
+  assert.deepEqual(form(['2/11/2026 9:00:00']), ['2026-11-02 09:00'], '월/일이면 지난 학년도');
+  assert.deepEqual(form(['5/11/2026 9:00:00', '6/11/2026 9:00:00']), ['2026-11-05 09:00', '2026-11-06 09:00'], '한 달 차이보다 하루 차이인 쪽');
+});
+test('폼 응답: 오전·오후가 시각 뒤에 와도(구글 폼 CSV 「2026/11/02 3:15:00 오후 GMT+9」) 오후로, 예전 꼴은 그대로', () => {
+  assert.deepEqual(form(['2026/11/02 3:15:00 오후 GMT+9', '2026/11/02 12:05:00 오전 GMT+9']), ['2026-11-02 15:15', '2026-11-02 00:05']);
+  assert.deepEqual(form(['2026. 11. 2 오후 3:15:00', '2026/11/02 15:15:00', '2026-11-02']), ['2026-11-02 15:15', '2026-11-02 15:15', '2026-11-02 00:00']);
+  const r = T.formResponses([['Timestamp', '성명'], ['시각 모름', '김하늘'], ['13/13/2026 9:00', '이바다']], FB());
+  assert.deepEqual(r.hits.map(h => [h.date, r.when.get(h)]), [['', 0], ['', 0]]);
+});
