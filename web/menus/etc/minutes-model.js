@@ -1,7 +1,7 @@
 /* 회의록 저장 (스펙 2026-11-15 2장): 학년도 자료 「minutes:list」 최근 20개(늦게 고친 것 먼저), 지금 보는 회의록 「minutes:current」.
    회의록마다 칸·안건·할 일(체크·담당·기한)·다음 회의. 넣은 메모 글·파일은 저장하지 않음(이 화면에만) */
 import { get, set } from '../../core/store.js';
-import { KINDS, FIELD_KEYS, MAX_AGENDA, MAX_LINES, MAX_TODOS } from './minutes-ai.js';
+import { KINDS, FIELD_KEYS, MAX_AGENDA, MAX_LINES, MAX_TODOS, LEN } from './minutes-ai.js';
 
 const KEY = 'minutes:list', CUR = 'minutes:current';
 export const MAX_MINUTES = 20;
@@ -13,18 +13,18 @@ export const newMinutesId = () => 'mn' + Date.now().toString(36) + Math.random()
 
 /* { id, at, kind, title, date, time, place, attendees, agenda: [{ title, discussion: [], decisions: [] }], todos: [{ task, who, due, done }], next: { date, topic }, touched, read } */
 export const blankMinutes = () => ({ id: newMinutesId(), at: 0, kind: 'etc', title: '', date: '', time: '', place: '', attendees: '', agenda: [], todos: [], next: { date: '', topic: '' }, touched: [], read: false });
-const lines = v => (Array.isArray(v) ? v : []).map(l => str(l, 200).trim()).filter(Boolean).slice(0, MAX_LINES);
+const lines = v => (Array.isArray(v) ? v : []).map(l => str(l, LEN.line).trim()).filter(Boolean).slice(0, MAX_LINES);
 function norm(x) {
   if (!isObj(x) || typeof x.id !== 'string' || !x.id) return null;
   const nx = isObj(x.next) ? x.next : {};
   return {
     id: str(x.id, 40), at: Number(x.at) || 0, kind: IDS.includes(x.kind) ? x.kind : 'etc', title: str(x.title, 100), date: date(x.date), time: str(x.time, 40),
-    place: str(x.place, 100), attendees: str(x.attendees, 200),
+    place: str(x.place, 100), attendees: str(x.attendees, LEN.att),
     agenda: (Array.isArray(x.agenda) ? x.agenda : []).filter(isObj).map(a => ({ title: str(a.title, 120), discussion: lines(a.discussion), decisions: lines(a.decisions) }))
       .filter(a => a.title.trim() || a.discussion.length || a.decisions.length).slice(0, MAX_AGENDA),
     todos: (Array.isArray(x.todos) ? x.todos : []).filter(t => isObj(t) && String(t.task || '').trim())
-      .map(t => ({ task: str(t.task, 150), who: str(t.who, 60), due: date(t.due), done: !!t.done })).slice(0, MAX_TODOS),
-    next: { date: date(nx.date), topic: str(nx.topic, 150) },
+      .map(t => ({ task: str(t.task, LEN.task), who: str(t.who, 60), due: date(t.due), done: !!t.done })).slice(0, MAX_TODOS),
+    next: { date: date(nx.date), topic: str(nx.topic, LEN.topic) },
     touched: (Array.isArray(x.touched) ? x.touched : []).filter(k => FIELD_KEYS.includes(k)), read: !!x.read
   };
 }

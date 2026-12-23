@@ -96,8 +96,8 @@ test('[minutes-norm] AI 답 → 칸: 글·목록 정리, 머리 기호 뺌, 날�
   // 망가진 답
   const e = normMinutes(null, { year: 2026, today: TODAY });
   assert.deepEqual([e.title, e.date, e.agenda, e.todos, e.next, e.kind], ['', '', [], [], { date: '', topic: '' }, 'etc']);
-  assert.equal(normMinutes({ agenda: Array.from({ length: 30 }, (_, i) => ({ title: `안건 ${i}` })) }).agenda.length, 12);
-  assert.equal(normMinutes({ todos: Array.from({ length: 30 }, (_, i) => `할 일 ${i}`) }).todos.length, 20);
+  assert.equal(normMinutes({ agenda: Array.from({ length: 70 }, (_, i) => ({ title: `안건 ${i}` })) }).agenda.length, 40);
+  assert.equal(normMinutes({ todos: Array.from({ length: 70 }, (_, i) => `할 일 ${i}`) }).todos.length, 60);
 });
 
 test('[minutes-back] 돌아온 답의 모든 글에 이름을 되돌림', () => {

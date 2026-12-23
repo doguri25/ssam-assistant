@@ -121,7 +121,7 @@ export function normLetter(v, { year, today = '' } = {}) {
   const rp = o.reply && typeof o.reply === 'object' ? o.reply : {};
   return {
     title: clean(o.title, 100), greeting: arr(o.greeting).map(g => clean(g, 200)).filter(Boolean).slice(0, 3),
-    intro: clean(o.intro, 600), items: arr(o.items).map(i => cleanLine(i, 300)).filter(Boolean).slice(0, 30), closing: clean(o.closing, 300),
+    intro: clean(o.intro, 600), items: arr(o.items).map(i => cleanLine(i, 300)).filter(Boolean).slice(0, 150), closing: clean(o.closing, 300),
     reply: { need: !!rp.need, title: clean(rp.title, 60), fields: arr(rp.fields).filter(f => typeof f === 'string').map(f => cleanKeep(f, 120)).filter(Boolean).slice(0, 8), due: clean(rp.due, 120) },
     short: String(o.short == null ? '' : o.short).split('\n').map(l => clean(l, 200)).filter(Boolean).slice(0, 6).join('\n'),
     related: arr(o.related).filter(x => x && typeof x === 'object').slice(0, 3).map(x => ({ no: clean(x.no, 40), date: relDate(x.date, year, today), title: clean(x.title, 100) })).filter(x => x.no || x.title),

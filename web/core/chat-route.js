@@ -2,8 +2,10 @@
    먼저 앱 규칙(낱말)으로 고르고(routeText), 분명하지 않거나 묻는 글(isQuestion)이면 쌤비서 도우미(chat-assist.js)가 AI로 답하고 할 일을 고름.
    「3번 …」은 행동특성 관찰 메모(parseMemo·maskMemo·memoLine) */
 import { stripNames, maskContacts, maskStaff } from './privacy.js';
+import { maskAccounts } from './redact.js';
 import { stripPersonal } from './survey.js';
 import { maskPersons, rosterLine } from './chat-names.js';
+import { monthShift, yearShift } from './chat-data.js';
 
 /* 할 일: [id, 이름(후보 버튼 글), AI에 주는 설명] */
 export const INTENTS = [
@@ -151,6 +153,8 @@ function scoreOf(t, o = {}) {
   if (['message', 'letter', 'gongmun', 'report', 'purchase', 'minutes', 'event'].some(id => (scores[id] || 0) >= 2.5)) for (const id of NAV_IDS) if (scores[id] && scores[id] < 4) scores[id] = 1;
   // 다른 메뉴 일(인수인계서·주간학습안내·연간계획·기재 점검·평어·채점·기초학력·다면평가…)이 분명해도 물러남(「인수인계서에 연수 현황 넣어 줘」)
   if (['handover', 'weekly', 'year', 'classplan', 'check', 'pyeongeo', 'hk', 'cc', 'gr', 'unit', 'activity', 'camp', 'multi'].some(id => (scores[id] || 0) >= 2.5)) for (const id of NAV_IDS) if (scores[id] && scores[id] < 4) scores[id] = 1;
+  // 「오늘 할 일 안내 쪽지 써 줘」「급한 일 있어 조퇴한다고 쪽지 써 줘」: 글을 써 달라는 말이 분명하면 할 일 낱말은 넣을 내용(두 가지 일이면 splitJobs가 먼저 나눔)
+  if (scores.briefing && MAKE.test(t) && WRITE_IDS.some(id => (scores[id] || 0) >= 3)) scores.briefing = 1;
   // 붙여 넣은 여러 줄 글도 화면 가기로 보내지 않음(글이 사라짐)
   if (o.paste) for (const id of ['budget', 'training', 'yearend', 'idea', 'month']) if (scores[id]) scores[id] = Math.min(scores[id], 1);
   return scores;
@@ -236,10 +240,36 @@ const LEAD = new RegExp(`^${LEAD_W}(?:${LEAD_V}(?:줘|주세요|줄래요?)?)?[ 
 const meat = s => String(s || '').replace(/[^가-힣a-zA-Z0-9]/g, '');
 // 줄마다 빈칸만 정리(줄바꿈은 살림: 공문·안내 글은 줄로 나뉘고, 전화번호 줄만 빼려면 줄이 남아야 함)
 const tidy = s => String(s || '').replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+/* 앞에 쓴 것을 가리키는 한 줄 글(「그거 말고 쪽지로 써 줘」「아까 그 쪽지에 준비물 추가해 줘」「방금 그 가정통신문 제목 바꿔 줘」) — 그 말을 새 글의 내용으로 넣지 않게.
+   → 'edit'(쓰던 것을 고치는 말: 그 탭만 엶) | 'that'(앞 대화의 내용: 앞 대화를 아는 채팅 도우미가 옮김) | '' (내용이 있음) */
+const NOUN = '(?:가정\\s*통신문|통신문|안내장|안내문|쪽지|품의(?:서)?|회의록|결과\\s*보고(?:서)?|보고서|공문)';
+const BEFORE = '(?:아까|방금|조금\\s*전|좀\\s*전|앞에|위에)(?:에)?';
+const THAT = new RegExp(`^(?:아니(?:요|야)?[,\\s]+)?(?:(?:그거|그것|그걸|이거|이것|이걸|저거)|(?:${BEFORE}|그|이|앞|위)\\s*(?:(?:그|쓴|한|만든|말한|보낸|적은|넣은)\\s*)?(?:거|것|내용|글|말)|${BEFORE}(?:\\s*(?:그|쓴|만든|한|보낸|올린|작성한))?(?=\\s))\\s*(?:말고|대신에?|을|를|으로|로|은|는|도)?(?=\\s|$)\\s*`);
+const MY = new RegExp(`^(?:아니(?:요|야)?[,\\s]+)?(?:${BEFORE}\\s*(?:(?:그|쓴|만든|한|보낸|올린|작성한)\\s*)?|(?:그|이)\\s+)${NOUN}(?!\\s*(?:으로|로)(?:\\s|$))`);
+const EDITS = new RegExp(`(?:추가|수정|변경|삭제|교정)\\s*(?:해|좀)?\\s*(?:${PLEASE}|요)?\\s*[.!?~]*$|(?:고쳐|바꿔|빼|줄여|늘려|다듬어|넣어|지워|더해)\\s*(?:${PLEASE}|요|봐)?\\s*[.!?~]*$`);
+function backRef(t, kw) {
+  if (/\n/.test(t)) return '';
+  if (MY.test(t) && EDITS.test(t)) return 'edit';
+  const m = !/다시|보여|열어|이어서?/.test(t) && THAT.exec(t); // 「아까 그 쪽지 다시 써 줘」「방금 쓴 거 보여 줘」는 예전처럼 그 탭만
+  return m && meat(trimTail(t.slice(m[0].length)).replace(kw, ' ')).replace(/^(?:으로|로)?도?$/, '').length < 3 ? 'that' : '';
+}
+/* 한 줄에 두 가지 일을 말한 글(「3번 발표 잘함 메모하고 오늘 시간표 알려줘」「오늘 할 일 알려주고 방학식 안내 쪽지도 써 줘」) → [앞 일, 뒤 일] 또는 null.
+   둘 다 저마다 분명한지는 부르는 쪽(chat.js)이 봄 — 아니면 나누지 않고 예전처럼(후보 버튼·도우미) */
+const AND = /\s*(?:(메모|기록)(?:에|로)?\s*(?:해\s*주고|해\s*주시고|해\s*두고|하고|남기고|넣고)|(알려|보여|말해)\s*(?:주고|주시고))[,\s]+(?:그리고\s+)?|\s*(?<=줘|주세요|줘요)\s*[,.]?\s+그리고\s+/;
+export function splitJobs(text) {
+  const t = String(text == null ? '' : text).trim();
+  if (!t || t.length > 300 || /\n/.test(t)) return null;
+  const m = AND.exec(t);
+  if (!m || !m.index) return null;
+  const a = `${t.slice(0, m.index)}${m[1] ? ' 메모해 줘' : m[2] ? ` ${m[2]} 줘` : ''}`.trim();
+  const b = t.slice(m.index + m[0].length).replace(new RegExp(`(${NOUN}|시간표|일정|할\\s*일)도(?=\\s)`), '$1').trim();
+  return meat(b).length >= 4 && (REQUEST.test(b) || /[?？]\s*$/.test(b)) ? [a, b] : null;
+}
 /* 할 일마다 메뉴에 넘길 것: 품의는 품의 낱말까지 뺀 글(앱이 품목으로 읽음), 쪽지·가정통신문·공문·결과 보고는 명령 꼬리만 뺀 글(내용이 없으면 빈칸).
    줄바꿈은 그대로 둠. 전화번호·전자 우편 가리기는 부르는 쪽(chat.js maskContacts) */
 export function payloadFor(intent, text) {
-  const t = tidy(text);
+  const t = tidy(text), ref = ['purchase', 'message', 'letter', 'report', 'gongmun'].includes(intent) ? backRef(t, KW[intent]) : '';
+  if (ref) return { text: '', [ref]: true };
   if (intent === 'purchase') {
     const s = trimTail(tidy(t.replace(KW.purchase, ' ')));
     // 한 줄 글이 보는 말뿐이면(「쓰던 품의 이어서」「품의 목록」) 품목이 아님 — 쓰던 품의를 치우고 AI를 부르지 않게 그 탭만(템플릿·최근 작성은 그 탭)
@@ -264,14 +294,17 @@ export function payloadFor(intent, text) {
     // 가정통신문 탭에 있던 다른 글을 번역하지 않게(chat.js가 이 글로 먼저 가정통신문을 씀). 한 줄 글(「가정통신문 베트남어로」)은 언어만
     const ls = t.split('\n'), cmd = l => !!langOf(l) && (/번역/.test(l) || LANG_CUE.test(l)) && l.length <= 40;
     if (ls.length > 1 && cmd(ls[0])) ls.shift(); else if (ls.length > 1 && cmd(ls[ls.length - 1])) ls.pop(); else ls.length = 0;
-    const body = ls.join('\n').trim(), text = meat(body).length >= 10 ? payloadFor('letter', body).text : '';
+    // 한 줄로 「… 안내 가정통신문 써서 베트남어로 번역해 줘」(먼저 쓰라는 말)도 앞쪽 내용을 — 탭에 있던 다른 가정통신문을 번역하고 내용을 버리지 않게
+    const first = t.includes('\n') ? null : /^(.{4,}?(?:가정\s*통신문|통신문|안내장|안내문))\s*(?:을|를)?\s*(?:써서|쓰고|쓴\s*(?:뒤|다음|후)|만들어서|만들고|만든\s*(?:뒤|다음|후)|작성해서|작성하고|작성한\s*(?:뒤|다음|후))(?=[\s,]|에)/.exec(t);
+    const body = first ? first[1] : ls.join('\n').trim(), text = meat(body).length >= 10 ? payloadFor('letter', body).text : '';
     return text ? { lang: langOf(t), text } : { lang: langOf(t) };
   }
   if (intent === 'multi') return { view: /정성|자기\s*실적/.test(t) ? 'qual' : /정량/.test(t) ? 'quant' : '' };
   if (intent === 'memo' || intent === 'memoView') { const m = parseMemo(t); return m ? { nos: m.nos, body: m.body } : { nos: [], body: '' }; }
   // 한 달 달력: 「다음 달 일정」「지난달 달력」이면 그 달
   if (intent === 'month') { const m = /(?:^|[^\d])(1[0-2]|[1-9])\s*월/.exec(t), y = /(20\d{2})\s*년/.exec(t);
-    return { text: /다음\s*달/.test(t) ? '다음 달' : /지난\s*달/.test(t) ? '지난달' : '', mon: m ? +m[1] : 0, ...(y ? { year: +y[1] } : /내년/.test(t) ? { rel: 1 } : /작년|지난\s*해/.test(t) ? { rel: -1 } : /올해|금년/.test(t) ? { rel: 0 } : {}) }; }
+    const rel = yearShift(t);
+    return { text: { 2: '다다음 달', 1: '다음 달', '-1': '지난달', '-2': '지지난달' }[monthShift(t)] || '', mon: m ? +m[1] : 0, ...(y ? { year: +y[1] } : rel != null ? { rel } : {}) }; }
   return {};
 }
 
@@ -419,7 +452,10 @@ export function routeText(text, { docFile = false } = {}) {
   if (ask && REQUEST.test(t) && WRITE_IDS.includes(top) && s1 >= SURE && !HOW.test(t) && !HOWTO.test(t)) ask = false;
   // 묻는 글(「단원평가 결과지 어떻게 뽑아?」「AI 키 없이 써도 돼?」)은 그 메뉴 낱말이 있어도 바로 하지 않음(쌤비서 도우미가 답함) — 오늘 할 일은 답이 곧 브리핑
   if (ask && !ASK_OK.includes(top)) return { intent: null, payload: {}, confidence: Math.min(0.5, s1 / 8), candidates: ranked.slice(0, 3).map(r => r[0]), question: true };
-  if (s1 >= SURE && s1 - s2 >= GAP) return { intent: top, payload: payloadFor(top, raw), confidence: Math.min(1, 0.6 + (s1 - s2) / 10 + s1 / 20), candidates: [], question: ask };
+  const pay = payloadFor(top, raw);
+  // 「그거 말고 쪽지로 써 줘」: 무엇을 쓸지는 앞 대화에 있음 — 앞 대화를 아는 채팅 도우미로(AI가 없으면 후보 버튼)
+  if (s1 >= SURE && s1 - s2 >= GAP && pay.that) return { intent: null, payload: {}, confidence: 0.5, candidates: [top], question: ask };
+  if (s1 >= SURE && s1 - s2 >= GAP) return { intent: top, payload: pay, confidence: Math.min(1, 0.6 + (s1 - s2) / 10 + s1 / 20), candidates: [], question: ask };
   return { intent: null, payload: {}, confidence: Math.min(0.5, s1 / 8), candidates: ranked.slice(0, 3).map(r => r[0]), question: ask };
 }
 export const isSure = r => !!(r && r.intent && r.confidence >= 0.6);
@@ -480,7 +516,7 @@ export const maskMemo = text => maskLine(text, true);
 /* 채팅 기록·AI로 보내는 글: 전화번호·전자 우편은 그 자리만 가리고(줄을 통째로 빼면 같은 줄 내용까지 없어짐),
    명단·개인정보 열·명단 줄은 빼고(stripPersonal — 이름이 많아 보여도 명단이 아닌 줄은 남김), 줄마다 이름처럼 보이는 말은 가림 */
 export function safeText(text) {
-  const s = stripPersonal(maskStaff(maskContacts(text)).text, { keep: KEEP }).text; // 직함 앞뒤 교직원 이름(「이바다 선생님이」)도
+  const s = stripPersonal(maskStaff(maskAccounts(maskContacts(text))).text, { keep: KEEP }).text; // 직함 앞뒤 교직원 이름(「이바다 선생님이」)도
   return s.split('\n').map(l => maskLine(l, false).text).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 /* 메뉴에 넘기는 글: 줄·띄어쓰기는 그대로 두고 전화번호·전자 우편과 사람 이름만 그 자리에서 ○○○로(「박지훈 결석계 가정통신문」 → 「○○○ 결석계 가정통신문」).

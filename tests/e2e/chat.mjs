@@ -384,7 +384,8 @@ await run('chat', [
     // 쓰는 중에 받은 글은 새 가정통신문의 넣을 내용에 남아 있음
     assert((await letterCur()).memo.includes('12월 18일 졸업식 안내'), JSON.stringify((await letterCur()).memo));
     // 다 쓴 겨울방학 안내를 열고 번역 → 번역하는 중에 또 부르면
-    await page.click(`${LB} #lfRecent [data-lf-open]`);
+    page.once('dialog', d => d.accept()); // 넣어 둔 「졸업식 안내」를 비울지 물음(2026-12-23)
+    await page.click(`${LB} #lfRecent [data-lf-open]`); await answered(page);
     const d = await sendWait('가정통신문 러시아어로');
     assert(d.includes('러시아어로 번역하고 있어요'), d);
     const e = await sendWait('가정통신문 중국어로');

@@ -6,6 +6,7 @@ import { ask } from '../../core/ask.js';
 import { ico } from '../../core/icons.js';
 import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
+import { leaveText } from './reread.js';
 import { parseTableLines } from '../../core/body-table.js';
 import * as ai from '../../core/ai.js';
 import { toast, copyText, saveFile } from '../../core/ui.js';
@@ -574,6 +575,8 @@ export function putLetterSources({ sources = [], memo = '' } = {}) {
 }
 
 /* ---------- 누르기·입력 ---------- */
+// 아직 쓰지 않은(최근에 없는) 가정통신문에 넣어 둔 내용·공문이 있나(쓰는 중이면 다 쓰고 최근에 들어감)
+const unwritten = x => !x.out && !(writing && writing.id === x.id) && !!(x.memo.trim() || x.sources.length);
 const mine = e => box && !box.hidden && box.contains(e.target);
 document.addEventListener('click', async e => {
   if (!mine(e)) return;
@@ -611,7 +614,7 @@ document.addEventListener('click', async e => {
   const op = e.target.closest('[data-lf-open]');
   if (op) {
     const r = listLetters().find(y => y.id === op.dataset.lfOpen);
-    if (r) { if (writing && writing.id === r.id) cur = writing; else { cur = fitOld({ ...r }); delete cur.at; } saveCurrent(cur); rcReset(); render(); }
+    if (r) leaveText(unwritten(x) && r.id !== x.id, () => { if (writing && writing.id === r.id) cur = writing; else { cur = fitOld({ ...r }); delete cur.at; } saveCurrent(cur); rcReset(); render(); });
     return;
   }
   const lg = e.target.closest('[data-lf-lang]');

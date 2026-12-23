@@ -12,7 +12,7 @@ import { keepFiles } from '../../core/keep-files.js';
 import { schoolYearOf } from '../../core/calendar.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 import { KINDS, MAX_TEXT, messagePrompt, normMessage, composeMessage, keepFields, moveStart } from './message-ai.js';
-import { sameText, askReread } from './reread.js';
+import { sameText, askReread, leaveText } from './reread.js';
 import { ask } from '../../core/ask.js';
 import { getSender, setSender, getDraft, saveDraft, clearDraft, listMessages, pushMessage, removeMessage, newMessageId, MAX_MESSAGES, placeFiles, readsAfterAdd, aiFilled } from './message-model.js';
 
@@ -294,6 +294,8 @@ export async function putMessageFiles(files, { text = '' } = {}) {
 }
 
 /* ---------- 누르기·입력 ---------- */
+// 넣기 칸에 아직 읽지 않은 글이 있나(읽는 중인 글은 아님)
+const unread = () => { const x = cur(), s = src.get(x.id); return !!M.paste.trim() && reading !== x && !(s && sameText(s.text, M.paste)); };
 const mine = e => box && box.contains(e.target) && !box.closest('[hidden]');
 document.addEventListener('click', e => {
   if (!mine(e)) return;
@@ -326,10 +328,13 @@ document.addEventListener('click', e => {
     const again = !!op.dataset.msgAgain;
     // AI가 읽는 중인 쪽지를 다시 열면 그 쪽지를 「읽는 중」 그대로(읽기가 이 화면에 이어짐 — 두 번 읽지 않게, 다 읽으면 이 화면에)
     if (!again && reading && reading.id === r.id) { if (reading !== x) { d = reading; readTok = readingTok; M.busy = true; M.msg = '읽는 중…'; M.files = []; saveDraft(d); } render(); return; }
+    leaveText(unread(), () => {
     M.files = []; M.paste = ''; // 넣기 칸의 글은 앞 쪽지 것(다시 읽을 때 연 쪽지를 그 글로 덮지 않게)
     switchDraft({ id: again ? newMessageId() : r.id, m: r.m, len: r.len, attach: r.attach.map(a => ({ ...a })), edited: false, body: '', title: '', again: again || r.again, touched: [...(r.touched || [])] });
     if (!again && r.edited && r.body) { d.body = r.body; d.title = r.title; d.edited = true; } else compose(true);
-    opened(d); persist(); render(); return;
+    opened(d); persist(); render();
+    });
+    return;
   }
   const b = e.target.closest('[data-msg]');
   if (!b) return;

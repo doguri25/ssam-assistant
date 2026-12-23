@@ -3,6 +3,7 @@
    이름 목록에 없어도 앞뒤에 「학생·어머니·선생님·님·결석·상담」이나 「담임·회장·이름:」이 붙으면 이름 글자로만 된 낱말은 가림.
    「구구단을」「모둠원과」「마무리를」「한국사를」「고무줄을」「조각품을」처럼 흔한 성 글자로 시작하는 낱말은 그대로 */
 import { SURNAME, MASK, nameCell, loneName, roName, roSpot, roGivenName, maskKnown, PLAIN_JOSA } from './privacy.js';
+import { maskForeign, foreignSpans } from './foreign-names.js';
 
 /* 흔한 이름(성을 뺀 두 글자): 요즘 학생 이름과 선생님·보호자 나이대 이름. 흔한 낱말과 겹치는 것(정한·해진·어진·하진·대한·성원·정원·연수·진주·나라)은 뺌 */
 const NAMES = (
@@ -74,7 +75,7 @@ const FAMILY_GLUED = /^이?네?(?:어머니|어머님|아버지|아버님|부모
 // 외자 이름 뒤(호칭만)
 const HONOR = /^(?:학생|학부모|어머니|어머님|아버지|아버님|부모님|보호자|엄마|아빠|선생님|선생|쌤|교사|강사|님|씨|군|양)/;
 // 앞 낱말(직책·이름 칸)
-const PREV_CUE = /^(?:담임|부담임|회장|부회장|반장|부반장|이름|성명|학생명|담당|담당자|강사)$/;
+const PREV_CUE = /^(?:담임|부담임|회장|부회장|반장|부반장|이름|성명|학생명|담당|담당자|강사|전입생|전출생|편입생|신고자|목격자|피해자|가해자|민원인|제보자)$/;
 // 직함·맡은 일과 괄호로 붙은 이름(「교무부장(남다율)」「사회자(남다율), 기록(탁보결)」「담임 선생님(남다율)께」「탁보결(교무부장)」) — 괄호를 바로 닫을 때만.
 // 「사회(한국사)」의 사회는 교과라 「사회자」만
 const PAREN_CUE = /^(?:[가-힣]{0,4}부장|교감|교장|교감님|교장님|부?담임|선생님|교사|사회자|진행자|기록자|보고자|작성자|발표자|간사|위원장|부위원장|위원|주무관|실무사|강사|담당|담당자|인솔자|문의|기록|진행|촬영|회장|부회장|반장|부반장|총무|서기)$/;
@@ -192,14 +193,37 @@ function hit(tok, prev, next, { memo = false, first = false, before = '', after 
 /* 줄 안의 사람 이름을 ○○○로(조사·호칭은 남김) → { text, masked }. memo: 행특 메모(더 넓게 가림) */
 export function maskPersons(text, { memo = false } = {}) {
   // 연수 현황판 교직원 명단에 넣은 이름은 먼저(흔한 이름 목록에 없어도)
-  const k = maskKnown(String(text == null ? '' : text)), s = k.text;
+  const k = maskKnown(String(text == null ? '' : text)), f = maskForeign(k.text), s = f.text; // 외국 이름(응우옌 티 란·압둘라·Nguyen …)도
   const cuts = personCuts(s, memo);
   let out = s;
   for (const [at, len] of cuts.reverse()) out = out.slice(0, at) + MASK + out.slice(at + len);
-  return { text: out, masked: cuts.length + k.masked };
+  return { text: out, masked: cuts.length + k.masked + f.masked };
 }
 /* 이름이 있는 곳 [{ start, end }] (평가 › 기재 점검이 글에 표시함) */
-export const personSpans = (text, { memo = false } = {}) => personCuts(String(text == null ? '' : text), memo).map(([at, len]) => ({ start: at, end: at + len }));
+export const personSpans = (text, { memo = false } = {}) => {
+  const s = String(text == null ? '' : text);
+  return [...personCuts(maskForeign(s, n => '○'.repeat(n)).text, memo).map(([at, len]) => ({ start: at, end: at + len })), ...foreignSpans(s)].sort((a, b) => a.start - b.start);
+};
+/* 위원 자리 뒤의 이름(「위원장 탁보결」「학부모위원 남다율 위촉」「위원장: 탁보결」「| 위원장 | 탁보결 |」): 흔한 이름 목록에 없어도 가림.
+   이름 꼴(privacy loneName — 「선출·구성·명단·인사말·직무대행」은 아님)이고 MEMBER_NOT에 없을 때 */
+const MEMBER = /(?<![가-힣])(?:[가-힣]{0,8}위원장?님?|간사)(?:[ \t]*[:：|][ \t]*|[ \t]+)([가-힣]{3})(?=(?:이|가|께|께서|에게|한테|은|는|의|와|과|님)?(?![가-힣]))/g;
+const MEMBER_NOT = new Set('여러분 전문성 남교사 여교사 민간인 외부인 정족수 신청서 추천서 지원서 동의서 서약서 위촉장 임명장 지원자 신청자 추천자 후보자 대표자 연임제 호선제 모집중 정리중 심사중 하나씩 조금씩 하루씩 하나뿐 어르신 방문객 안건지 고지서 지시서 지도서 변경분 추가분 구입건 선정위 심사위 전원참'.split(' '));
+function memberCuts(s, cuts) {
+  for (const m of s.matchAll(MEMBER)) {
+    const at = m.index + m[0].length - 3;
+    if (loneName(m[1]) && !EXCEPT.has(m[1]) && !MEMBER_NOT.has(m[1]) && !cuts.some(([a, len]) => at < a + len && a < at + 3)) cuts.push([at, 3]);
+  }
+}
+/* 글자를 띄어 쓴 이름(「김 하 늘 학생」)·두 글자 성 뒤를 띄운 이름(「황보 바다 선생님」): 바로 뒤에 사람 말이 있을 때 */
+const SPACED3 = /(?<![가-힣])([가-힣])[ \t]+([가-힣])[ \t]+([가-힣])(?=[ \t]*(?:학생|학부모|어머니|어머님|아버지|아버님|보호자|선생님)(?![가-힣]*(?:회|용)))/g;
+const SPACED_GIVEN = /(?<![가-힣])([가-힣])[ \t]{2,}([가-힣]{2})(?=[ \t]*(?:학생|학부모|어머니|어머님|아버지|아버님|보호자|선생님)(?![가-힣]*(?:회|용)))/g; // 「김  하늘 학생」(두 칸)
+const SPACED2 = /(?<![가-힣])(?:남궁|황보|제갈|선우|독고|사공|서문)[ \t]+[가-힣]{1,2}(?=[ \t]*(?:학생|학부모|어머니|어머님|아버지|아버님|보호자|선생님)(?![가-힣]*(?:회|용)))/g;
+function spacedCuts(s, cuts) {
+  const free = (a, b) => !cuts.some(([at, len]) => at < b && a < at + len);
+  for (const m of s.matchAll(SPACED3)) if (SURNAME.has(m[1]) && (GIVEN.has(m[2] + m[3]) || (SYL.has(m[2]) && SYL.has(m[3]) && nameCell(m[1] + m[2] + m[3]) && !EXCEPT.has(m[1] + m[2] + m[3]))) && free(m.index, m.index + m[0].length)) cuts.push([m.index, m[0].length]);
+  for (const m of s.matchAll(SPACED_GIVEN)) if (SURNAME.has(m[1]) && GIVEN.has(m[2]) && !cuts.some(([at, len]) => at < m.index + 1 && m.index < at + len)) { cuts.splice(0, cuts.length, ...cuts.filter(([at]) => at < m.index || at >= m.index + m[0].length)); cuts.push([m.index, m[0].length]); }
+  for (const m of s.matchAll(SPACED2)) if (free(m.index, m.index + m[0].length)) cuts.push([m.index, m[0].length]);
+}
 function personCuts(s, memo) {
   const toks = [...s.matchAll(/[가-힣]+/g)].map(m => ({ w: m[0], i: m.index }));
   const cuts = [];
@@ -217,6 +241,8 @@ function personCuts(s, memo) {
     const len = hit(w, prev, next, { memo, first: k === 0, before: s.slice(0, at), after: s.slice(t.i + t.w.length), parenNext });
     if (len) cuts.push([at, len]);
   });
+  spacedCuts(s, cuts);
+  memberCuts(s, cuts);
   deptCuts(s, cuts);
   return listCuts(s, cuts);
 }
