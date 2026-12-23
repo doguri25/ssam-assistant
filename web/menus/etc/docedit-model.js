@@ -1,6 +1,6 @@
 /* 문서·소통 › 문서 다듬기 (스펙 2026-11-15 1A): 넣은 문서의 줄(문단·표 칸) 목록과 고친 단계, AI 요청·답 정리. 화면 없이 돌아감(시험).
    줄(item) = { id(AI에 보내는 번호), src(원래 줄 차례, 더한 줄은 null), tpl(본 문단 줄 차례), box(표 칸), orig(원래 글), text(지금 글), del(지움),
-   cell(한글 표 칸 줄만 — [표 차례, 줄 차례, 칸 차례]) }.
+   cell(한글 표 칸 줄만 — [표 차례, 줄 차례, 칸 차례]), where(표 칸·글상자·머리말 … — 본문이 아닌 줄만) }.
    함수는 목록을 바꾸지 않고 새 목록을 돌려줌(한 단계 되돌리기가 앞 목록을 그대로 씀).
    보낼 글: 이름·전화번호·이메일은 core/redact.js로 가리고(돌아온 글에 되돌림), 명단·주민번호 줄과 이름만 든 칸은 보내지 않음(그대로 둠) */
 import { makeRedactor } from '../../core/redact.js';
@@ -43,7 +43,7 @@ export function startItems(lines) {
     const t = String((l && l.text) || '');
     if (!t.trim()) return;
     const cell = cellAt(l, tables);
-    out.push({ id: out.length + 1, src: i, tpl: i, box: !!(l && l.inBox), orig: t, text: t, del: false, ...(cell ? { cell } : {}) });
+    out.push({ id: out.length + 1, src: i, tpl: i, box: !!(l && l.inBox), orig: t, text: t, del: false, ...(cell ? { cell } : {}), ...(l.where ? { where: l.where } : {}) });
   });
   return out;
 }
@@ -191,7 +191,7 @@ export function applyChanges(items, changes) {
     else if (c.op === 'delete') { if (it.src == null) out.splice(k, 1); else it.del = true; }
     else if (c.op === 'after') {
       const j = out.findIndex(x => x.id === (tail.get(c.id) || c.id));
-      const add = { id: next++, src: null, tpl: it.tpl, box: it.box, orig: null, text: withLead(c.text, it.text), del: false };
+      const add = { id: next++, src: null, tpl: it.tpl, box: it.box, ...(it.where ? { where: it.where } : {}), orig: null, text: withLead(c.text, it.text), del: false };
       out.splice(j + 1, 0, add);
       tail.set(c.id, add.id);
     }
@@ -201,7 +201,7 @@ export function applyChanges(items, changes) {
 const changed = x => x.src == null || x.del || x.text !== x.orig;
 /* 바뀐 줄(문서 차례) → [{ id, kind: 'edit'|'del'|'add', before, after, box }] */
 export function changesOf(items) {
-  return (items || []).filter(changed).map(x => ({ id: x.id, kind: x.src == null ? 'add' : x.del ? 'del' : 'edit', before: x.src == null ? '' : x.orig, after: x.del ? '' : x.text, box: x.box }));
+  return (items || []).filter(changed).map(x => ({ id: x.id, kind: x.src == null ? 'add' : x.del ? 'del' : 'edit', before: x.src == null ? '' : x.orig, after: x.del ? '' : x.text, box: x.box, ...(x.where ? { where: x.where } : {}) }));
 }
 /* 미리 보기: 바뀌지 않은 줄은 묶음으로 → [{ type: 'same', items } | { type: 'change', c }] */
 export function viewOf(items) {

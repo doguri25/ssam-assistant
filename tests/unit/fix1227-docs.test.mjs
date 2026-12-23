@@ -81,3 +81,42 @@ test('「부가세 별도」 견적은 알려 줌(세액 줄·칸이 있으면 �
   assert.ok(checkPurchase({ ...f, vat: false }).warnings.some(w => w.includes('99,000원')));
   assert.ok(!checkPurchase(f).warnings.some(w => w.includes('부가세')));
 });
+
+test('문서 다듬기: 글상자 제목과 표가 걸린 문단의 글도 줄로 보이고 바뀜(예전에는 「2026학년도」가 그대로 남았음), 표 칸과 함께 고쳐도 둘 다 남음', async () => {
+  const { makeHwpx } = await import('../../web/core/hwpx.js'), { unzip, zipStore } = await import('../../web/core/zip.js');
+  const { readForm, checkXml } = await import('../../web/core/hwpx-form.js'), { writeHwpx } = await import('../../web/core/hwpx-edit.js');
+  const { startItems, swapItems, editsOf, applyChanges, changesOf } = await import('../../web/menus/etc/docedit-model.js');
+  const files = await unzip(new Uint8Array(await makeHwpx({ title: '계획', blocks: [{ type: 'p', text: '1. 2026학년도 목적' }, { type: 'table', rows: [['2026학년도', '내용'], ['가', '나']] }, { type: 'p', text: '끝' }] })));
+  const sec = 'Contents/section0.xml';
+  let xml = new TextDecoder().decode(files.get(sec));
+  // 「1. … 목적」 문단에 제목 글상자와 표를 걺
+  const end = xml.indexOf('</hp:t>', xml.indexOf('1. 2026학년도 목적')) + 7, tbl = xml.slice(xml.indexOf('<hp:tbl'), xml.indexOf('</hp:tbl>') + 9);
+  const box = '<hp:rect id="900"><hp:drawText><hp:subList id=""><hp:p id="901" paraPrIDRef="0" styleIDRef="0"><hp:run charPrIDRef="0"><hp:t>2026학년도 독서 교육 계획</hp:t></hp:run></hp:p></hp:subList></hp:drawText></hp:rect>';
+  xml = xml.slice(0, end) + box + tbl + xml.slice(end);
+  const u8 = zipStore([...files].map(([name, data]) => ({ name, data: name === sec ? xml : data })));
+  const form = await readForm(u8, { all: true }), items = startItems(form.lines);
+  assert.deepEqual(items.slice(1, 4).map(x => [x.where || '', x.text]), [['', '1. 2026학년도 목적'], ['글상자', '2026학년도 독서 교육 계획'], ['표 칸', '2026학년도']]);
+  const text = async bytes => { const f = await readForm(bytes, { all: true }); f.secs.forEach(s => checkXml(s.xml)); return f.lines.map(l => l.text); };
+  const r = swapItems(items, '2026학년도', '2027학년도');
+  assert.equal(r.n, 4);
+  assert.ok(!(await text(writeHwpx(form, editsOf(r.items)).bytes)).join('\n').includes('2026학년도'));
+  // 표가 걸린 문단은 지우고 그 표 칸은 고침 → 문단 글만 비고 표 칸은 고친 글
+  const edited = applyChanges(items, [{ id: 2, op: 'delete' }, { id: 4, op: 'replace', text: '올해' }, { id: 3, op: 'replace', text: '새 제목' }]);
+  assert.equal(changesOf(edited).find(c => c.id === 3).where, '글상자');
+  const w = writeHwpx(form, editsOf(edited)), got = await text(w.bytes);
+  assert.deepEqual(w.warn, []);
+  assert.ok(got.includes('새 제목') && got.includes('올해') && !got.some(t => t.includes('목적')), got.join(' / '));
+  // 양식 채우기가 쓰는 줄은 예전 그대로
+  assert.ok(!(await readForm(u8)).lines.some(l => l.text.includes('독서 교육 계획')));
+});
+
+test('계획 초안 검토: 칸 글을 앞 4,000자만 보내 [검토 안 쓰기]가 뒷부분을 지우지 않게 — 통째로 보내고, 너무 긴 고친 글은 버림', async () => {
+  const doc = globalThis.document; delete globalThis.document; // 화면 파일은 화면이 없으면 그리지 않음
+  const { planReviewPrompt, normPlanReview, MAX_PLAN_SEC } = await import('../../web/core/ai-review.js');
+  globalThis.document = doc;
+  const text = '가'.repeat(6000) + ' 9. 예산: 1,500,000원';
+  assert.ok(planReviewPrompt('계획', [{ key: 'plan', label: '계획서', text }], '').includes('9. 예산: 1,500,000원'));
+  const fix = n => normPlanReview({ items: [{ section: 'plan', problem: '학년도', fix: '나'.repeat(n) }] }, ['plan']);
+  assert.equal(fix(6000)[0].fix.length, 6000);
+  assert.equal(fix(MAX_PLAN_SEC + 5).length, 0);
+});
