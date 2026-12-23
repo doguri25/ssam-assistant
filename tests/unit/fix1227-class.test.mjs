@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import * as store from '../../web/core/store.js';
 import * as T from '../../web/menus/training/training-model.js';
 import * as M from '../../web/menus/class/class-model.js';
-import { addDays } from '../../web/core/calendar.js';
+import { carryOver } from '../../web/core/years.js';
+import { parseTimetable } from '../../web/menus/class/class-import.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
 store.useStorage(mem());
@@ -99,4 +100,52 @@ test('주 번호만 있는 진도표를 9월에 넣으면 다음 차시가 그 �
     const again = M.normLessons([...weeks(seq(1, 21)), ...weeks(seq(1, 17)).map(l => ({ ...l, title: `2학기 ${l.title}` }))], 2026), sub = { ...M.listSubjects()[0], lessons: again };
     assert.equal(M.lessonMonday({ ...c, subjects: [sub] }, sub, 21 * 5), '2026-08-24');
   } finally { mock.timers.reset(); }
+});
+
+/* ---------- 학급: 반 이름이 없는 우리 반 시간표 ---------- */
+test('우리 반 시간표만 든 파일(반 이름 칸 없음)도 읽고, 다른 반이 적혀 있거나 표가 여럿이면 읽지 않음', () => {
+  const me = { grade: 3, room: 2 };
+  const a = parseTimetable('우리 반 시간표\n교시\t시간\t월\t화\t수\t목\t금\n1교시\t09:00~09:40\t국어\t수학\t사회\t과학\t영어\n2교시\t09:50~10:30\t국어\t수학\t사회\t과학\t-\n쉬는 시간\t10:30~10:50\n3교시\t10:50~11:30\t체육\t음악\t미술\t도덕\t창체\n4교시\t11:40~12:20\t체육\t음악\t미술\t도덕\t\n점심시간\n5교시\t13:10~13:50\t창체\t\t수학\t\t', me);
+  assert.deepEqual([a.periods, a.cells[0], a.cells[4]], [5, ['국어', '국어', '체육', '체육', '창체'], ['영어', '', '창체', '', '']]);
+  const own = head => `${head}\n\t월요일\t화요일\t수요일\t목요일\t금요일\n1\t국어\t수학\t사회\t과학\t영어\n2교시(09:50~10:30)\t국어\t수학\t사회\t과학\t영어\n3\t체육\t수학\t사회\t과학\t음악`;
+  assert.equal(parseTimetable(own('3학년 2반 시간표'), me).cells[0][2], '체육');
+  assert.equal(parseTimetable(own('3학년 1반 시간표'), me), null);
+  assert.equal(parseTimetable(`${own('')}\n${own('')}`, me), null);
+});
+
+test('주 번호만 있는 한 해 진도표를 9·12월에 넣으면 1주는 3월 첫 수업 주(1주 1차시부터 나오지 않게), 한 학기 진도표·2월은 오늘부터', () => {
+  const put = (day, n) => {
+    store.useStorage(mem());
+    store.set('years', { current: 2026 });
+    store.set('school', { breaks: BREAKS });
+    clock(`${day}T09:00:00`);
+    try { M.setTimetable(TT); M.addSubject({ name: '국어', lessons: weeks(seq(1, n)) }); const s = M.listSubjects()[0]; return [s.start, (s.lessons[M.progressOf(M.makeCtx(), s).next - 1] || {}).title]; } finally { mock.timers.reset(); }
+  };
+  assert.deepEqual(put('2026-09-14', 40), ['2026-03-03', '국어 25주 1']);
+  assert.equal(put('2026-12-21', 40)[0], '2026-03-03');
+  assert.deepEqual(put('2026-08-24', 17), ['2026-08-24', '국어 1주 1']);
+  assert.deepEqual(put('2027-02-10', 40), ['2027-02-10', '국어 1주 1']);
+});
+
+/* ---------- 3월인데 지난 학년도 ---------- */
+test('3월이 되었는데 지난 학년도 자료면 알림, 새 학년도 앞 화면을 미리 볼 때도', () => {
+  store.useStorage(mem());
+  store.set('years', { current: 2026 });
+  assert.equal(M.lateText(M.makeCtx('2027-02-26')), '');
+  assert.match(M.lateText(M.makeCtx('2027-02-26'), '2027-03-01'), /아직 2026학년도 자료.*2027학년도를 시작/);
+  assert.equal(M.lateYear(M.makeCtx('2027-03-02')), 2026);
+  store.set('years', { current: 2027 });
+  assert.equal(M.lateText(M.makeCtx('2027-02-26')) + M.lateText(M.makeCtx('2027-03-02')), '');
+});
+
+/* ---------- 연수: 새 학년도로 ---------- */
+test('새 학년도로: 3월 기한 현황판 연수·3월 교내 연수는 기한과 받은 것까지, 지난 연수는 이름만', () => {
+  const board = { staff: [{ id: 'a', name: '김하늘', dept: '교무부' }, { id: 'b', name: '이바다', dept: '연구부' }],
+    courses: [{ id: 'c1', title: '청렴교육', due: '2026-12-31' }, { id: 'c2', title: '안전교육', due: '2027-03-31', from: '교육지원청' }, { id: 'c3', title: '심폐소생술', inhouse: { date: '2027-03-10', place: '강당' } }],
+    marks: { c1: { a: { s: 'ok', at: 1 } }, c2: { b: { s: 'sent', at: 2, code: '제2027-12호', kept: true } } } };
+  const out = JSON.parse(carryOver({ 'training:board': JSON.stringify(board) }, 2027)['training:board']);
+  assert.deepEqual(out.courses.map(c => [c.title, c.due || '', c.from || '', (c.inhouse && c.inhouse.date) || '']), [['청렴교육', '', '', ''], ['안전교육', '2027-03-31', '교육지원청', ''], ['심폐소생술', '', '', '2027-03-10']]);
+  assert.deepEqual(Object.keys(out.marks), ['c2']);
+  assert.deepEqual([out.marks.c2.b.s, out.marks.c2.b.code, out.marks.c2.b.kept], ['sent', '2027-12', false]);
+  assert.deepEqual(T.carry(null, board)['training:board'].marks, {}, 'since가 없으면 예전대로');
 });

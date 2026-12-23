@@ -4,6 +4,7 @@ import { get, set, remove, list } from '../../core/store.js';
 import { isDate, addDays, weekday, dayIssues, listEvents, schoolYearOf } from '../../core/calendar.js';
 import { getSchool } from '../../core/settings.js';
 import { normName, periodStart } from './class-import.js';
+import { firstSchoolDay } from '../../core/years.js';
 
 const str = v => (typeof v === 'string' ? v : '');
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -686,11 +687,19 @@ export function replaceLessons(old, lessons, fields = {}) {
   if (since === '') { const { posDone, ...rest } = old; return saveSubject({ ...rest, since: '', ...fields, lessons }); }
   return saveSubject({ ...old, ...fields, lessons });
 }
+/* 기간 없이 주 번호만 있는 한 해 진도표(한 학기보다 긺 — 22주 넘음)를 학년 중간에 넣으면 1주는 오늘이 아니라 3월 첫 수업 주 — 12월에 「1주 1차시」부터 나오지 않게.
+   그렇게 세어 벌써 끝난 진도표면 ''(오늘부터 — 선생님이 「1주 시작일」을 고침) */
+function yearStart(raw) {
+  const lessons = (raw || []).filter(isObj), ws = lessons.map(l => l.week).filter(Number.isInteger);
+  if (!ws.length || lessons.some(l => isDate(l.from)) || Math.max(...ws) - Math.min(...ws) < 22) return '';
+  const ctx = makeCtx(), start = firstSchoolDay(ctx.first ? +ctx.first.slice(0, 4) : schoolYearOf(ctx.today));
+  return start < ctx.today && lessonMondays(ctx, { lessons, start }).reduce((a, b) => (a > b ? a : b), '') >= mondayOf(ctx.today) ? start : '';
+}
 /* 새 교과 넣기(진도표 파일·AI로 뽑기·직접 쓰기): 계획 진도에 맞춤. fields: 이름·차시 목록·총 시수. 저장하지 못하면 null.
    지운 교과를 같은 이름으로 다시 넣어 체크 기록이 남아 있으면: 다음 학기 진도표면 그 첫날(termStart) 앞 기록은 세지 않고,
    남은 기록이 있으면 기록대로 이어감(보정 0), 없으면 계획 진도에 맞춤. 기준일이 없으면 시작일은 남은 첫 기록 날 */
 export function addSubject(fields) {
-  const neu = saveSubject({ start: today(), offset: 0, hours0: 0, total: null, ...fields });
+  const neu = saveSubject({ start: yearStart(fields.lessons) || today(), offset: 0, hours0: 0, total: null, ...fields });
   if (!neu) return null;
   const ctx = makeCtx(), left = records(ctx, neu).map(r => r.date).sort();
   if (!left.length) return saveSubject(seat(ctx, neu));

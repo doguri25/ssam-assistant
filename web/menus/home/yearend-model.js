@@ -69,7 +69,7 @@ export function yearendRows(d = {}, done = new Set()) {
   out.push(row('backup', days != null && days <= 30 ? 'done' : 'todo', days == null ? '아직 백업 파일을 만들지 않았어요' : days <= 30 ? `마지막 백업 ${days < 1 ? '오늘' : `${days}일 전`}` : `마지막 백업이 ${days}일 전이에요`, { to: 'settings', tab: 'years' }));
   // 11. 새 학년도 준비
   // 이미 새 학년도를 시작했으면(d.started — 지금 학년도가 오늘이 든 학년도보다 큼) 「시작했어요」
-  out.push(row('newyear', d.prepYear ? 'todo' : 'none', d.prepYear ? `${d.prepYear}학년도를 시작하세요(연간계획·학교 정보·명단을 가져가요)` : d.started ? `${d.started}학년도를 시작했어요` : '1·2월에 새 학년도를 시작해요', { to: 'settings', tab: 'years' }));
+  out.push(row('newyear', d.prepYear ? 'todo' : 'none', d.prepYear ? `${d.prepYear}학년도를 시작하세요(연간계획·학교 정보·설정을 가져가요)` : d.started ? `${d.started}학년도를 시작했어요` : '1·2월에 새 학년도를 시작해요', { to: 'settings', tab: 'years' }));
   return out;
 }
 /* 한눈에: 다 된 줄 / 셀 줄(해당 없음 빼고) */

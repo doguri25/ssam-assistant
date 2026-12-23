@@ -209,5 +209,25 @@ export function parseTimetable(text, { grade, room } = {}) {
     periods = Math.min(7, Math.max(4, periods));
     return { periods, cells: DAYS.map((d, n) => Array.from({ length: periods }, (_, p) => (rows[p] ? rows[p][n] : ''))) };
   }
-  return null;
+  return ownTable(lines, grade, room);
+}
+/* 반 이름 칸이 없는 우리 반 시간표(「교시 | 월 | 화 | …」 표가 파일에 하나뿐): 그 표를 읽음. 다른 반 이름이 적혀 있거나 표가 여럿이면 null(어느 반 것인지 모름) */
+const PERIOD_CELL = /^([1-7])(?:\s*교시|(?=[\s(]|$))\s*(?:\(?\s*\d{1,2}\s*[:：]\s*\d{2}.*)?$/;
+function ownTable(lines, grade, room) {
+  const heads = lines.flatMap((c, i) => { const j = c.findIndex((x, n) => DAYS.every((d, k) => normName(c[n + k] || '').replace(/요일$/, '') === d)); return j < 0 ? [] : [[i, j]]; });
+  if (heads.length !== 1) return null;
+  const mine = m => +m[1] === +grade && +m[2] === +room;
+  if (lines.some(c => c.some(x => [...x.matchAll(/([1-6])\s*(?:학년|-)\s*(\d{1,2})\s*반/g), ...x.matchAll(/^([1-6])\s*-\s*(\d{1,2})$/g)].some(m => !mine(m))))) return null;
+  const [top, at] = heads[0], rows = [];
+  for (const c of lines.slice(top + 1, top + 25)) {
+    const m = c.slice(0, Math.max(1, at)).map(x => PERIOD_CELL.exec(x.trim())).find(Boolean);
+    if (!m) continue; // 쉬는 시간·점심시간 줄
+    if (+m[1] !== rows.length + 1) break;
+    const from = at || 1; // 머리 줄의 첫 칸이 빠진 표
+    rows.push(DAYS.map((d, n) => slotName(c[from + n] || '')));
+  }
+  while (rows.length && rows[rows.length - 1].every(x => !x)) rows.pop();
+  if (rows.length < 3) return null;
+  const periods = Math.max(4, rows.length);
+  return { periods, cells: DAYS.map((d, n) => Array.from({ length: periods }, (_, p) => (rows[p] ? rows[p][n] : ''))) };
 }

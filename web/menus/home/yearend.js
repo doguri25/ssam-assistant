@@ -22,7 +22,9 @@ export async function gatherYearend(t = todayStr()) {
   const year = yrs ? yrs.currentYear(t) : +t.slice(0, 4);
   let check = null;
   try { check = chk && chk.checkSummary ? await chk.checkSummary() : null; } catch (e) { check = null; }
-  const mine = tr ? safe(() => tr.listMine(), []) : [], b = tr ? safe(() => tr.getBoard(), null) : null;
+  // 다음 학년도에 끝나는 연수(2월에 받은 3월 기한·3월 교내 연수)는 새 학년도로 넘어가므로 올해 마감에서 뺌
+  const next = `${year + 1}-03-01`, later = c => (c.due || '') >= next || ((c.inhouse && c.inhouse.date) || '') >= next;
+  const mine = tr ? safe(() => tr.listMine().filter(x => !later(x)), []) : [], b0 = tr ? safe(() => tr.getBoard(), null) : null, b = b0 && { ...b0, courses: b0.courses.filter(c => !later(c)) };
   return {
     check,
     evals: board ? safe(() => board.boardItems(), []) : [],
