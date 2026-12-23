@@ -11,7 +11,7 @@ import { keepFiles } from '../../core/keep-files.js';
 import { getPurchaseLimit, getMeetCap, getPurchaseFlow, getSchool } from '../../core/settings.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { TYPES, emptyForm, emptyItem, itemAmount, cleanItems, sumItems, checkPurchase, itemsTSV, purchaseQueueItems, oldTails, composeReason, reasonTail, shortIntro, purchaseDoc, toNumber, findPersonal,
-  introOf, withIntro, relatedLine, relatedLineV1, relatedFill, relatedOf, withRelated, ownHead,
+  introOf, withIntro, relatedLine, relatedLineV1, relatedFill, freshRelated, relatedOf, withRelated, ownHead,
   defaultUnit, quoteNote, withholding, INCOME, meetingItem, budgetHints, ATTACH, basisLine, draftMemo } from './rules.js';
 import { aiRowHTML, pick } from '../../core/ai-roles.js';
 import { reviewJSON, purchaseReviewPrompt, normPurchaseReview, opinionHTML, REVIEW_FAIL } from '../../core/ai-review.js';
@@ -277,7 +277,7 @@ function render() {
           <textarea class="field" id="pcIntake" rows="4" placeholder="예) 3학년 과학 실험 알코올램프 10개 5,000원, 다음 주 화요일 과학실&#10;엑셀·견적서 파일, 장바구니 캡처도 붙여넣거나 끌어 놓으면 돼요"></textarea>
           <div class="row"><button class="btn primary" type="button" data-pc="go" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span>쓰는 중…' : '초안 만들기'}</button>
             <button class="btn text" type="button" data-pc="intake">칸에만 넣기</button><button class="btn text" type="button" data-pc="intakeFile">파일 고르기</button>
-            <input type="file" id="pcIntakeFile" accept=".xlsx,.csv,.hwp,.hwpx,.txt,.pdf,.png,.jpg,.jpeg,.webp" hidden><span class="muted" id="pcIntakeMsg" role="status">${intakeBusy ? INTAKE_BUSY : ''}</span></div>
+            <input type="file" id="pcIntakeFile" accept=".xlsx,.csv,.hwp,.hwpx,.docx,.txt,.pdf,.png,.jpg,.jpeg,.webp" hidden><span class="muted" id="pcIntakeMsg" role="status">${intakeBusy ? INTAKE_BUSY : ''}</span></div>
           <p class="muted pc-intake-note">${st.form.type === 'lecturer' ? '강사 수당은 강사 이름이 AI로 가지 않게 앱이 글만 읽어요(캡처·사진은 읽지 않아요).' : '목적·일시·장소도 글에 있으면 채워요.'} 이미 쓴 칸은 덮지 않아요.</p>
           ${aiNoteHTML(st.form.type === 'lecturer' ? '품의 칸의 글만 보내요. 강사 이름·전화번호는 가려서 보내요.' : '넣은 글·견적서·캡처와 품의 칸을 보내요. 글 속 사람 이름·전화번호는 가려서 보내요(캡처는 그대로 가요).')}
         </div>
@@ -943,6 +943,8 @@ function showRead() {
     const v = String(st.form[f.dataset.k] == null ? '' : st.form[f.dataset.k]);
     if (f.value !== v && (f !== el || !f.value)) f.value = v;
   });
+  const vat = box.querySelector('#pcVat');
+  if (vat) vat.checked = st.form.vat;
   renderItems();
 }
 /* 읽는 동안 다른 품의를 열었는지(같은 품의를 최근 작성에서 다시 열었으면 같은 품의) */
@@ -951,11 +953,14 @@ const away = mine => st !== mine && st.id !== mine.id;
 function keepAside(mine, r) {
   mine.form = fillEmpty(mine.form, fieldsToAdd(mine.form, r.fields));
   mine.form.items = mergeItems(mine.form.items, r.items, 'add');
+  if (r.vatOut) mine.form.vat = false;
   pushRecent({ id: mine.id, at: Date.now(), form: JSON.parse(JSON.stringify(mine.form)), draft: mine.draft ? { ...mine.draft } : null });
   toast(`읽는 동안 다른 품의를 열어서, 읽은 품목 ${r.items.length}개는 쓰던 품의에 넣어 「최근 작성」에 남겼어요`, 6000);
 }
 /* 글·표에 적힌 합계가 읽은 품목의 합과 다르면(부가세 별도·할인·배송비) 넣자마자 알림(총액 칸에도 들어가 확인 목록이 알려 줌) */
 const saidNote = r => { const t = toNumber(r.fields && r.fields.total), sum = sumItems(r.items); return t > 0 && t !== sum ? ` · 적힌 합계는 ${won(t)}원인데 품목 합은 ${won(sum)}원이에요. 부가세·할인을 확인해 주세요` : ''; };
+/* 「부가세 별도」라고 적힌 견적서: 「단가는 부가세 포함이에요」를 끄고 알림(확인 목록도 부가세를 더한 금액을 알려 줌) */
+const vatNote = r => (r.vatOut ? ' · 부가세 별도라고 적힌 견적이에요. 단가에 부가세(10%)를 더해 주세요' : '');
 /* mine: 넣을 품의(읽는 동안 다른 품의를 열어도 그 품의에 넣음). 다른 품의를 열었으면 -1 */
 async function runIntake(input, mine = st) {
   if (intakeBusy) return 0;
@@ -982,6 +987,7 @@ async function runIntake(input, mine = st) {
   if (how === 'replace') { st.form = replaceForm(st.form, r.fields); st.draft = null; st.vendorsOk = []; }
   else st.form = fillEmpty(st.form, fieldsToAdd(st.form, r.fields));
   st.form.items = mergeItems(st.form.items, r.items, how);
+  if (r.vatOut) st.form.vat = false;
   // 계획서를 읽어 관련에 계획서 제목이 들어오면, 맞는 예산 사업이 없을 때 등록할지 물음(예산은 읽은 품목 합계)
   if (planTitleOf(r.fields.related)) askRegister(planTitleOf(r.fields.related), sumItems(r.items));
   fresh = new Set(r.items);
@@ -998,7 +1004,7 @@ async function runIntake(input, mine = st) {
   const unfresh = () => { if (composing()) { setTimeout(unfresh, 500); return; } fresh = new Set(); if (box) box.querySelectorAll('.pc-irow.new').forEach(el => el.classList.remove('new')); };
   setTimeout(unfresh, 3000);
   const ship = r.items.filter(it => it.name === '배송비').length;
-  toast(`품목 ${r.items.length}개${ship ? '(배송비 포함)' : ''}를 넣었어요${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개` : ''}${r.by === 'ai' ? ' · AI가 읽었어요. 금액을 확인해 주세요' : ''}${saidNote(r)}${note}`, 6000);
+  toast(`품목 ${r.items.length}개${ship ? '(배송비 포함)' : ''}를 넣었어요${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개` : ''}${r.by === 'ai' ? ' · AI가 읽었어요. 금액을 확인해 주세요' : ''}${saidNote(r)}${vatNote(r)}${note}`, 6000);
   const vs = vendorsOf(st.form.items);
   // [한 품의로] 고른 구입처만 있으면 다시 묻지 않음
   if (vs.length >= 2 && vs.some(v => !(st.vendorsOk || []).includes(v))) askVendors(vs);
@@ -1014,9 +1020,10 @@ export async function addQuote(file, mine = st) {
   if (away(mine)) { keepAside(mine, r); return r.items.length; }
   st.form = fillEmpty(st.form, fieldsToAdd(st.form, r.fields));
   st.form.items = mergeItems(st.form.items, r.items, 'add');
+  if (r.vatOut) st.form.vat = false;
   save();
   showRead();
-  toast(`견적서에서 품목 ${r.items.length}개를 넣었어요${r.by === 'ai' ? '(AI가 읽었어요. 금액을 확인해 주세요)' : ''}${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개(할인·반품 등)` : ''}${saidNote(r)}.`, 6000);
+  toast(`견적서에서 품목 ${r.items.length}개를 넣었어요${r.by === 'ai' ? '(AI가 읽었어요. 금액을 확인해 주세요)' : ''}${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개(할인·반품 등)` : ''}${saidNote(r)}${vatNote(r)}.`, 6000);
   return r.items.length;
 }
 
@@ -1100,7 +1107,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-tpl-load],[data-tpl-rename],[data-tpl-del],[data-recent-open],[data-recent-del]');
   if (!b) return;
   const d = b.dataset;
-  if (d.tplLoad) { const t = listTemplates().find(x => x.id === d.tplLoad); if (t) swapTo({ id: newId(), form: normForm({ ...templateForm(t), typeSet: true }), draft: null }, { more: true }); }
+  if (d.tplLoad) { const t = listTemplates().find(x => x.id === d.tplLoad); if (t) { const f = normForm({ ...templateForm(t), typeSet: true }); f.related = freshRelated(f.related, relCtx()); swapTo({ id: newId(), form: f, draft: null }, { more: true }); } }
   else if (d.tplRename) {
     const t = listTemplates().find(x => x.id === d.tplRename); if (!t) return;
     SS().openSheet(`<h3>이름 바꾸기</h3><label class="yp-f"><span class="lab">이름</span><input class="field" id="pcTplRename" value="${esc(t.name)}" autocomplete="off"></label>
@@ -1125,5 +1132,7 @@ document.addEventListener('click', e => {
 onEnter('purchase', (tab, section) => {
   if (!box || !section.contains(box)) { box = document.createElement('div'); box.className = 'pc-box'; section.prepend(box); }
   curTab = tab;
+  // 학교 이름을 저장하기 전에 채운 「xx초등학교-xxxxx(…)」는 이름을 저장하면 따라감(초안을 쓴 뒤에는 그대로)
+  if (tab === 'new' && !st.draft && /^\s*xx초등학교-/.test(st.form.related)) st.form.related = freshRelated(st.form.related, relCtx());
   if (tab === 'new') render(); else if (tab === 'budget') renderBudget(box); else renderOther(tab);
 });

@@ -15,7 +15,7 @@ import { yearendState } from './yearend.js';
 import { ensureYears, isDemoYear } from '../../core/years.js';
 import { listDocs } from '../etc/gongmun-model.js';
 import { listMinutes } from '../etc/minutes-model.js';
-import { makeCtx, dayView, hasTimetable } from '../class/class-model.js';
+import { makeCtx, dayView, hasTimetable, lateText } from '../class/class-model.js';
 import { listCamps, getCamp, saveCamp, currentCampId, setCurrentCamp, markRest, fmtDate } from '../class/camp-model.js';
 import { listRecent } from '../purchase/library.js';
 import { getMulti } from '../etc/multi-model.js';
@@ -56,7 +56,7 @@ function data() {
   const camp = pick ? H.campCard(pick.camp, t) : null;
   const rows = H.continueRows({ brief: brief || [], recent: listRecent(), multi: H.multiLine(getMulti()) });
   const gm = H.gongmunCard(docs, t), meetings = listMinutes(), mn = H.minutesCard(meetings, t);
-  return { t, time, gm, mn, lessons, camp, todays, rows, blank: H.isBlank({ docs, minutes: meetings, hasTimetable: tt, camps, rows }) };
+  return { t, time, late: lateText(ctx), gm, mn, lessons, camp, todays, rows, blank: H.isBlank({ docs, minutes: meetings, hasTimetable: tt, camps, rows }) };
 }
 /* 1분마다: 날짜·지금 교시가 바뀌었으면 다시 그림 */
 const sigOf = d => `${d.t}|${d.lessons.rows.map(r => r.now).join(',')}`;
@@ -127,6 +127,8 @@ function yeHTML(d) {
   return `<section class="hm-ye" aria-label="학년말 마감"><b>학년말 마감</b><span class="muted">${ye ? `${ye.done} / ${ye.total} 다 됐어요` : '세는 중…'}</span>
     <span class="grow"></span><button type="button" class="btn tonal" data-ye-open>점검표 열기</button></section>`;
 }
+/* 3월인데 아직 지난 학년도 자료를 보고 있으면: 새 학년도를 시작하라고 */
+const lateHTML = d => (d.late ? `<div class="banner warn hm-late"><span class="grow">${esc(d.late)}</span><button type="button" class="btn" data-hm-go="years">새 학년도 시작</button></div>` : '');
 function contHTML(d) {
   if (brief === null) return '<section class="hm-cont" aria-labelledby="hmContH"><h3 id="hmContH">이어서 하기</h3><p class="muted hm-none"><span class="spin"></span>세는 중…</p></section>';
   if (!d.rows.length) return '';
@@ -150,7 +152,7 @@ function draw() {
   const d = data();
   sig = sigOf(d);
   const html = `<div class="m-page hm-page">${headHTML(d)}${dropHTML()}
-    ${d.blank ? startHTML() : `<div class="hm-cards">${lessonHTML(d)}${gmHTML(d)}${campHTML(d)}</div>${yeHTML(d)}${contHTML(d)}`}</div>`;
+    ${d.blank ? startHTML() : `${lateHTML(d)}<div class="hm-cards">${lessonHTML(d)}${gmHTML(d)}${campHTML(d)}</div>${yeHTML(d)}${contHTML(d)}`}</div>`;
   // 바뀐 것이 없으면 그대로 둠(들어올 때·브리핑을 다 모았을 때 같은 내용으로 다시 그려 끌어 오던 칸·누르던 단추가 바뀌지 않게)
   if (html === shown && view.firstChild) return;
   shown = html;
@@ -186,6 +188,7 @@ function onClick(e) {
     else if (to === 'progress') go('class', 'progress');
     else if (to === 'ai') go('settings', 'ai');
     else if (to === 'roster') go('settings', 'roster');
+    else if (to === 'years') go('settings', 'years');
     else if (to === 'camp') { const k = data().camp; if (k && k.id !== currentCampId()) setCurrentCamp(k.id); goRoute({ to: 'camp', section: 'att' }); } // 보던 캠프로
     return;
   }

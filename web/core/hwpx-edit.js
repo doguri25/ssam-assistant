@@ -57,6 +57,14 @@ function hunksOf(a, b) {
 
 /* 문단 p의 글을 text로: 바뀐 곳만 그 자리 글자 조각에서 바꾼 문단 XML, 그렇게 못 하면 null */
 export function spliceText(xml, p, text) {
+  const edits = spliceEdits(xml, p, text);
+  if (!edits) return null;
+  let out = xml.slice(p.s, p.e);
+  for (const ed of edits.sort((x, y) => y.s - x.s)) out = out.slice(0, ed.s - p.s) + ed.x + out.slice(ed.e - p.s);
+  return out;
+}
+/* → 바꿀 곳 [{ s, e, x }](xml 자리) — 문단에 걸린 표·글상자 안은 건드리지 않아 그 안의 줄도 함께 고칠 수 있음 */
+function spliceEdits(xml, p, text) {
   const segs = [];
   for (const t of walk(p)) {
     if (local(t) !== 't' || t.self || inNested(t, p)) continue;
@@ -103,9 +111,7 @@ export function spliceText(xml, p, text) {
   });
   if (res !== nw) return null; // 조각 차례가 맞지 않으면 통째로
   for (const k of p.kids) if (local(k) === 'linesegarray') edits.push({ s: k.s, e: k.e, x: '' });
-  let out = xml.slice(p.s, p.e);
-  for (const ed of edits.sort((x, y) => y.s - x.s)) out = out.slice(0, ed.s - p.s) + ed.x + out.slice(ed.e - p.s);
-  return out;
+  return edits;
 }
 
 /* 첫 글자 모양으로 글을 통째로(hwpx-form setText — 탭·줄바꿈은 한글 요소로) */
@@ -143,15 +149,15 @@ export function writeHwpx(form, edits = {}) {
     const after = (ed.after || []).filter(a => a && String(a.text == null ? '' : a.text).trim());
     const text = ed.text != null ? String(ed.text) : null, changed = text != null && text !== l.text;
     if (!ed.del && !changed && !after.length) return;
-    let out;
-    if (ed.del) out = l.inBox || hasAny(p, KEEP) ? setWhole(xml, p, '') : '';
-    else if (changed) { const sp = spliceText(xml, p, text); out = sp != null ? sp : setWhole(xml, p, text); }
-    else out = xml.slice(p.s, p.e);
-    for (const a of after) {
-      const t = a.tpl != null && L[a.tpl] && L[a.tpl].sec === l.sec ? L[a.tpl] : l;
-      out += clonePara(xml, t.node, String(a.text), next++);
+    const keep = ed.del && (l.inBox || hasAny(p, KEEP)), whole = x => per[l.sec].push({ s: p.s, e: p.e, x });
+    if (ed.del && !keep) whole('');
+    else if (ed.del || changed) {
+      // 표·글상자가 걸린 문단의 글을 비울 때도 글자 조각만(그 안에서 고친 줄이 함께 남게)
+      const sp = ed.del && !hasAny(p, ['subList']) ? null : spliceEdits(xml, p, ed.del ? '' : text);
+      if (sp) per[l.sec].push(...sp); else whole(setWhole(xml, p, ed.del ? '' : text));
     }
-    per[l.sec].push({ s: p.s, e: p.e, x: out });
+    const add = after.map(a => clonePara(xml, (a.tpl != null && L[a.tpl] && L[a.tpl].sec === l.sec ? L[a.tpl] : l).node, String(a.text), next++)).join('');
+    if (add) per[l.sec].push({ s: p.e, e: p.e, x: add });
   });
   const outXml = secXml.map((xml, si) => {
     const ok = [];

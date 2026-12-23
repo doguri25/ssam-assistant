@@ -6,7 +6,7 @@ import { onEnter, go } from '../../core/shell.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
 import { toast, copyText } from '../../core/ui.js';
-import { readText } from '../../core/files.js';
+import { readText, fileMessage } from '../../core/files.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
 import { keepFiles } from '../../core/keep-files.js';
 import { schoolYearOf } from '../../core/calendar.js';
@@ -147,7 +147,7 @@ export function render() {
           <textarea class="field" id="msgPaste" rows="4" placeholder="공문·계획 글을 붙여 넣거나, 파일(한글·PDF·사진)을 여기에 끌어 놓으세요">${esc(M.paste)}</textarea>
           <div class="row"><button class="btn primary" type="button" data-msg="read"${M.busy ? ' disabled' : ''}>${M.busy ? '<span class="spin"></span>읽는 중…' : '쪽지 쓰기'}</button>
             <button class="btn text" type="button" data-msg="pick">파일 고르기</button>
-            <input type="file" id="msgFile" multiple hidden accept=".hwp,.hwpx,.pdf,.txt,.png,.jpg,.jpeg,.webp"><span class="muted" id="msgState" role="status">${esc(M.msg)}</span></div>
+            <input type="file" id="msgFile" multiple hidden accept=".hwp,.hwpx,.pdf,.docx,.txt,.png,.jpg,.jpeg,.webp"><span class="muted" id="msgState" role="status">${esc(M.msg)}</span></div>
           ${aiNoteHTML('글은 명단·전화번호가 적힌 줄을 빼고 보내요. 스캔·사진은 가릴 수 없어 그림 그대로 AI로 가요. 보내는 사람은 보내지 않아요.')}</div>
         <h3>붙임</h3>${attachHTML(x)}${filesHTML()}
         <h3>칸</h3>${fieldsHTML(x.m)}
@@ -250,17 +250,18 @@ async function readJob(x, tok, paste, files) {
   const here = () => tok === readTok && cur() === x; // 읽는 동안 다른 쪽지로 옮기지 않았나
   reading = x; readingTok = tok;
   try {
-    const texts = paste.trim() ? [paste] : [], images = [];
+    const texts = paste.trim() ? [paste] : [], images = [], bad = []; // bad: 읽지 못한 파일(말없이 빠지지 않게)
     let pages = 0; // 넣은 스캔·사진 쪽 수(넉 쪽까지만 보냄)
     for (const f of files) {
-      let t = '';
-      if (!IMAGE.test(f.name || '')) { try { t = await readText(f); } catch (e) { t = ''; } }
+      let t = '', why = '', had = pages;
+      if (!IMAGE.test(f.name || '')) { try { t = await readText(f); } catch (e) { why = (e && e.code) || 'READ_FAILED'; } }
       if (String(t).trim()) texts.push(t);
       else if (images.length >= 4) pages++;
       else if (SS().files && SS().files.toImages) { try { const p = await SS().files.toImages(f); pages += p.length; images.push(...p.slice(0, 4 - images.length)); } catch (e) {} }
+      if (!String(t).trim() && pages === had) bad.push([`${f.name}(${why ? fileMessage(why) : '글이 없어요'})`, why]);
     }
     const c = cleanSheet(texts.join('\n\n'));
-    if (!c.text && !images.length) throw { code: 'empty' };
+    if (!c.text && !images.length) throw { code: 'empty', bad: bad.map(b => b[0]) };
     if (here()) setState('AI가 쪽지 칸을 찾는 중…');
     const v = await ai.generateJSON(messagePrompt(c.text, { nImages: images.length }), { images, task: 'message', valid: o => !!o && typeof o === 'object' && !Array.isArray(o) });
     // 선생님이 고친 칸은 그대로, 본문을 손으로 고쳤으면 본문도 그대로([칸으로 다시 맞추기])
@@ -278,12 +279,15 @@ async function readJob(x, tok, paste, files) {
     const img = images.length ? ` · 스캔·사진 ${images.length}쪽은 그림 그대로 AI로 보냈어요${pagesNote(pages, 4)}` : '';
     // 여러 파일을 넣어 글이 길면 뒤쪽은 읽지 않음 — 말없이 빠지지 않게
     const long = c.text.length > MAX_TEXT ? ` · 글이 길어 앞 ${MAX_TEXT.toLocaleString('ko-KR')}자까지만 읽었어요` : '';
-    if (cut) toast(`쪽지를 썼어요 · ${cut}(AI로 보내지 않았어요)${img}${long}${kept}`, 6000);
+    // 압축 파일·발표 자료처럼 붙임으로만 넣은 것(읽지 못하는 형식)은 알리지 않음
+    const miss = bad.filter(b => b[1] !== 'UNSUPPORTED').map(b => b[0]), no = miss.length ? ` · 읽지 못한 파일: ${miss.join(', ')}` : '';
+    if (no) toast(`쪽지를 썼어요${no}${cut ? ` · ${cut}(AI로 보내지 않았어요)` : ''}${img}${long}${kept}`, 9000);
+    else if (cut) toast(`쪽지를 썼어요 · ${cut}(AI로 보내지 않았어요)${img}${long}${kept}`, 6000);
     else toast(`쪽지를 썼어요. 칸과 본문을 확인해 주세요${img}${long}${kept}`, img || long ? 6000 : 4000);
   } catch (e) {
     if (!here()) return;
     M.busy = false; M.msg = '';
-    toast(e && e.code === 'empty' ? '글을 읽지 못했어요. 글을 붙여 넣어 주세요.' : e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요. 다시 눌러 주세요.' : ai.errorMessage(e && e.code, e), 6000);
+    toast(e && e.code === 'empty' ? (e.bad && e.bad.length ? `읽지 못한 파일: ${e.bad.join(', ')}` : '글을 읽지 못했어요. 글을 붙여 넣어 주세요.') : e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요. 다시 눌러 주세요.' : ai.errorMessage(e && e.code, e), 6000);
   } finally { if (reading === x) reading = null; }
   live();
 }

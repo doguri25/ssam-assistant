@@ -1492,6 +1492,51 @@ function patchTo(obj, from, to) {
     else obj[k] = v;
   }
 }
+/* 칸마다 통째로: 이 창이 바꾼 칸은 이 창 것, 나머지는 다른 창 것 */
+function mergeFlat(mine, base, theirs) {
+  const m = mine || {}, b = base || {}, t = theirs || {}, out = { ...m };
+  for (const k of Object.keys(t)) if (eqJ(m[k], b[k])) out[k] = t[k];
+  return out;
+}
+/* 채점 기록 합치기(GRStore.body 모양 셋) → 이 창의 기록에 다른 창이 고친 학생을 들여온 것.
+   칸은 함께 다니는 것끼리(점수와 근거 · 메모 · 수준 · 평어와 사용함 표시) 바꾼 창의 것으로, 둘 다 바꿨으면 이 창 것. own: 제목·기준·설정은 이 창 것 그대로(채점하는 중 · 전담은 묶음에서 맞춤) */
+const GR_PARTS = [['score', 'score0', 'evidence', 'strengths', 'improve', 'unreadable', 'rb', 'rbBase', 'rv'], ['summary', 'memo', 'given'], ['level', 'manual'], ['text', 'ev', 'trv', 'trvd', 'd'], ['stale'], ['skip'], ['no']];
+function grMergeStu(m, b, t) {
+  const of = (o, ks) => ks.map(k => (/^score/.test(k) ? o[k] ?? null : o[k] || null)), out = { ...m };
+  let from = m;
+  for (const ks of GR_PARTS) {
+    if (eqJ(of(t, ks), of(b, ks)) || !eqJ(of(m, ks), of(b, ks))) continue;
+    for (const k of ks) { if (t[k] === undefined) delete out[k]; else out[k] = t[k]; }
+    if (ks[0] === 'text') from = t;
+  }
+  if (out.text && from.level !== out.level) out.stale = 1; // 글은 한 창, 수준은 다른 창에서 바꿈 → 다시 쓸 평어
+  return out;
+}
+function grMerge(mine, base, theirs, own = false) {
+  const by = l => new Map(l.map(s => [s.id, s])), M = by(mine.students), B = by(base.students), T = by(theirs.students || []);
+  const slot = s => !!s.skip && !s.text && s.score == null, students = [];
+  // 같은 번호를 두 창이 다른 학생 칸으로 만들었으면(빈 자리 ↔ 결석 · 새로 넣은 학생) 한 칸만
+  const other = new Map([...T.values()].filter(s => !M.has(s.id) && s.no > 0).map(s => [s.no, s])), used = new Set();
+  for (const m of mine.students) {
+    const t = T.get(m.id), b = B.get(m.id);
+    if (t) { students.push(b ? grMergeStu(m, b, t) : m); continue; }
+    const o = m.no > 0 ? other.get(m.no) : null, same = b && !m.n && eqJ({ ...m, n: 0 }, { ...b, n: 0 }); // 평가지를 든 학생(n)은 이 창 것
+    if (o) { used.add(o.id); students.push((same && !B.has(o.id)) || (!b && !m.n && slot(m) && !slot(o)) ? o : m); }
+    else if (!same) students.push(m); // 고치지 않은 학생을 다른 창이 뺐으면 뺌
+  }
+  for (const t of T.values()) if (!M.has(t.id) && !B.has(t.id) && !used.has(t.id)) students.push(t);
+  students.sort((x, y) => (!(x.no > 0) - !(y.no > 0)) || x.no - y.no);
+  const keys = own ? [] : ['title', 'unitId', 'criteria', 'critDocs', 'refs', 'rubric', 'aiUse', 'calibrated'], pick = o => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+  const st = own ? { absent: (theirs.settings || {}).absent || [] } : theirs.settings;
+  return { ...mine, ...mergeFlat(pick(mine), pick(base), pick(theirs)), settings: mergeFlat(mine.settings, base.settings, st), students };
+}
+/* 전담 묶음 합치기: 공통 칸은 칸마다, 반은 gid마다. 두 창이 같은 이름의 반을 따로 더했으면 먼저 저장한 것 하나 */
+function jdMerge(mine, base, theirs) {
+  const by = o => new Map((o.classes || []).map(c => [c.gid, c])), B = by(base), T = by(theirs), bans = new Set(theirs.classes.map(c => c.ban));
+  const classes = mine.classes.filter(c => T.has(c.gid) || (!bans.has(c.ban) && !eqJ(c, B.get(c.gid)))).map(c => (T.has(c.gid) ? mergeFlat(c, B.get(c.gid), T.get(c.gid)) : c));
+  const had = new Set(mine.classes.map(c => c.gid));
+  return { ...mergeFlat(mine, base, theirs), cur: mine.cur, settings: mergeFlat(mine.settings, base.settings, theirs.settings), classes: [...classes, ...theirs.classes.filter(c => !had.has(c.gid) && !B.has(c.gid))] };
+}
 /* st: { key, obj: 화면이 쓰는 객체, body(): 저장할 글, theirs(b, base): 읽은 글을 저장할 글 모양으로 } → 다른 창 것을 들여왔으면 true */
 function pullOther(st) {
   if (Store.mode !== 'local' || !st.base) return false;
@@ -2318,9 +2363,9 @@ function pyData() {
   return { subs, sub, map };
 }
 // 그 학생의 지금 글(고른 출처, 없으면 글이 있는 첫 출처)
-function pyCur(map, no) {
+function pyCur(map, no, sub = PYR.sub) {
   const xs = map.get(no) || [];
-  const k = PYR.pick[`${PYR.sub}:${no}`];
+  const k = PYR.pick[`${sub}:${no}`];
   return xs.find(x => x.key === k) || xs.find(x => x.text.trim()) || xs[0] || null;
 }
 const pyGrStu = x => { const r = (PYR.recs || []).find(y => y.id === x.gid); return r ? r.students.find(s => s.id === x.sid) : null; };
@@ -2393,6 +2438,16 @@ async function pySave(x, text, ev, { ai = false, sub = PYR.sub, no = PYR.sel } =
   }
   return true;
 }
+/* 직접 고치던 글을 둔 채 다른 학생·교과로 옮기거나 나이스 복사·다시 쓰기를 누르면 먼저 저장 → 저장하지 못했으면 false(그대로 머묾) */
+async function pyKeep(quiet) {
+  const ta = $('#pyEdit'), one = v => String(v || '').replace(/\s+/g, ' ').trim();
+  if (!ta || S.mode !== 'pyeongeo' || !PYR.recs || !REC()) return true;
+  const no = PYR.sel, x = pyCur(pyData().map, no), v = one(ta.value);
+  if (!x || !v || v === one(x.text)) return true;
+  const ok = await pySave(x, v, x.ev);
+  if (!quiet) toast(ok ? `${no}번 고친 글을 저장했어요` : '고치던 글을 저장하지 못했어요. 그 글을 쓰는 중인지 확인해 주세요');
+  return ok;
+}
 async function pyOneSentence(x, { row = -1, add = '' } = {}) {
   const R = REC(); if (!R || !x || PYR.busyRow) return;
   if (!engineReady()) { openSettings(); return; }
@@ -2426,10 +2481,12 @@ function pyNeisNos(nos) {
   return Array.from({ length: max }, (_, i) => i + 1).filter(n => !ex.has(n));
 }
 function pyNeisSrc(map) {
-  const marks = [];
-  return { key: 'py', what: '교과 평어', field: '교과 학습 발달 상황', title: pySubName(PYR.sub),
-    text: id => { const x = pyCur(map, +id); return x ? x.text.trim() : ''; }, no: id => +id,
-    mark: id => { const x = pyCur(map, +id); if (x && x.src === 'gr' && x.text.trim()) marks.push(x); },
+  const marks = [], sub = PYR.sub; let nos = pyNeisNos([...map.keys()]).map(String);
+  // 같은 교과를 보는 동안은 지금 글·명단으로(다른 교과로 옮기면 준비한 때의 것 그대로)
+  const list = () => { if (PYR.recs && PYR.sub === sub) { map = pyData().map; nos = pyNeisNos([...map.keys()]).map(String); } return nos; };
+  return { key: 'py', what: '교과 평어', field: '교과 학습 발달 상황', title: pySubName(sub), list,
+    text: id => { const x = pyCur(map, +id, sub); return x ? x.text.trim() : ''; }, no: id => +id,
+    mark: id => { const x = pyCur(map, +id, sub); if (x && x.src === 'gr' && x.text.trim()) marks.push(x); },
     saved: () => { const xs = marks.splice(0); PYR.markQ = PYR.markQ.then(() => pyMarkUsed(xs)).catch(() => {}).then(() => { if (S.mode === 'pyeongeo' && !PYR.edit) renderPyRec(); }); } };
 }
 /* 나이스에 넣은 채점 평어에 사용함 표시: 기록마다 한 번 읽고 한 번 씀(학생마다 따로 쓰면 마지막 학생만 남음). 그새 글이 바뀐 학생은 표시하지 않음 */
@@ -2451,9 +2508,10 @@ async function pyMarkUsed(xs) {
 document.addEventListener('click', async e => {
   const t = e.target; if (!t || !t.closest) return;
   const pv = t.closest('[data-pyv]');
-  if (pv && evalShown() && S.mode === 'pyeongeo') { PYR.view = pv.dataset.pyv; PYR.edit = false; if (PYR.view === 'stu') PYR.recs = null; renderAll(); window.scrollTo && window.scrollTo(0, 0); return; }
+  if (pv && evalShown() && S.mode === 'pyeongeo') { if (!(await pyKeep())) return; PYR.view = pv.dataset.pyv; PYR.edit = false; if (PYR.view === 'stu') PYR.recs = null; renderAll(); window.scrollTo && window.scrollTo(0, 0); return; }
   if (S.mode !== 'pyeongeo' || !evalShown() || !t.closest('#pyRecView')) return;
   const R = REC(); if (!R || !PYR.recs) return;
+  if ($('#pyEdit') && t.closest('[data-pystu],[data-pycand],[data-py="next"],[data-py="neis"],[data-py="redo"]')) { if (!(await pyKeep())) return; PYR.edit = false; }
   const { map } = pyData(), x = pyCur(map, PYR.sel);
   const stu = t.closest('[data-pystu]'); if (stu) { PYR.sel = +stu.dataset.pystu; PYR.edit = false; renderPyRec(); return; }
   const cand = t.closest('[data-pycand]'); if (cand) { PYR.pick[`${PYR.sub}:${PYR.sel}`] = cand.dataset.pycand; PYR.edit = false; renderPyRec(); return; }
@@ -2472,7 +2530,7 @@ document.addEventListener('click', async e => {
   else if (a === 'cancel') { PYR.edit = false; renderPyRec(); }
   else if (a === 'save' && x) { const v = ($('#pyEdit') || {}).value || ''; if (await pySave(x, v, x.ev)) { PYR.edit = false; toast('고친 글을 저장했어요'); } else toast('저장하지 못했어요'); renderPyRec(); }
   else if (a === 'copy' && x) copyText(x.text).then(ok => toast(ok ? `${PYR.sel}번 교과 평어를 복사했어요` : '복사가 막혔어요.'));
-  else if (a === 'neis') neisCopyAll(pyNeisSrc(map), pyNeisNos(nos).map(String));
+  else if (a === 'neis') { const src = pyNeisSrc(map); renderPyRec(); neisCopyAll(src, src.list); }
   else if (a === 'redo' && x) {
     if (x.src === 'unit') { R.pyOpenUnit(PYR.sub, PYR.sel); toast('단원평가 결과에서 [평어 쓰기]로 다시 써요', 4000); }
     // 채점·평어를 쓰는 중이면 열지도 옮겨 가지도 않음(하던 채점과 올린 평가지가 그대로 남게)
@@ -2480,8 +2538,8 @@ document.addEventListener('click', async e => {
     else { if (x.gid !== GR.id) await grOpenHistory(x.gid); if (GR.id !== x.gid) return; setMode('gr'); const s = grStudent(x.sid); if (s) { if (s.level && s.status === 'done' && !grBusy()) { s.stale = true; grWrite([s.id]); toast(`${s.no}번 평어를 다시 써요`); } } }
   }
 });
-document.addEventListener('change', e => {
-  if (e.target && e.target.id === 'pySubject' && S.mode === 'pyeongeo') { PYR.sub = e.target.value; PYR.edit = false; PYR.sel = 0; renderPyRec(); }
+document.addEventListener('change', async e => {
+  if (e.target && e.target.id === 'pySubject' && S.mode === 'pyeongeo') { const to = e.target.value; if (!(await pyKeep())) { e.target.value = PYR.sub; return; } PYR.sub = to; PYR.edit = false; PYR.sel = 0; renderPyRec(); }
 });
 /* 다른 탭(기재 점검·평가지 채점 등)에 갔다 돌아오면 학생별 글을 다시 읽어 그림 — 옛 글을 보이다가 [직접 고치기]·[문장 빼기]로 그 옛 글을 저장해
    그새 고친 글을 되돌리지 않게. 직접 고치는 중이면 그대로 둠(치던 글을 지키려고) */
@@ -3197,7 +3255,10 @@ function onClassChange(from) {
   // 평가지 채점: 예외 번호를 같이 씀 (채점을 시작하기 전이면 번호를 다시 매김)
   if (from !== 'gr' && !JD.on && (GR.settings.except || []).join(',') !== CLASS.except.join(',')) {
     GR.settings.except = CLASS.except.slice();
-    if (GR.students.length && !GR.students.some(s => s.status === 'done' || s.text)) grRenumber();
+    // 채점한 뒤라도 평가지가 올라와 있으면 채점 화면에서 결번을 넣을 때처럼 번호를 다시 매김(안 그러면 그 번호 학생 글만 빠지고 뒤 학생은 밀린 채로 남음)
+    const had = GR.students.some(s => s.status === 'done' || s.text);
+    if (GR.students.length && !had) grRenumber();
+    else if (had && !grBusy() && !GR.settings.byNo && GR.students.some(s => s.pages.length)) { grRenumber(); GRStore.save(); }
     Store.lsSet('ssam:grset', GR.settings);
     if (S.mode === 'gr') renderGR();
   }
@@ -3450,6 +3511,16 @@ function hkEvMerged(s, r) {
   const fresh = hkEvList(s).filter(e => !base.some(b => b.label === e.label)).map(e => ({ ...e, id: 'm' + ++n }));
   return [...base, ...fresh];
 }
+/* 직접 고치던 글(치는 동안은 draft)을 그 후보의 글로 — [고친 내용 저장]을 누르지 않고 복사·나이스·길게를 누르거나 창을 닫아도 예전 글이 쓰이지 않게.
+   비운 칸은 [고친 내용 저장]을 눌렀을 때만(empty) */
+function hkKeep(r, empty) {
+  if (!r || r.draft == null) return false;
+  const t = r.draft.replace(/\s*\n+\s*/g, ' ').trim(), moved = t !== r.t;
+  if (!t && !empty) return false;
+  if (moved) delete r.rv;
+  r.t = t; delete r.draft;
+  return moved;
+}
 /* 고른 글(다 씀)은 하나만: 다른 후보를 다시 고르면 앞서 고른 표시는 지움 */
 const hkUse = (s, r) => { s.results.forEach(x => { x.d = x === r ? 1 : 0; }); s.done = 1; s.err = ''; };
 /* 나이스 차례로 복사: 학생마다 지금 글(고른 후보, 없으면 가운데 후보) — 넣은 글은 고른 글(다 씀)로 */
@@ -3651,10 +3722,12 @@ async function hkAdjust(id, idx, dir) {
   const s = hkStudent(id); const r = s && s.results[idx]; if (!r) return;
   if (!engineReady()) { openSettings(); return; }
   r.busy = 1; renderHKEditor();
+  const before = r.t;
   try {
     const list = hkEvList(s);
     const out = await hkCall(hkFixPrompt(s, r.t, dir, list));
     const c = hkParse(out, list, true)[0];
+    if (r.t !== before || r.draft != null) { toast('그새 글을 직접 고쳐서 AI가 고친 글은 넣지 않았어요', 4000); return; }
     // 고친 글은 아직 쓰지 않았으니 사용함을 지우고, 쓴 글이 하나도 남지 않으면 학생도 완료가 아님(지울 때처럼).
     // 근거는 고친 글의 문장으로 새로(짧게 고치며 잘린 문장은 빠짐, 근거 없이 온 답이면 근거 표시 없음)
     if (c) { const o = hkOut(c, list, dir !== 'longer'); r.t = o.t; if (o.ev) r.ev = o.ev; else delete r.ev; r.d = 0; delete r.rv; if (!s.results.some(x => x.d)) s.done = 0; }
@@ -3885,7 +3958,7 @@ document.addEventListener('click', e => {
     const s = hkStudent(HK.sel); const i = +rb.dataset.i; const r = s && s.results[i]; if (!r) return;
     const a = rb.dataset.hkr;
     if (a === 'edit') {
-      if (r.edit) { const v = r.draft != null ? r.draft : r.t, nt = v.replace(/\s*\n+\s*/g, ' ').trim(); if (nt !== r.t) delete r.rv; r.t = nt; delete r.draft; delete r.edit; HKStore.save(); renderHKList(); }
+      if (r.edit) { hkKeep(r, true); delete r.edit; HKStore.save(); renderHKList(); }
       else r.edit = 1;
       renderHKEditor(); if (r.edit) { const ta = document.querySelector(`[data-edit="${i}"]`); ta && ta.focus(); }
     } else if (a === 'del') { s.results.splice(i, 1); delete HK.cand[s.id]; if (!s.results.some(x => x.d)) s.done = 0; HKStore.save(); renderHKEditor(); renderHKList(); }
@@ -3909,7 +3982,7 @@ document.addEventListener('click', e => {
     const b = document.querySelector(`#hkList [data-hkstu="${CSS.escape(n.id)}"]`); if (b) b.scrollIntoView({ block: 'nearest' });
     const top = $('#hkEditor'); if (top) top.scrollTop = 0;
   }
-  else if (act === 'neis') neisCopyAll(HK_NEIS_SRC, hkShown().map(s => s.id));
+  else if (act === 'neis') neisCopyAll(HK_NEIS_SRC, () => hkShown().map(s => s.id));
   else if (act === 'traits') { const g = document.querySelector('#hkEditor .kw-groups'); if (g) { g.scrollIntoView({ block: 'center', behavior: 'smooth' }); const sm = g.querySelector('summary'); if (sm) sm.focus({ preventScroll: true }); } }
   else if (act === 'gen') {
     const s = hkStudent(HK.sel); if (!s) return;
@@ -3957,6 +4030,8 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (S.mode !== 'hk' || !evalShown()) return;
   const id = e.target.id;
+  // 고치던 칸을 떠나면(다른 단추를 누르면) 그 글로 — 칸은 다시 그리지 않음(누른 단추가 사라지지 않게)
+  if (e.target.dataset && e.target.dataset.edit) { const s = hkStudent(HK.sel); if (s && hkKeep((s.results || [])[+e.target.dataset.edit])) HKStore.save(); return; }
   if (id === 'hkMin' || id === 'hkMax') {
     let mn = Math.max(20, +$('#hkMin').value || 0), mx = Math.max(40, +$('#hkMax').value || 0);
     if (mn >= mx) { if (id === 'hkMin') mx = mn + 50; else mn = Math.max(20, mx - 50); }
@@ -4033,6 +4108,7 @@ function hkBulkPut(rows, names, over) {
 
 /* ---------- 탭 바꾸기 ---------- */
 function setMode(m) {
+  if (m !== 'pyeongeo') pyKeep();
   S.mode = m;
   try { localStorage.setItem('ssam:mode', m); } catch (e) {}
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m));
@@ -4063,9 +4139,10 @@ const GR = {
 };
 const LV_KEYS = ['top', 'high', 'mid', 'low'];
 // 나이스에 차례로 붙여넣기 상태 (아래 「전체복사」 부분에서 씀)
-const NEIS = { open: false, state: 'idle', src: null, ids: [], from: 0, job: null, seq: 0, done: 0, total: 0, until: 0, reason: '', msg: '', note: '', stopping: false, timer: null, listening: false, rearmT: null };
+const NEIS = { open: false, state: 'idle', src: null, ids: [], nos: [], list: null, changed: false, from: 0, job: null, seq: 0, done: 0, total: 0, until: 0, reason: '', msg: '', note: '', stopping: false, timer: null, listening: false, rearmT: null };
 // state: arming 준비 중 · armed Ctrl+V 기다림 · running 붙여넣는 중 · end 끝 · expired 시간 지남 · error 오류
-// job: 앱이 실제로 준비해 둔 것 { gen, ids, from } — 진행 알림은 이것과 번호(gen)가 맞을 때만 반영
+// list: 지금 넣을 학생 목록을 다시 셈(결석·결번을 넣거나 명단이 바뀌면 달라짐) · nos: 준비한 때의 번호
+// job: 앱이 실제로 준비해 둔 것 { gen, ids, nos, from } — 진행 알림은 이것과 번호(gen)가 맞을 때만 반영
 ICON.upload = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 14.5l3-3 3 3"/></svg>';
 
 /* ---------- 저장 ---------- */
@@ -4079,14 +4156,34 @@ const GRStore = {
       ...(GR.rubric ? { rubric: GR.rubric } : {}),
       ...(GR.aiUse ? { aiUse: { at: +GR.aiUse.at || 0, sent: +GR.aiUse.sent || 0, cached: +GR.aiUse.cached || 0, out: +GR.aiUse.out || 0 } } : {}),
       // 채점에서 뺀 학생도 번호 자리를 지키도록 저장 (나이스에 차례로 붙여넣을 때 칸이 밀리지 않게)
-      students: GR.students.map(s => ({
-        id: s.id, no: s.no, n: s.pages.length, skip: s.skip ? 1 : 0, score: s.score ?? null, score0: s.score0 ?? s.score ?? null, level: s.level || null, manual: s.manual ? 1 : 0,
-        summary: s.summary || '', evidence: s.evidence || [], strengths: s.strengths || '', improve: s.improve || '',
-        unreadable: s.unreadable ? 1 : 0, text: s.text || '', d: s.d ? 1 : 0, stale: s.stale ? 1 : 0,
-        ...(s.trv ? { trv: s.trv } : {}), ...(s.trvd ? { trvd: 1 } : {}), ...(s.rv ? { rv: s.rv } : {}), ...(s.ev && s.text ? { ev: s.ev } : {}),
-        ...(s.rb && s.rb.length ? { rb: s.rb } : {}), ...(s.rbBase != null ? { rbBase: s.rbBase } : {}), ...(s.given ? { given: 1 } : {}), ...(s.memo ? { memo: 1 } : {})
-      }))
+      students: GR.students.map(s => this.stu(s, s.pages.length))
     };
+  },
+  stu: (s, n) => ({
+    id: s.id, no: s.no, n, skip: s.skip ? 1 : 0, score: s.score ?? null, score0: s.score0 ?? s.score ?? null, level: s.level || null, manual: s.manual ? 1 : 0,
+    summary: s.summary || '', evidence: s.evidence || [], strengths: s.strengths || '', improve: s.improve || '',
+    unreadable: s.unreadable ? 1 : 0, text: s.text || '', d: s.d ? 1 : 0, stale: s.stale ? 1 : 0,
+    ...(s.trv ? { trv: s.trv } : {}), ...(s.trvd ? { trvd: 1 } : {}), ...(s.rv ? { rv: s.rv } : {}), ...(s.ev && s.text ? { ev: s.ev } : {}),
+    ...(s.rb && s.rb.length ? { rb: s.rb } : {}), ...(s.rbBase != null ? { rbBase: s.rbBase } : {}), ...(s.given ? { given: 1 } : {}), ...(s.memo ? { memo: 1 } : {})
+  }),
+  /* 두 창 맞춤: 기록마다 이 창이 마지막으로 읽거나 쓴 것 { raw: 저장된 글, b: 그 기록 } */
+  seen: new Map(),
+  saw(id, b) {
+    if (Store.mode !== 'local' || !id) return;
+    this.seen.set(id, { raw: rawOf('ssam:gr:' + id), b: JSON.parse(JSON.stringify({ settings: {}, ...b, students: ((b && b.students) || []).map(s => this.stu(s, s.n || 0)) })) });
+  },
+  /* 이 창의 기록(mine)에 그새 다른 창이 고친 것을 합침. 지금 연 기록이면 화면의 학생에도 → { b, hit: 들여온 것이 있음 } */
+  merged(id, mine) {
+    const was = this.seen.get(id), raw = was && rawOf('ssam:gr:' + id);
+    if (!raw || raw === was.raw) return { b: mine, hit: false };
+    let t; try { t = JSON.parse(raw); } catch (e) { return { b: mine, hit: false }; }
+    if (!t || !Array.isArray(t.students)) return { b: mine, hit: false };
+    t = { ...t, students: t.students.map(s => this.stu(s, s.n || 0)) };
+    const open = id === GR.id, own = grBusy() || !!(open ? jdClass() : t.jd), b = JSON.parse(JSON.stringify(grMerge(mine, was.b, t, own)));
+    this.saw(id, own ? { ...was.b, settings: { ...was.b.settings, absent: (t.settings || {}).absent || [] }, students: t.students } : t);
+    const hit = !eqJ(b, mine);
+    if (hit && open) grTakeOther(mine, b);
+    return { b, hit };
   },
   save() {
     if (JD.set) jdSaveSoon(); // 전담: 제목·기준·설정은 묶음에
@@ -4098,12 +4195,16 @@ const GRStore = {
     this.t = null;
     // 부른 그때의 기록을 씀 (「새 채점」·다른 기록 열기로 GR이 바뀌기 전에 미뤄 둔 저장을 먼저 함)
     if (!GR.id) return;
-    const id = GR.id, body = this.body();
+    const id = GR.id; let body = this.body();
     await storeReady;
     if (Store.mode === 'db') writeDoc(Store.base() + '/g_' + id, body);
     else if (Store.mode === 'local') {
+      if (GR.id === id) body = this.body();
+      const m = this.merged(id, body);
+      if (GR.id === id && m.hit) { body = this.body(); renderGRSoon(); } else body = m.b;
+      if (JD.recs.has(id)) JD.recs.set(id, body);
       // 오래된 채점 기록도 말없이 지우지 않음 (저장 공간이 차면 알림이 뜨고, 선생님이 목록에서 지움)
-      if (this.put(id, body)) this.putLeft();
+      if (this.put(id, body)) { this.saw(id, body); this.putLeft(); }
     }
     this.list();
   },
@@ -4141,7 +4242,7 @@ const GRStore = {
   async del(id) {
     await storeReady;
     if (Store.mode === 'db') { try { await cap.db.doc(Store.base() + '/g_' + id).delete(); } catch (e) {} }
-    else { this.left.delete(id); try { localStorage.removeItem('ssam:gr:' + id); } catch (e) {} Store.lsSet('ssam:grs', Store.lsGet('ssam:grs', []).filter(x => x !== id)); this.putLeft(); }
+    else { this.left.delete(id); this.seen.delete(id); try { localStorage.removeItem('ssam:gr:' + id); } catch (e) {} Store.lsSet('ssam:grs', Store.lsGet('ssam:grs', []).filter(x => x !== id)); this.putLeft(); }
     this.list();
   }
 };
@@ -4185,13 +4286,42 @@ function jdLoadSets() {
   JD.sets = (Array.isArray(ids) ? ids : []).map(id => (JD.set && JD.set.id === id ? JD.set : Store.lsGet('ssam:jd:' + id, null))).filter(b => b && Array.isArray(b.classes));
 }
 const jdSaveSoon = () => { clearTimeout(JD.t); JD.t = setTimeout(jdSave, 400); };
+const jdBody = () => {
+  const u = grUnit();
+  return JSON.parse(JSON.stringify({ ...JD.set, title: GR.title, unitId: GR.unitId, criteria: GR.criteria, critDocs: GR.critDocs.map(d => ({ name: d.name, text: d.text })),
+    settings: Object.fromEntries(JD_KEYS.map(k => [k, GR.settings[k]])), ...(u ? { unitName: u.elem || u.unit || '', unitSubject: u.subject } : {}) }));
+};
+/* 두 창 맞춤: 다른 창이 고친 제목·기준·비율·반을 이 창의 묶음과 화면에 합침(이 창이 고친 칸은 그대로) → 들여왔으면 true.
+   채점하거나 평어를 쓰는 중에는 기준이 도중에 바뀌지 않게 하지 않음(jdSave가 끝난 뒤에 다시) */
+const jdOther = () => { const raw = JD.set && JD.base && JD.base.id === JD.set.id ? rawOf('ssam:jd:' + JD.set.id) : null; return raw && raw !== JD.raw ? raw : ''; };
+function jdPull() {
+  const raw = jdOther(), set = JD.set;
+  if (!raw || grBusy()) return false;
+  let t; try { t = JSON.parse(raw); } catch (e) { return false; }
+  if (!t || !Array.isArray(t.classes)) return false;
+  const mine = jdBody(), all = jdMerge(mine, JD.base, t), c = jdClass(), n = GR.settings.pagesPer;
+  JD.raw = raw; JD.base = { ...JD.base, ...t };
+  if (eqJ(all, mine)) return false;
+  // 보고 있는 반을 다른 창이 뺐어도 평가지를 올려 둔 반이면 남김
+  if (c && GR.pages.length && !all.classes.some(x => x.gid === c.gid)) all.classes.push(mine.classes[set.cur]);
+  const own = new Map(set.classes.map(x => [x.gid, x]));
+  Object.assign(set, all, { classes: all.classes.map(x => Object.assign(own.get(x.gid) || {}, x)) });
+  for (const x of own.values()) if (!set.classes.includes(x)) { const m = JD.mem.get(x.gid); if (m) grFreePages(m.pages); JD.mem.delete(x.gid); JD.recs.delete(x.gid); GRStore.seen.delete(x.gid); }
+  for (const x of set.classes) if (!own.has(x.gid)) { const r = GRStore.local(x.gid); if (r) { JD.recs.set(x.gid, r); GRStore.saw(x.gid, r); } }
+  for (const k of ['title', 'unitId', 'criteria', 'critDocs']) if (!eqJ(all[k], mine[k])) GR[k] = JSON.parse(JSON.stringify(all[k]));
+  for (const k of JD_KEYS) if (!eqJ(all.settings[k], mine.settings[k])) GR.settings[k] = all.settings[k];
+  if (GR.settings.pagesPer !== n) { if (GR.pages.length && !jdKept()) grBuildStudents(); jdSplitOthers(); }
+  const at = set.classes.indexOf(c);
+  if (at >= 0) { set.cur = at; if (JD.open) jdFit(); }
+  else { set.cur = 0; clearTimeout(GRStore.t); GRStore.t = null; JD.open = false; jdBlank(null); if (set.classes.length) jdGo(0, { again: true }); }
+  return true;
+}
 function jdSave() {
   clearTimeout(JD.t); JD.t = null;
   const set = JD.set; if (!set) return;
-  const u = grUnit();
-  Object.assign(set, { title: GR.title, unitId: GR.unitId, criteria: GR.criteria, critDocs: GR.critDocs.map(d => ({ name: d.name, text: d.text })),
-    settings: JSON.parse(JSON.stringify(Object.fromEntries(JD_KEYS.map(k => [k, GR.settings[k]])))), ...(u ? { unitName: u.elem || u.unit || '', unitSubject: u.subject } : {}) });
-  if (Store.lsSet('ssam:jd:' + set.id, set)) JD.kept = set.id;
+  if (jdOther()) { if (grBusy()) { JD.t = setTimeout(jdSave, 1500); return; } if (jdPull()) renderGRSoon(); }
+  Object.assign(set, { ...jdBody(), classes: set.classes });
+  if (Store.lsSet('ssam:jd:' + set.id, set)) { JD.kept = set.id; JD.raw = rawOf('ssam:jd:' + set.id); JD.base = jdBody(); }
   const ids = Store.lsGet('ssam:jds', []);
   if (!ids.includes(set.id)) Store.lsSet('ssam:jds', [set.id, ...ids]);
   jdSyncRecs();
@@ -4200,12 +4330,13 @@ function jdSave() {
 function jdSyncRecs() {
   const base = grTitleText(), sub = jdSubject();
   for (const c of JD.set.classes) {
-    const b = c === jdClass() && JD.open ? null : JD.recs.get(c.gid);
+    const b = c === jdClass() && JD.open ? null : JD.recs.has(c.gid) && GRStore.local(c.gid);
     if (!b) continue;
     const title = `${base} · ${jdLabel(c)}`, st = b.settings || {}, jd = b.jd || {};
     if (b.title === title && (b.subject || '') === sub && (b.unitId || '') === GR.unitId && jd.count === c.count && (st.except || []).join() === c.except.join()) continue;
     Object.assign(b, { title, subject: sub, unitId: GR.unitId, jd: { set: JD.set.id, ban: c.ban, count: c.count }, settings: { ...st, except: c.except.slice() } });
-    GRStore.put(c.gid, b);
+    JD.recs.set(c.gid, b);
+    if (GRStore.put(c.gid, b)) GRStore.saw(c.gid, b);
   }
 }
 const jdMode = id => Store.lsSet('ssam:grmode', { jd: id || '', on: JD.on ? 1 : 0 });
@@ -4281,6 +4412,7 @@ async function jdGo(i, { quiet = false, again = false, run = false } = {}) {
         JD.recs.set(c.gid, b);
         GR.id = c.gid; GR.createdAt = b.createdAt || 0; GR.calibrated = !!b.calibrated;
         GR.settings.absent = grParseNos(((b.settings && b.settings.absent) || []).join(','));
+        GRStore.saw(c.gid, b);
         grPutRec(b);
         if (!jdKept()) GR.phase = 'setup';
       }
@@ -4329,7 +4461,8 @@ async function jdOpenSet(id, ban = '') {
   JD.set = b; JD.kept = id; JD.recs = new Map(); // kept: 저장소에 있는(있던) 묶음 — 그새 지워졌으면 창을 닫을 때 되살리지 않음(flushNow)
   Object.assign(GR, { title: b.title || '', unitId: b.unitId || '', criteria: b.criteria || '', critDocs: (b.critDocs || []).slice(), critImgs: JD.crit.get(id) || [] });
   if (b.settings) for (const k of JD_KEYS) if (b.settings[k] !== undefined) GR.settings[k] = JSON.parse(JSON.stringify(b.settings[k]));
-  for (const c of b.classes) { const r = GRStore.local(c.gid); if (r) JD.recs.set(c.gid, r); }
+  JD.raw = rawOf('ssam:jd:' + id); JD.base = jdBody();
+  for (const c of b.classes) { const r = GRStore.local(c.gid); if (r) { JD.recs.set(c.gid, r); if (!GRStore.seen.has(c.gid)) GRStore.saw(c.gid, r); } }
   jdMode(id); jdLoadSets();
   if (!b.classes.length) { jdBlank(null); return true; }
   const k = b.classes.findIndex(c => c.ban === ban);
@@ -4366,10 +4499,40 @@ const jdKeeps = s => !s.skip && (s.level || s.text || grGraded(s));
 const jdHasResult = () => !!jdClass() && GR.students.some(jdKeeps);
 /* 다른 화면(교과 평어 학생별·기재 점검)이 그 반 기록을 바로 고쳤을 때: 쥐고 있던 사본도 맞춤(다음 저장이 되돌리지 않게) */
 function jdSync(gid, b) {
-  if (JD.recs.has(gid)) JD.recs.set(gid, b);
+  if (JD.recs.has(gid) || (JD.set && JD.set.classes.some(c => c.gid === gid))) JD.recs.set(gid, b);
   // 평가지째 들고 있는 반, 또는 전담으로 온 사이 치워 둔 우리 반 화면
-  const m = JD.mem.get(gid) || (JD.one && JD.one.id === gid ? JD.one : null); if (!m) return;
-  for (const s of b.students || []) { const o = m.students.find(x => x.id === s.id); if (o) { o.text = s.text; o.d = s.d; if (s.ev) o.ev = s.ev; else delete o.ev; if (!s.trv) delete o.trv; } }
+  const m = JD.mem.get(gid) || (JD.one && JD.one.id === gid ? JD.one : null); if (!m || !m.id) return;
+  const out = (b.students || []).map(s => GRStore.stu(s, s.n || 0));
+  m.students = grPutStu(m.students, m.students.map(s => GRStore.stu(s, s.pages.length)), out);
+  if (b.settings && m.absent) m.absent = grParseNos((b.settings.absent || []).join(','));
+  GRStore.saw(gid, { ...b, students: out });
+}
+
+/* 채점 기록을 합친 것(b)에서 이 창의 기록(mine)과 달라진 곳만 화면의 학생에 옮김 — 채점·쓰는 중인 학생 객체는 바꾸지 않음 */
+function grPutStu(list, was, now) {
+  const L = new Map(list.map(s => [s.id, s])), W = new Map(was.map(s => [s.id, s]));
+  const out = now.map(t => {
+    const { n, ...r } = t, s = L.get(t.id), w = W.get(t.id), done = t.score != null || !!t.given;
+    const flag = { skip: !!t.skip, manual: !!t.manual, stale: !!t.stale, d: t.d ? 1 : 0 };
+    if (!s) return { ...r, ...flag, pages: [], status: done ? 'done' : 'idle' };
+    for (const k of new Set([...Object.keys(w || {}), ...Object.keys(r)])) {
+      if (k === 'n' || (w && eqJ(w[k], r[k]))) continue;
+      if (r[k] === undefined) delete s[k]; else s[k] = k in flag ? flag[k] : r[k];
+    }
+    if (!/^(run|queued)$/.test(s.status || '')) { if (done) { s.status = 'done'; s.err = ''; } else if (s.status === 'done') s.status = 'idle'; }
+    return s;
+  });
+  // 다른 창이 뺀 학생이라도 이 창에 평가지가 있으면 둠
+  const keep = new Set(now.map(t => t.id)), left = list.filter(s => !keep.has(s.id) && s.pages && s.pages.length);
+  return left.length ? [...out, ...left].sort((x, y) => (!(x.no > 0) - !(y.no > 0)) || x.no - y.no) : out;
+}
+function grTakeOther(mine, b) {
+  const same = k => eqJ(mine[k], b[k]);
+  GR.students = grPutStu(GR.students, mine.students, b.students);
+  if (!jdClass()) for (const k of ['title', 'unitId', 'criteria', 'critDocs', 'refs']) if (!same(k)) GR[k] = b[k];
+  for (const k of ['rubric', 'aiUse', 'calibrated']) if (!same(k)) GR[k] = b[k];
+  if (!same('settings')) GR.settings = b.settings;
+  if (GR.phase === 'done' || GR.phase === 'partial' || (GR.phase === 'setup' && jdKept())) GR.phase = grSinglePhase();
 }
 
 /* ---------- 겹치지 않게 ---------- */
@@ -4422,8 +4585,13 @@ function jdApply(items) {
 /* items: [{ ban, no, level, score, memo, absent }] — 반마다 나눠 넣고 보던 반으로 돌아옴 */
 async function jdPutLevels(items) {
   if (!JD.set || grBusy()) { toast('평어를 쓰는 중이에요. 끝난 뒤에 넣어 주세요'); return 0; }
-  const start = JD.set.cur, by = new Map(), done = [];
+  const set = JD.set, by = new Map(), done = [];
   for (const x of items) by.set(x.ban, [...(by.get(x.ban) || []), x]);
+  // 이미 평어를 썼거나 채점한 번호를 「결석」으로 넣으면 그 글·점수가 지워지므로 먼저 물음
+  const gone = set.classes.flatMap(c => { const ab = new Set((by.get(c.ban) || []).filter(x => x.absent).map(x => x.no)); return ((jdRec(c) || {}).students || []).filter(s => !s.skip && ab.has(s.no) && (s.text || (s.status === 'done' && !s.given))).map(s => `${JM().banLabel(c.ban)} ${s.no}번`); });
+  if (gone.length && !(await askSure({ title: '결석으로 바꿀까요?', text: `${gone.slice(0, 4).join(', ')}${gone.length > 4 ? ` 외 ${gone.length - 4}명` : ''}은 이미 쓴 평어나 점수가 있어요. 결석으로 넣으면 지워져요.`, ok: '결석으로 넣기' }))) return 0;
+  if (JD.set !== set || grBusy()) { toast('그새 화면이 바뀌어서 수준을 넣지 않았어요. 다시 넣어 주세요', 4000); return 0; }
+  const start = set.cur;
   for (const [ban, list] of by) {
     const i = JD.set.classes.findIndex(c => c.ban === ban);
     if (i >= 0 && await jdGo(i, { quiet: true })) { jdApply(list); done.push(...list); }
@@ -4565,7 +4733,7 @@ function jdBoxHTML(locked) {
     bare: !grUnit() && !GR.criteria.trim() && !GR.critDocs.length && !GR.critImgs.length }); // 평가 내용이 없으면 수준만으로 두루뭉술한 글이 됨
 }
 function jdEditBans() {
-  const J = JM(), set = JD.set;
+  const J = JM(), set = JD.set, shown = new Set(set ? set.classes.map(c => c.ban) : []);
   J.openBans({ classes: set ? set.classes : [], recs: set ? set.classes.map(jdRec) : [], onSave: async list => {
     if (!set) {
       const from = JD.sets[0] || {}, b = jdMake(list, { subject: '', settings: from.settings });
@@ -4573,6 +4741,8 @@ function jdEditBans() {
       await jdOpenSet(b.id); renderGR(); toast(`${list.length}개 반 ${J.studentCount(list)}명을 넣었어요`); return;
     }
     const cur = jdClass(), old = new Map(set.classes.map(c => [c.ban, c]));
+    // 시트를 여는 동안 다른 창이 더한 반은 뺀 것이 아니라 못 본 것 → 그대로 둠
+    for (const c of set.classes) if (!shown.has(c.ban) && !list.some(x => x.ban === c.ban)) list.push({ ban: c.ban, count: c.count, except: c.except });
     jdStash(); JD.open = false;
     for (const c of set.classes) if (!list.some(x => x.ban === c.ban)) { const m = JD.mem.get(c.gid); if (m) grFreePages(m.pages); JD.mem.delete(c.gid); JD.recs.delete(c.gid); await GRStore.del(c.gid); }
     const made = jdMake(list).classes;
@@ -4639,6 +4809,8 @@ let pdfP = null;
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); });
 }
+/* 글꼴이 들어 있지 않은 한글 PDF(견적서·공문 출력물에 흔함)는 한글 글자표(cmaps)가 있어야 글자가 보임 — 없으면 글자를 못 읽고 그림도 흰 종이가 되어 AI가 내용을 지어낼 수 있었음 */
+const openPdf = (lib, data) => lib.getDocument({ data, isEvalSupported: false, cMapUrl: 'vendor/pdfjs/cmaps/', cMapPacked: true }).promise;
 function loadPdfJs() {
   if (window.pdfjsLib && window.pdfjsWorker) return Promise.resolve(window.pdfjsLib);
   if (pdfP) return pdfP;
@@ -4691,7 +4863,7 @@ function whiteCanvas(w, h) {
 }
 async function readPdfPages(file, onPage) {
   const lib = await loadPdfJs();
-  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const doc = await openPdf(lib, new Uint8Array(await file.arrayBuffer()));
   const out = [];
   try {
     for (let i = 1; i <= doc.numPages; i++) {
@@ -4848,6 +5020,31 @@ function grRenumber() {
   const nos = grNumbers(GR.students.length);
   GR.students.forEach((s, i) => { s.no = nos[i]; });
   grPlaceAbsent();
+}
+/* 앱의 되묻는 창(core/ask.js) — 기다린 뒤에는 상태를 다시 볼 것 */
+const askSure = async o => (await import(new URL('core/ask.js', document.baseURI).href)).ask(o);
+/* 결과가 있는데 학생을 새로 나눠야 할 때(학생당 쪽 수 · 끝 학생의 쪽이 모자란 채로 거꾸로) 먼저 물음 — 말없이 점수·평어가 화면에서 사라지지 않게 */
+async function grAskAgain(what) {
+  if (!GR.students.some(s => s.status === 'done' || s.text)) return true;
+  const id = GR.id, sure = await askSure({ title: '채점을 처음부터 다시 할까요?', text: `${what} 학생마다 볼 평가지가 달라져 채점을 다시 해야 해요. ${jdClass() ? '이 반의 지금 점수·수준·평어는 지워져요.' : '지금 점수·평어는 「지난 채점」에 남아요.'}`, ok: '다시 나누기', keep: '그대로 두기', danger: true });
+  return !!sure && GR.id === id && !grBusy() && !!GR.pages.length;
+}
+/* 쪽 순서 거꾸로. 학생마다 쪽 수가 맞으면 나누는 자리가 같으므로 채점한 결과는 그 평가지를 따라가고 번호만 다시 매김 → 바꿨으면 true */
+async function grReverse() {
+  const n = GR.pages.length, kept = GR.students.some(s => s.status === 'done' || s.text), read = GR.settings.byNo && GR.noSig && GR.noSig === grNoSig();
+  const given = GR.students.some(s => s.given), whole = n % Math.max(1, GR.settings.pagesPer | 0) === 0;
+  // 전담에서 번호마다 넣은 수준은 그 번호 것 → 평가지만 바꿔 끼움(채점한 평가지가 섞였으면 아래에서 물음)
+  if (given && whole && !GR.students.some(s => s.status === 'done' && !s.given)) { GR.pages.reverse(); GRStore.save(); renderGR(); return true; }
+  if (kept && whole && !given) {
+    GR.pages.reverse();
+    GR.students.forEach(s => { s.pages = s.pages.map(i => n - 1 - i).sort((a, b) => a - b); });
+    if (read) GR.noSig = grNoSig(); // 읽은 번호는 그 평가지의 것이라 그대로
+    else { GR.students.sort((a, b) => (a.pages.length ? a.pages[0] : n) - (b.pages.length ? b.pages[0] : n)); grRenumber(); }
+    GRStore.save(); renderGR(); return true;
+  }
+  if (!(await grAskAgain('쪽 순서를 거꾸로 하면'))) return false;
+  const sk = grSkipPages(); if (kept) grNew(true);
+  GR.pages.reverse(); grBuildStudents(sk); renderGR(); return true;
 }
 /* 결석 번호 자리를 「결석」 빈 학생으로 채움(이미 그 번호 학생이 있으면 그대로). 이 채점의 번호 안만:
    차례로 나누면 시작 번호부터, 적힌 번호·지난 기록은 첫 번호(바로 앞에 붙은 결석·결번 번호까지)부터 마지막 번호까지 — 나이스 칸이 밀리지 않게 */
@@ -5379,7 +5576,7 @@ async function grAfterGrading() {
   GR.calCtl = null;
   if (ctl.signal.aborted || GR.phase !== 'ranking') return; // 멈추기를 눌렀음
   if (hadTexts) { if (!grJoin()) grAssign(true); }
-  else { grAssign(false); grActive().forEach(s => { if (s.status === 'done' && !(s.given && s.text)) s.stale = true; }); }
+  else { grAssign(true); grActive().forEach(s => { if (s.status === 'done' && !(s.given && s.text)) s.stale = true; }); }
   GRStore.save();
   GR.calCtl = ctl;
   await grReviewScores(ctl.signal);
@@ -6011,7 +6208,7 @@ function openMaskEditor({ shots, mask, all, what, save, kind = 'name' }) {
 }
 function openGRMask() {
   if (!GR.pages.length) return;
-  const list = GR.students.filter(s => !s.skip);
+  const list = GR.students.filter(s => !s.skip && GR.pages[s.pages[0]]); // 수준만 넣은 학생은 평가지가 없음
   openMaskEditor({
     shots: list.length ? list.map(s => ({ url: GR.pages[s.pages[0]].url, label: `${s.no}번 첫 쪽` })) : [{ url: GR.pages[0].url, label: '첫 쪽' }],
     mask: GR.settings.mask, all: GR.settings.maskAll, what: '평가지',
@@ -6181,6 +6378,7 @@ async function grOpenHistory(id) {
   grFreePages(GR.critImgs); GR.critImgs = [];
   GR.id = id; GR.title = b.title || ''; GR.unitId = b.unitId || ''; GR.refs = Array.isArray(b.refs) ? b.refs.filter(x => typeof x === 'string') : []; GR.criteria = b.criteria || ''; GR.critDocs = (b.critDocs || []).map(d => ({ name: String(d.name || ''), text: String(d.text || '') })); GR.createdAt = b.createdAt || 0; GR.calibrated = !!b.calibrated;
   if (b.settings) { const { except, ...rest } = b.settings; Object.assign(GR.settings, rest); GR.settings.ratio = { ...GR.settings.ratio, ...(b.settings.ratio || {}) }; }
+  GRStore.saw(id, b);
   if (grPutRec(b)) GRStore.save();
   GR.showRes = true; $('#grView').classList.add('show-pane');
   renderGR();
@@ -6224,10 +6422,10 @@ document.addEventListener('click', async e => {
     const a = b.dataset.gr;
     if (a === 'start') grStart();
     else if (a === 'stop') { if (JD.run) JD.run.stop = true; grStop(); toast('멈췄어요. 채점한 결과는 그대로 있어요.'); }
-    else if (a === 'new') { grNew(false); GR.title = ''; GR.criteria = ''; GR.critImgs = []; GR.critDocs = []; GR.refs = []; GR.refsAll = false; renderGR(); }
+    else if (a === 'new') { if (!(await grAskLose(grLeft(GR), '새 채점 시작', '새 채점을 시작하면'))) return; grNew(false); GR.title = ''; GR.criteria = ''; GR.critImgs = []; GR.critDocs = []; GR.refs = []; GR.refsAll = false; renderGR(); }
     else if (a === 'mask') openGRMask();
     else if (a === 'noBox') openGRNoBox();
-    else if (a === 'reverse') { const sk = grSkipPages(); GR.pages.reverse(); grBuildStudents(sk); renderGR(); toast('쪽 순서를 거꾸로 바꿨어요'); }
+    else if (a === 'reverse') { if (await grReverse()) toast('쪽 순서를 거꾸로 바꿨어요'); }
     else if (a === 'clearPages') { grNew(false); if (jdClass()) await jdGo(JD.set.cur, { again: true }); renderGR(); }
     else if (a === 'critImg') {
       const fs = await grPickFiles('.hwp,.hwpx,.pdf,image/*', true); if (!fs || !fs.length) return;
@@ -6313,16 +6511,19 @@ document.addEventListener('input', e => {
   if (id === 'grTitle') { GR.title = e.target.value; GRStore.save(); }
   if (id === 'grCrit') { GR.criteria = e.target.value; GRStore.save(); }
 });
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
   if (S.mode !== 'gr' || !evalShown()) return;
   const el = e.target, id = el.id;
   if (id === 'grUnit') { GR.unitId = el.value; renderGRSetup(); renderGRResults(); GRStore.save(); }
   else if (id === 'grPer' || id === 'grStartNo') {
-    const per = GR.settings.pagesPer;
-    GR.settings.pagesPer = Math.max(1, Math.min(20, +$('#grPer').value || 1));
+    const per = GR.settings.pagesPer, now = Math.max(1, Math.min(20, +$('#grPer').value || 1)), kept = GR.students.some(s => s.status === 'done' || s.text);
     GR.settings.startNo = Math.max(1, Math.min(99, +$('#grStartNo').value || 1));
+    if (now !== per && GR.pages.length && !(await grAskAgain(`학생당 쪽 수를 ${now}쪽으로 바꾸면`))) { renderGR(); return; }
+    GR.settings.pagesPer = now;
     // 올린 평가지가 없으면(지난 기록·수준만 넣은 반) 설정만 바꿈 — 학생을 다시 나누면 모두 지워짐
-    if (GR.pages.length) { if (GR.students.some(s => s.status === 'done')) grNew(true); grBuildStudents(); }
+    if (GR.pages.length && (now !== per || !kept)) { if (kept) grNew(true); grBuildStudents(); }
+    // 시작 번호만 바꾸면 채점한 결과는 두고 번호만 다시(읽은 번호·수준을 넣은 반의 번호는 그대로)
+    else if (GR.pages.length && !GR.settings.byNo && !GR.students.some(s => s.given)) { grRenumber(); toast(`${GR.settings.startNo}번부터 번호를 다시 매겼어요. 채점한 결과는 그대로예요`); }
     if (GR.settings.pagesPer !== per) jdSplitOthers();
     grSaveSettings(); renderGR();
   }
@@ -6396,15 +6597,29 @@ const GR_NEIS_SRC = {
 };
 const neisSrc = () => NEIS.src || GR_NEIS_SRC;
 const neisNoOf = (ids, i, src = neisSrc()) => src.no(ids[i]) || i + 1;
-const neisNo = i => neisNoOf(NEIS.ids, i);
+const neisNo = i => NEIS.nos[i] || neisNoOf(NEIS.ids, i);
+const neisNosOf = (ids, src) => ids.map((id, i) => neisNoOf(ids, i, src));
+/* 지금 목록·번호로 다시 셈 → 시작할 자리. 나이스의 칸은 번호 자리라서, 학생이 아니라 번호로 찾음(그 번호가 없어졌으면 다음 번호) */
+function neisRelist(from) {
+  const want = NEIS.nos[from], src = neisSrc(), ids = NEIS.list ? NEIS.list() : NEIS.ids, nos = neisNosOf(ids, src);
+  NEIS.ids = ids.slice(); NEIS.nos = nos;
+  if (!want) return from;
+  const at = nos.indexOf(want), next = nos.findIndex(n => n > want);
+  return at >= 0 ? at : next >= 0 ? next : nos.length - 1;
+}
+/* 준비해 둔 뒤 결석·결번·번호나 글이 바뀌었으면 true — 그대로 두면 예전 목록이 나이스에 들어가 뒤 학생 칸이 밀림 */
+function neisMoved(job) {
+  const ids = NEIS.list ? NEIS.list() : job.ids, nos = neisNosOf(ids, job.src);
+  return ids.length !== job.ids.length || ids.some((id, i) => id !== job.ids[i] || nos[i] !== job.nos[i] || (i >= job.from && job.src.text(id) !== job.texts[i - job.from]));
+}
 function neisInvoke(cmd, args) {
   try { const p = window.__TAURI__.core.invoke(cmd, args); return p && p.then ? p : Promise.resolve(p); } catch (e) { return Promise.reject(e); }
 }
-function grCopyAll() { neisCopyAll(GR_NEIS_SRC, grNeisList().map(s => s.id)); }
+function grCopyAll() { neisCopyAll(GR_NEIS_SRC, () => grNeisList().map(s => s.id)); }
 /* 전체복사: 웹은 번호순으로 한 줄에 한 명씩 복사, Windows 앱은 나이스에 차례로 넣을 준비 */
-function neisCopyAll(src, ids) {
+function neisCopyAll(src, list) {
   if (NEIS.state === 'running') { toast('나이스에 붙여넣는 중이에요. 끝난 뒤에 다시 눌러 주세요'); return; }
-  const texts = ids.map(id => src.text(id));
+  const ids = list(), texts = ids.map(id => src.text(id));
   const n = texts.filter(Boolean).length;
   if (!n) { toast(`복사할 ${src.what}${jo(src.what, '이', '가')} 없어요`); return; }
   // 글 안의 줄바꿈은 빈칸으로: 그대로 두면 한 학생이 두 줄이 되어 뒤 학생 글이 모두 한 칸씩 밀림
@@ -6417,7 +6632,7 @@ function neisCopyAll(src, ids) {
       return;
     }
     if (NEIS.open && NEIS.src && NEIS.src !== src && NEIS.state !== 'idle') neisInvoke('neis_disarm').catch(() => {});
-    NEIS.src = src; NEIS.ids = ids.slice();
+    NEIS.src = src; NEIS.list = list; NEIS.ids = ids.slice(); NEIS.nos = [];
     neisArm(0);
   });
 }
@@ -6435,9 +6650,11 @@ async function neisArm(from) {
   document.dispatchEvent(new CustomEvent('ssam:paste-owner', { detail: 'neis' }));
   clearTimeout(NEIS.rearmT);
   const seq = ++NEIS.seq;
-  NEIS.from = Math.max(0, Math.min(NEIS.ids.length - 1, from | 0));
-  NEIS.done = 0; NEIS.reason = ''; NEIS.msg = ''; NEIS.note = ''; NEIS.stopping = false; NEIS.open = true; NEIS.state = 'arming';
-  const ids = NEIS.ids.slice(), start = NEIS.from, src = neisSrc();
+  from = neisRelist(from | 0);
+  if (!NEIS.ids.some(id => neisSrc().text(id))) { neisClose(); return; } // 그새 넣을 글이 모두 없어졌음
+  NEIS.from = Math.max(0, Math.min(NEIS.ids.length - 1, from));
+  NEIS.done = 0; NEIS.reason = ''; NEIS.msg = ''; NEIS.note = ''; NEIS.changed = false; NEIS.stopping = false; NEIS.open = true; NEIS.state = 'arming';
+  const ids = NEIS.ids.slice(), nos = NEIS.nos.slice(), start = NEIS.from, src = neisSrc();
   const texts = ids.slice(start).map(id => src.text(id));
   NEIS.total = texts.length;
   const o = neisOpts();
@@ -6452,7 +6669,7 @@ async function neisArm(from) {
     return;
   }
   if (err) { NEIS.state = 'error'; NEIS.msg = err; NEIS.job = null; }
-  else { NEIS.state = 'armed'; NEIS.job = { gen: r && r.gen, ids, from: start, src, texts }; NEIS.until = Date.now() + ((r && +r.secs) || 300) * 1000; }
+  else { NEIS.state = 'armed'; NEIS.job = { gen: r && r.gen, ids, nos, from: start, src, texts }; NEIS.until = Date.now() + ((r && +r.secs) || 300) * 1000; }
   renderNeis();
 }
 // 에듀파인 차례로 붙여넣기를 준비하면 이 창은 닫음(붙여넣는 중이 아니면 — 그때는 앱이 차례로 붙여넣기를 막음)
@@ -6518,21 +6735,22 @@ function renderNeis() {
       </ol>
       ${missing.length ? `<p class="muted warn">${esc(src.what)}${jo(src.what, '이', '가')} 없는 ${missing.length}명(${missing.slice(0, 8).join(', ')}${missing.length > 8 ? '…' : ''}번)은 칸을 비워 두고 넘어가요.</p>` : ''}
       ${NEIS.note ? `<p class="muted warn">방금 Ctrl+V를 누른 곳(${esc(NEIS.note)})은 브라우저가 아니어서 평소처럼 붙여넣었어요. 나이스 화면에서 눌러 주세요.</p>` : ''}
+      ${NEIS.changed ? '<p class="muted">글이나 번호가 바뀌어서 지금 것으로 다시 준비했어요.</p>' : ''}
       <p class="muted">${st === 'arming' ? '<span class="spin"></span>준비하는 중…' : `이 창을 닫기 전까지 브라우저에서 누른 Ctrl+V는 나이스 붙여넣기로 쓰여요 · <span class="num" data-neisleft></span> 뒤에 저절로 꺼져요`}</p>
       ${opts}`;
     acts = `<button class="btn" type="button" data-neis="close">취소</button>`;
   } else if (st === 'running') {
-    const job = NEIS.job || { ids: NEIS.ids, from, src };
+    const job = NEIS.job || { ids: NEIS.ids, nos: NEIS.nos, from, src };
     const cur = Math.min(NEIS.done, n - 1);
-    body = `<p><span class="spin"></span>${NEIS.stopping ? '멈추는 중' : '붙여넣는 중'} · <b class="num">${Math.min(NEIS.done + 1, n)}</b>/${n}명 (${neisNoOf(job.ids, job.from + cur, job.src)}번)</p>
+    body = `<p><span class="spin"></span>${NEIS.stopping ? '멈추는 중' : '붙여넣는 중'} · <b class="num">${Math.min(NEIS.done + 1, n)}</b>/${n}명 (${job.nos[job.from + cur]}번)</p>
       <div class="meter big"><i style="width:${Math.round(NEIS.done / Math.max(1, n) * 100)}%"></i></div>
       <p class="muted">${NEIS.stopping ? '지금 학생까지 넣고 멈춰요.' : '끝날 때까지 마우스와 키보드를 놓아 두세요. <kbd>Esc</kbd>를 누르면 지금 학생까지 넣고 멈춰요.'}</p>`;
     acts = NEIS.stopping ? '' : `<button class="btn" type="button" data-neis="close">멈추기</button>`;
   } else if (st === 'end') {
-    const job = NEIS.job || { ids: NEIS.ids, from, src };
+    const job = NEIS.job || { ids: NEIS.ids, nos: NEIS.nos, from, src };
     const next = job.from + NEIS.done;
     const more = next < job.ids.length;
-    const no = i => neisNoOf(job.ids, i, job.src);
+    const no = i => job.nos[i];
     if (NEIS.reason === 'finished') {
       const ids = job.ids.slice(job.from, next), put = ids.filter(id => job.src.text(id)).length;
       const range = NEIS.done > 1 ? `${no(job.from)}번부터 ${no(next - 1)}번까지` : `${no(job.from)}번`;
@@ -6564,6 +6782,7 @@ function renderNeis() {
   if (st === 'armed') NEIS.timer = setInterval(neisTick, 1000);
 }
 function neisTick() {
+  if (NEIS.state === 'armed' && NEIS.job && neisMoved(NEIS.job)) { neisArm(NEIS.from).then(() => { if (NEIS.state === 'armed') { NEIS.changed = true; renderNeis(); } }); return; }
   const el = document.querySelector('#neisPanel [data-neisleft]'); if (!el) return;
   const left = Math.max(0, Math.round((NEIS.until - Date.now()) / 1000));
   el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
@@ -6582,7 +6801,7 @@ document.addEventListener('click', e => {
   if (b) {
     const a = b.dataset.neis;
     if (a === 'close') neisClose();
-    else if (a === 'resume') { const j = NEIS.job; if (j) { NEIS.ids = j.ids; NEIS.src = j.src; neisArm(j.from + NEIS.done); } }
+    else if (a === 'resume') { const j = NEIS.job; if (j) { NEIS.ids = j.ids; NEIS.nos = j.nos; NEIS.src = j.src; neisArm(j.from + NEIS.done); } }
     else if (a === 'again') neisArm(NEIS.from);
     return;
   }
@@ -7378,7 +7597,7 @@ document.addEventListener('change', e => {
   }
   if (t.dataset && t.dataset.ccf) renderCCSoon(); // 바뀐 활동 표시
 });
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   if (S.mode !== 'cc') return;
   const t = e.target;
   const view = t.closest('[data-ccview]'); if (view) { CHE.view = view.dataset.ccview; renderCCResults(); return; }
@@ -7390,9 +7609,13 @@ document.addEventListener('click', e => {
   }
   const del = t.closest('[data-ccdel]');
   if (del) {
-    const k = del.dataset.cck, A = ccArea(k);
-    ccFreeSheet(del.dataset.ccdel);
-    A.acts = A.acts.filter(a => a.id !== del.dataset.ccdel);
+    const k = del.dataset.cck, id = del.dataset.ccdel, act = ccArea(k).acts.find(a => a.id === id);
+    // 이 활동으로 쓴 문장은 활동을 빼면 학생 글에서 함께 없어지므로 먼저 물음
+    const n = Object.values(ccArea(k).items).filter(it => it && it.parts && it.parts[id] && it.parts[id].t).length;
+    if (n && !(await askSure({ title: `「${((act && act.name) || '').trim() || '이름 없는 활동'}」 활동을 뺄까요?`, text: `이 활동으로 쓴 ${n}명의 문장도 특기사항에서 함께 빠져요. 되돌릴 수 없어요.`, ok: '활동 빼기' }))) return;
+    const A = ccArea(k);
+    ccFreeSheet(id);
+    A.acts = A.acts.filter(a => a.id !== id);
     if (!A.acts.length) A.acts.push(ccNewAct());
     CCStore.save(); renderCC(); return;
   }
@@ -7462,7 +7685,7 @@ document.addEventListener('click', e => {
     copyText(lines.join('\n')).then(ok => toast(ok ? `${lines.length}명의 번호와 글을 복사했어요 (엑셀에 붙여넣기 좋아요)` : '복사가 막혔어요.', 3500));
   } else if (a === 'copyAll') {
     const k = CHE.view;
-    neisCopyAll(ccNeisSrc(k), classNos().map(no => k + ':' + no));
+    neisCopyAll(ccNeisSrc(k), () => classNos().map(no => k + ':' + no));
   } else if (a === 'back') { CHE.showRes = false; $('#ccView').classList.remove('show-pane'); }
   else if (a === 'showRes') { CHE.showRes = true; $('#ccView').classList.add('show-pane'); }
 });
@@ -7868,7 +8091,7 @@ window.SSAM = {
     select(no) { const s = HK.students.find(x => x.no === no); if (s) { HK.sel = s.id; renderHK(); } }
   },
   // 생기부 기재 점검(check/check.js): 글 모으기·고친 글 쓰기·그 글로 가기 (위 「생기부 기재 점검 다리」)
-  evalCheck: { items: checkItems, apply: checkApply, show: checkShow, pyStudents: () => { PYR.view = 'stu'; PYR.edit = false; PYR.recs = null; } },
+  evalCheck: { items: checkItems, apply: checkApply, show: checkShow, pyStudents: () => { pyKeep(true); PYR.view = 'stu'; PYR.edit = false; PYR.recs = null; } },
   storeMode: () => Store.mode, // 둘러보기: 평가 자료가 계정 저장소(db)면 체험 학년도로 나뉘지 않음
   // 평가지 채점 한꺼번에 넣기(gr-bundle.js)
   gr: { putBundle: b => grPutBundle(b), jdInit: () => jdInit(), refresh: () => { if (S.mode === 'gr') renderGRSetup(); }, mask: () => (GR.settings.maskOn ? GR.settings.mask : []),
@@ -7912,7 +8135,7 @@ window.SSAM = {
     // PDF의 글자 층 → 글 (쪽 사이는 빈 줄). { columns: true }면 2쪽 모아찍기 쪽은 왼쪽 단을 먼저
     async pdfText(u8, opts = {}) {
       const lib = await loadPdfJs();
-      const doc = await lib.getDocument({ data: u8, isEvalSupported: false }).promise;
+      const doc = await openPdf(lib, u8);
       const out = [];
       try {
         for (let i = 1; i <= doc.numPages; i++) {
@@ -7952,24 +8175,46 @@ function setsFromOther(all) {
   }
   if (hit && !typingIn('#pane')) { renderUnitsSoon(); renderPane(); }
 }
-function grFromOther(b) {
-  if (grBusy() || GRStore.t || GR.rvw || (neisIsGr() && NEIS.state === 'running')) return;
-  const draw = () => (grTyping() ? renderGRResults() : renderGR());
-  if (!GR.pages.length) { grPutRec(b); draw(); return; }
-  // 평가지를 들고 있는 창: 쪽은 두고 결과만
-  const by = new Map((b.students || []).map(x => [x.id, x]));
-  if (!GR.students.every(x => by.has(x.id))) return;
-  for (const x of GR.students) {
-    const t = by.get(x.id);
-    for (const k of ['rv', 'trv', 'trvd', 'ev', 'rb', 'rbBase', 'given', 'memo']) delete x[k];
-    const { n, ...rest } = t;
-    Object.assign(x, rest, { skip: !!t.skip, status: t.score == null && !t.given ? (x.status === 'done' ? 'idle' : x.status) : 'done', manual: !!t.manual, stale: !!t.stale, d: t.d ? 1 : 0 });
+/* 보고 있던 평가계획을 다른 창에서 지움: 이 창도 닫음 — 그대로 두면 여기서 만드는 평어가 지운 계획에 저장되어 다시 열 수 없음 */
+function planGone() {
+  const id = S.planId; stopAll();
+  (Store._gone = Store._gone || new Set()).add(id);
+  if (Store._lt && Store._lt[id]) { clearTimeout(Store._lt[id]); delete Store._lt[id]; }
+  S.plan = null; S.planId = null; S.sets = new Map(); renderAll();
+  if (evalShown()) toast('다른 창에서 이 평가계획을 지웠어요', 4000);
+}
+/* 다른 창이 전담 묶음을 고치거나 지웠을 때. 지운 묶음은 이 창에 올려 둔 평가지·하던 일이 없으면 닫음(다음 저장이 되살리지 않게) */
+function jdFromOther(id, gone) {
+  if (JD.set && id === JD.set.id) {
+    if (!gone) jdPull();
+    else if (!grBusy() && !GR.pages.length && !JD.mem.size) {
+      clearTimeout(GRStore.t); GRStore.t = null; clearTimeout(JD.t); JD.t = null;
+      JD.set = null; JD.open = false; jdBlank(null); GR.settings.except = [];
+      Object.assign(GR, { title: '', unitId: '', criteria: '', critImgs: [], critDocs: [] });
+      if (S.mode === 'gr') toast('다른 창에서 이 전담 채점을 지웠어요', 4000);
+    }
   }
-  if (GR.phase === 'done' || GR.phase === 'partial') GR.phase = grSinglePhase();
-  draw();
+  jdLoadSets(); if (S.mode === 'gr') renderGRSoon();
+}
+// 다른 창에서 비운 반: 보고 있던 반이면(평가지가 없을 때) 빈 반으로, 아니면 사본만 버림 — 다음 저장이 지운 결과를 되살리지 않게
+function jdRecGone(gid) {
+  const c = gid && JD.set && JD.set.classes.find(x => x.gid === gid); if (!c || grBusy()) return;
+  if (c !== jdClass() || !JD.open) { if (!JD.mem.has(gid)) { JD.recs.delete(gid); GRStore.seen.delete(gid); } }
+  else if (GR.id === gid && !GR.pages.length) { clearTimeout(GRStore.t); GRStore.t = null; JD.recs.delete(gid); GRStore.seen.delete(gid); jdGo(JD.set.cur, { again: true, quiet: true }).then(renderGRSoon); return; }
+  if (S.mode === 'gr') renderGRSoon();
+}
+function grFromOther() {
+  if (grBusy() || GRStore.t || GR.rvw || (neisIsGr() && NEIS.state === 'running')) return; // 바쁘면 다음에 이 창이 쓸 때 합침(GRStore.merged)
+  if (!GRStore.merged(GR.id, GRStore.body()).hit) return;
+  if (grTyping()) renderGRResults(); else renderGR();
 }
 window.addEventListener('storage', e => {
-  if (S.wiping || Store.mode !== 'local' || !e.key || e.newValue == null) return;
+  if (S.wiping || Store.mode !== 'local' || !e.key) return;
+  if (e.key.startsWith('ssam:jd:') || e.key === 'ssam:jds') { jdFromOther(e.key.slice(8), e.newValue == null); return; }
+  if (e.key === 'ssam:rubrics') { if (S.mode === 'gr') renderGRSoon(); else if (S.mode === 'pyeongeo' && !typingIn('#pane')) renderPane(); return; }
+  if (e.key === 'ssam:prefs') { try { Object.assign(S.settings, (JSON.parse(e.newValue) || {}).settings); } catch (er) {} return; } // 평어 길이·끝맺음 등(바꾼 곳은 그때그때 저장됨)
+  if (e.newValue == null && S.planId && e.key === 'ssam:plan:' + S.planId) { planGone(); return; }
+  if (e.newValue == null) { jdRecGone(e.key.startsWith('ssam:gr:') ? e.key.slice(8) : ''); return; }
   if (e.key === HKStore.key) {
     if (!pullOther(HKStore)) return;
     HK.students.sort((a, b) => a.no - b.no);
@@ -7982,7 +8227,7 @@ window.addEventListener('storage', e => {
   let b; try { b = JSON.parse(e.newValue); } catch (er) { return; }
   if (!isObj(b)) return;
   if (sets) setsFromOther(b);
-  else if (gid) { if (gid === GR.id) grFromOther(b); else jdSync(gid, b); }
+  else if (gid) { if (gid === GR.id) grFromOther(); else { jdSync(gid, b); if (JD.recs.has(gid) && S.mode === 'gr') renderGRSoon(); } }
   else {
     CLASS.count = Math.max(0, Math.min(60, b.count | 0)); CLASS.except = parseNos((b.except || []).join(','));
     // 새 번호의 행특 칸은 바꾼 창이 만들어 저장하므로 그것을 받은 뒤에
@@ -7990,8 +8235,11 @@ window.addEventListener('storage', e => {
   }
 });
 // 창을 닫거나 새로 고치거나 다른 창으로 가면 미뤄 둔 저장(0.3~0.6초)을 바로 씀 — 다른 메뉴와 같게(core/shell.js flushAll)
-const flushNow = () => {
+const flushNow = e => {
   if (Store.mode !== 'local' || S.wiping) return;
+  // 직접 고치던 글도 남김(행특은 되돌리는 단추가 없어 늘, 교과 평어는 창을 닫을 때만)
+  let kept = false; HK.students.forEach(s => (s.results || []).forEach(r => { if (hkKeep(r)) kept = true; })); if (kept) HKStore.save();
+  if (e && e.type === 'pagehide') pyKeep(true);
   // 다른 창에서 지운 전담 묶음(열 때 늘 걸어 두는 저장)은 되살리지 않음
   if (JD.t && JD.set && JD.kept === JD.set.id && !Store.lsGet('ssam:jd:' + JD.set.id, null)) { clearTimeout(JD.t); JD.t = null; }
   window.SSAM.flush();

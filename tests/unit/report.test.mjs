@@ -29,11 +29,11 @@ test('문서 종류 짐작: 작년 결과 보고서 · 공문 · 계획서', () 
 });
 
 test('프롬프트: 종류별 글(긴 글은 잘림)·한 일 메모·사진 수·작년 짜임 따르기·JSON 꼴, 지어내지 않음', () => {
-  const p = reportPrompt({ sources: [{ kind: 'plan', name: '계획.hwpx', text: '계획 글' + '가'.repeat(9000) }, { kind: 'last', name: '작년.hwpx', text: '작년 보고 글' }, { kind: 'official', name: '공문', text: '공문 글' }], memo: '4월 21일 강당에서 했음', nPhotos: 2, year: 2026 });
+  const p = reportPrompt({ sources: [{ kind: 'plan', name: '계획.hwpx', text: '계획 글' + '가'.repeat(15000) }, { kind: 'last', name: '작년.hwpx', text: '작년 보고 글' }, { kind: 'official', name: '공문', text: '공문 글' }], memo: '4월 21일 강당에서 했음', nPhotos: 2, year: 2026 });
   assert.ok(p.includes('[계획서: 계획.hwpx]') && p.includes('[작년 보고서: 작년.hwpx]') && p.includes('[관련 공문: 공문]'), p.slice(0, 400));
   assert.ok(p.includes('[한 일]\n4월 21일 강당에서 했음'));
   assert.ok(p.includes('사진 2장') && p.includes('작년 보고서의 소제목 차례와 문체'));
-  assert.ok(!p.includes('가'.repeat(6001)), '긴 글을 자르지 않음');
+  assert.ok(!p.includes('가'.repeat(12001)), '긴 글을 자르지 않음');
   assert.ok(p.includes('"sections"') && p.includes('"photos"') && p.includes('지어내지'));
   assert.ok(!reportPrompt({ sources: [], memo: 'x', nPhotos: 0, year: 2026 }).includes('사진 '), '사진 없는데 사진');
   const scan = reportPrompt({ sources: [], memo: 'x', nPhotos: 2, nDocImages: 1, year: 2026 });

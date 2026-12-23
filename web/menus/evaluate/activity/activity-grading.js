@@ -19,6 +19,7 @@ import { reviewQueue } from './activity-board.js';
 import { acceptActivity } from '../eval-stage.js';
 import { activityAccuracy, accuracyText } from '../grade-accuracy.js';
 import { aiNoteHTML, foldHTML } from '../../../core/ui-parts.js';
+import { ask } from '../../../core/ask.js';
 
 /* 세션 상태: 올린 학생 쪽은 한 활동지에만 붙음. idx[i] = i번째 학생의 쪽 번호들. 채점은 한 번에 한 활동지만 */
 /* raw: 올린 학생 쪽(정리 전), pages: 모아찍기·뒷면을 정리한 쪽 */
@@ -284,7 +285,7 @@ async function gradeAll(id) {
   if (a.byNo && !G.nosOk) { matchNos(a, () => gradeAll(id)); return; }
   // 이번 스캔에 쪽이 없는 학생(번호로 맞출 때 읽히지 않은 학생)은 지난 결과를 「스캔이 없어요」로 덮지 않게 뺌
   const queue = a.students.map((s, i) => ({ s, i })).filter(x => !x.s.skip && (x.s.status !== 'done' || x.s.stale) && (pagesFor(a, x.i).length || !hasResult(x.s))).map(x => x.i);
-  if (!queue.length) { toast('채점할 학생이 없어요. 고칠 칸을 눌러 바꿀 수 있어요.', 5000); return; }
+  if (!queue.length) { againAll(a); return; }
   // 이 채점만의 표: 멈춘 앞 채점의 일꾼이 늦게 돌아와도 새 채점의 학생을 가져가거나 새 채점을 끝내지 않게
   const run = G.run = { id, queue, stop: false, wait: false }, meter = newMeter(), acc = ai.isAccount();
   refresh(id);
@@ -296,6 +297,17 @@ async function gradeAll(id) {
   if (a2 && (tot.sent || tot.out)) { a2.aiUse = { at: Date.now(), ...tot }; G.usedNow.add(id); commitAct(a2); }
   if (G.run === run) G.run = null;
   refresh(id);
+}
+/* 모두 채점한 활동지에서 [남은 학생·다시 채점]: 스캔을 잘못 넣어 같은 학생 수로 다시 올렸을 때도 점수가 앞 스캔 것으로 남지 않게,
+   물은 뒤 스캔이 있는 학생을 「다시 채점」으로 두고 채점(단원평가의 [모두 다시 채점]과 같게 — 멈추면 남은 학생만 이어서) */
+async function againAll(a) {
+  const has = b => b.students.filter((s, i) => !s.skip && pagesFor(b, i).length), n = has(a).length;
+  if (!n) { toast('채점할 학생이 없어요. 고칠 칸을 눌러 바꿀 수 있어요.', 5000); return; }
+  if (!(await ask({ title: '모두 다시 채점할까요?', text: `지금 올린 스캔으로 학생 ${n}명을 다시 채점해요. 선생님이 고친 칸·글·수준은 그대로 둬요.`, ok: '다시 채점', danger: false }))) return;
+  const b = getActivity(a.id);
+  if (!b || G.id !== a.id || G.run) return;
+  has(b).forEach(s => { if (s.status === 'done') s.stale = true; });
+  if (commitAct(b)) gradeAll(a.id);
 }
 function stopGrading() {
   if (!G.run) return;

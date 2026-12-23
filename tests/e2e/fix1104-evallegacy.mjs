@@ -112,8 +112,11 @@ await run('fix1104-evallegacy', [
     assert(errors.length === 0, errors.join(' | '));
   }],
   ['[gr-byno-absent] 빈 자리를 채운 뒤 학생당 쪽을 다시 정해도 「채점 안 함」이 엉뚱한 쪽으로 옮겨 가지 않음', async () => {
-    await page.fill('#grPer', '1'); await page.dispatchEvent('#grPer', 'change');
     await page.evaluate(() => document.querySelector('#grView').classList.add('show-pane'));
+    page.once('dialog', d => d.accept()); // 채점한 뒤라 다시 나눌지 물음(2026-12-23 — 같은 쪽 수면 그대로 두므로 2쪽으로 바꿨다가 되돌림)
+    await page.fill('#grPer', '2'); await page.dispatchEvent('#grPer', 'change');
+    await until(async () => JSON.stringify(await rows()) === JSON.stringify(['1', '2']), 3000);
+    await page.fill('#grPer', '1'); await page.dispatchEvent('#grPer', 'change');
     await until(async () => (await rows()).length === 3, 3000);
     assert(JSON.stringify(await rows()) === JSON.stringify(['1', '2', '3']), JSON.stringify(await rows()));
   }],

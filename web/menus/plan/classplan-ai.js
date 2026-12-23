@@ -7,11 +7,13 @@ import { maskPersons } from '../../core/chat-names.js';
 // 줄마다 글 속 학생 이름(「| 우유 당번 | 김하늘 |」「김민준은 정서 지원이 필요함」「남다율이 맡음」 — chat-names)과 주민번호·전자 우편도(연간계획 stripPersonal과 같은 넓이).
 // 조사 붙은 이름 가리기(maskJosaNames·makeRedactor)는 쓰지 않음 — 평가계획·진도표의 단원 이름(「옛날과 오늘날의 도구」「진분수와 가분수」)을 ○○○로 가려 평가 표가 틀어짐
 const clean = (t, n) => maskContacts(maskStaff(stripNames(String(t || '').slice(0, n)).text).text.split('\n').map(l => maskPersons(l).text).join('\n'));
+// 자료마다 AI로 보내는 앞부분(넘으면 classplan.js가 칸 아래에 알림)
+export const AI_SRC = { lastPlan: 18000, guide: 15000 };
 const ids = p => leaves(p.outline).map(x => `${x.id}: ${x.title}`).join('\n');
 
 export function guidePrompt(p) {
   return `[학급운영계획 지침]\n담임교사의 학급운영계획(학급 교육과정 운영 계획)을 돕는 도우미예요. 아래 올해 지침에서 학급운영계획에 꼭 들어가야 할 항목을 3~8개 뽑아 주세요.\n\n`
-    + `지침:\n"""\n${clean(p.sources.guide, 15000)}\n"""\n\n`
+    + `지침:\n"""\n${clean(p.sources.guide, AI_SRC.guide)}\n"""\n\n`
     + `계획서 칸(id: 이름):\n${ids(p)}\n\n`
     + '규칙:\n- item: 항목 이름(짧게)\n- keywords: 계획서에 그대로 나올 만한 핵심어 2~3개\n- sentence: 계획서에 넣을 한 문장(학교 문서 문체 「~한다」)\n'
     + '- section: 그 문장이 들어갈 칸 id (위 목록에서)\n- 지침에 없는 항목은 지어내지 않음\n\n'
@@ -30,7 +32,7 @@ export function draftPrompt(p, { bodies = {}, hours = [], evalCount = 0 } = {}) 
     evalCount ? `첨부한 평가계획 ${evalCount}줄을 평가 칸 표로 넣음 (글에는 평가 방침만)` : '',
     p.guide && p.guide.length ? `지침에서 꼭 넣을 문장(칸 id):\n${p.guide.map(g => `- [${g.section}] ${g.sentence}`).join('\n')}` : ''
   ].filter(Boolean).join('\n');
-  let budget = 18000;
+  let budget = AI_SRC.lastPlan;
   const secs = p.outline.map(x => {
     const head = `${x.level === 1 ? '■' : '  -'} [${x.id}] ${x.title}${x.role === 'hours' ? ' (뒤에 시수표가 붙음)' : x.role === 'eval' ? ' (뒤에 평가 표가 붙음)' : x.role === 'monthly' ? ' (월별 표: monthly에 씀)' : ''}`;
     const body = clean(bodies[x.id] || '', Math.min(1500, Math.max(0, budget)));
@@ -46,8 +48,20 @@ export function draftPrompt(p, { bodies = {}, hours = [], evalCount = 0 } = {}) 
     + '답은 JSON 하나만: {"sections":{"칸 id":"글"},"monthly":[{"month":3,"text":"…"}]}';
 }
 
-export function evalPrompt(text) {
-  return `[평가계획 읽기]\n학교에서 받은 교과 평가계획(교수학습 및 평가 계획)에서 평가 표를 줄마다 뽑아 주세요.\n\n`
+/* 평가계획 글 → AI에 한 번에 보낼 만큼씩(줄 사이에서 나눔). 학기마다 넣거나 교과가 많으면 2만 자가 넘어, 예전에는 뒤 교과가 평가 표에서 말없이 빠졌음 */
+export function evalParts(text, max = 18000) {
+  const out = [];
+  let cur = [], n = 0;
+  for (const l of String(text || '').split('\n')) {
+    if (cur.length && n + l.length + 1 > max) { out.push(cur.join('\n')); cur = []; n = 0; }
+    cur.push(l); n += l.length + 1;
+  }
+  out.push(cur.join('\n'));
+  return out.filter(x => x.trim());
+}
+/* prev: 앞부분에서 마지막으로 읽은 교과(표가 나뉜 자리의 줄도 어느 교과인지 알게) */
+export function evalPrompt(text, { prev = '' } = {}) {
+  return `[평가계획 읽기]\n학교에서 받은 교과 평가계획(교수학습 및 평가 계획)에서 평가 표를 줄마다 뽑아 주세요.\n${prev ? `긴 글을 나눈 뒷부분이에요. 교과 이름이 나오기 전의 줄은 앞부분에서 이어지는 「${prev}」예요. 평가가 없는 부분이면 {"rows":[]}.\n` : ''}\n`
     + `평가계획:\n"""\n${clean(text, 20000)}\n"""\n\n`
     + '규칙:\n- 한 줄 = 평가 하나. subject(교과), unit(단원 또는 영역), standard(성취기준 코드와 짧은 내용), method(평가 방법), when(시기, 예: 4월)\n'
     + '- 글에 없는 내용은 비워 둠. 지어내지 않음\n\n'

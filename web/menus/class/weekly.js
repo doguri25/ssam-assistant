@@ -10,7 +10,7 @@ import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { listEvents, addDays } from '../../core/calendar.js';
 import {
   makeCtx, getInfo, getWeekly, saveWeekly, weekView, missingList, assumedList, defaultWeek, weeklyTitle, weekCell, weeklyDoc, weekPeriods, weekRows, normNotes, NOTE_ROWS, fmtDay, today, migrateWeeklyEvents, hasTimetable } from './class-model.js';
-import { askSample } from './setup.js';
+import { askSample, lateNote } from './setup.js';
 import { getSchool } from '../../core/settings.js';
 import { notesPrompt, notesToFill, autoEvents as eventsOn, AI_KEYS } from './weekly-ai.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
@@ -69,7 +69,7 @@ function render() {
   if (!box) return;
   stale = false;
   const ctx = makeCtx();
-  const head = `<div class="m-head"><h2>주간학습안내</h2>${introHTML('weekly', '진도표대로 다음 주 학습 내용과 요일별 알림을 한 장으로 만들어요.')}</div>`;
+  const head = `<div class="m-head"><h2>주간학습안내</h2>${introHTML('weekly', '진도표대로 다음 주 학습 내용과 요일별 알림을 한 장으로 만들어요.')}</div>` + lateNote(ctx, monday);
   if (!hasTimetable(ctx.tt)) {
     box.innerHTML = `<div class="m-page cls-page">${head}<div class="yp-card"><p style="margin:0">먼저 진도표·시수 › 준비에서 시간표를 넣어 주세요.</p>
       <div class="row"><button class="btn primary" type="button" data-w="setup">준비로 가기</button><button class="btn" type="button" data-w="sample">예시로 채우기</button></div></div></div>`;
