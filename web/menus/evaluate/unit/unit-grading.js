@@ -11,7 +11,7 @@ import { runPool } from '../../../core/ai-pool.js';
 import { newMeter, useText } from '../../../core/ai-wire.js';
 import * as store from '../../../core/store.js';
 import { ITEM_TYPES, autoJudge, gradeCell, mergeCells, needsCheck, studentTotal } from './unit-grade.js';
-import { getTest, getSet, saveSet, numbersFor, parseNos, renumber, maskOf, listTests, reattachByNo, spreadSkipNos, graded, itemStats, reteach, domainStats } from './unit-model.js';
+import { getTest, getSet, saveSet, numbersFor, parseNos, renumber, movePyeongeo, maskOf, listTests, reattachByNo, spreadSkipNos, graded, itemStats, reteach, domainStats } from './unit-model.js';
 import { missView } from './unit-miss.js';
 import { heatTone, confirmList, foundGroups, rateText } from './unit-view.js';
 import { registerInbox } from '../../../core/inbox.js';
@@ -191,6 +191,13 @@ function openMask(t) {
   } });
 }
 
+/* 번호가 바뀐 뒤: 이미 쓴 그 교과 평어도 따라 옮기고 알림(unit-model movePyeongeo) */
+function followPy(t, pairs) {
+  const r = movePyeongeo(t, pairs), sub = t.meta.subject;
+  if (r === 'moved') toast(`번호가 바뀌어서 써 둔 ${sub} 교과 평어도 새 번호로 옮겼어요`, 6000);
+  else if (r === 'check') toast(`번호가 바뀌었어요. 써 둔 ${sub} 교과 평어는 예전 번호 그대로라 다른 학생 글일 수 있어요. [교과 평어로 넘기기]에서 확인해 주세요`, 10000);
+}
+
 /* ---------- 적힌 번호로 학생 맞추기 ---------- */
 /* 번호 칸은 평가지마다 자리가 달라 평가마다 따로 둠(지난 평가에서 정한 곳을 먼저 보여 줌) */
 function openNoBox(t, then) {
@@ -235,7 +242,7 @@ async function askNos(t, then) {
     if (stale() || busy(id)) { toast(CHANGED, 6000); return; }
     // 번호 차례로 학생과 그 학생의 쪽을 함께 늘어놓음
     const order = byNoOrder(nos), inList = new Set(list.map(x => x.i));
-    let head, tail, tailIdx;
+    let head, tail, tailIdx, pairs = [];
     if (t2.noOrdered) {
       // 번호로 맞춘 적이 있는 평가에 다시 올린 스캔은 걷은 순서: 결과는 자리가 아니라 번호로 이어 붙임
       head = reattachByNo(t2.students, nos, order, freshStudent, hasResult);
@@ -245,6 +252,7 @@ async function askNos(t, then) {
       tail = rest.map(x => x.s); tailIdx = rest.map(x => (x.s.skip && !inList.has(x.i) && G.idx[x.i]) || []);
     } else {
       head = order.map(k => t2.students[list[k].i]);
+      pairs = order.map((k, j) => [head[j].no, nos[k] ?? head[j].no]);
       const rest = t2.students.map((s, i) => ({ s, i })).filter(x => !inList.has(x.i));
       tail = rest.map(x => x.s); tailIdx = rest.map(x => G.idx[x.i] || []);
     }
@@ -253,7 +261,7 @@ async function askNos(t, then) {
     spreadSkipNos(t2.students, (store.get('class', null) || {}).count);
     G.idx = [...order.map(k => G.idx[list[k].i]), ...tailIdx];
     t2.noOrdered = true;
-    commit(t2);
+    commit(t2); followPy(t2, pairs);
     G.noOk = { pages: G.pages, sig: noSig(t2) };
     refresh(id);
     then();
@@ -815,8 +823,9 @@ document.addEventListener('change', e => {
   else if (el.id === 'unAbsent') {
     // 답안 차례(채점 결과)는 그대로 두고 번호만 다시 매김
     t.absent = parseNos(el.value);
+    const was = t.students.map(s => s.no);
     if (t.students.length) renumber(t, rosterExcept());
-    commit(t);
+    commit(t); followPy(t, was.map((no, i) => [no, t.students[i].no]));
     // 학생 번호 칸만 바로 바꾸고, 다시 그리기는 옮겨 간 칸을 떠날 때까지 미룸(1단계 정답표와 같게)
     box.querySelectorAll('input[data-stno]').forEach(x => { const s = t.students[Number(x.dataset.stno)]; if (s) x.value = s.no; });
     later(t.id);
@@ -824,8 +833,8 @@ document.addEventListener('change', e => {
   else if (el.dataset.stno != null) {
     const i = Number(el.dataset.stno), v = Math.round(Number(el.value));
     if (!(v >= 1 && v <= 99) || t.students.some((s, j) => j !== i && s.no === v)) { toast('번호가 비었거나 겹쳐요'); if (t.students[i]) el.value = t.students[i].no; later(t.id); return; }
-    const ok = nosOk(t);
-    t.students[i].no = v; commit(t);
+    const ok = nosOk(t), was = t.students[i].no;
+    t.students[i].no = v; commit(t); followPy(t, [[was, v]]);
     if (ok) G.noOk.sig = noSig(t); // 확인한 번호를 손으로 고친 것은 다시 읽지 않음
     later(t.id);
   }

@@ -96,10 +96,12 @@ export function toRows(text) {
   });
 }
 /* rows: 칸 줄(엑셀에서 붙여 넣은 글을 탭으로 나눔, 또는 파일). classes: 명단의 반, cur: 반 칸이 없을 때 쓸 반
-   → { items: [{ ban, no, level, score, memo, absent }], skipped: [{ line, why }], scored: 점수로 수준을 나눈 학생 수, top: 그 가운데 가장 높은 점수 } — 줄 번호는 1부터. 같은 반·번호가 두 번이면 뒤 줄 */
-export function parseLevels(rows, { classes = [], cur = '' } = {}) {
+   pick: 점수·수준이 여러 벌인 표(수행평가 1·2·3, 듣기·말하기)에서 읽을 벌(0부터)
+   → { items: [{ ban, no, level, score, memo, absent }], skipped: [{ line, why }], scored: 점수로 수준을 나눈 학생 수, top: 그 가운데 가장 높은 점수, sets: 벌 이름(하나뿐이면 없음) } — 줄 번호는 1부터. 같은 반·번호가 두 번이면 뒤 줄 */
+export function parseLevels(rows, { classes = [], cur = '', pick = 0 } = {}) {
   const R = (Array.isArray(rows) ? rows : []).map(r => (Array.isArray(r) ? r.map(s1) : []));
-  const byBan = new Map(classes.map(c => [c.ban, c])), got = new Map(), skipped = [], byScore = new Map();
+  const byBan = new Map(classes.map(c => [c.ban, c])), got = new Map(), skipped = [], byScore = new Map(), alias = new Map();
+  let sets = [];
   const names = []; // 이름 칸의 이름은 메모를 가리는 데만 쓰고 돌려주지 않음
   const clean = list => { const hide = nameMasker(names); list.forEach(x => { x.memo = hide(x.memo).slice(0, MEMO_MAX); }); return list; };
   const letters = R.some(r => r.some(c => /^[DE]$/i.test(c)));
@@ -118,7 +120,7 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
     if (!absent && !lv) byScore.set(key, score); else byScore.delete(key);
     got.set(key, { ban, no, level, score: absent ? null : score, memo: absent ? '' : s1(memo), absent });
   };
-  const done = () => { const v = [...byScore.values()]; return { items: clean([...got.values()]), skipped, scored: v.length, top: v.length ? Math.max(...v) : 0 }; };
+  const done = () => { const v = [...byScore.values()]; return { items: clean([...got.values()]), skipped, scored: v.length, top: v.length ? Math.max(...v) : 0, ...(sets.length ? { sets } : {}) }; };
   const num = c => /^\d{1,2}\s*번?$/.test(c);
   /* 표 위·표 사이 줄에 적힌 반(「4학년 1반 영어 말하기」 「가람반」 「3-1 | 3-2」) → 차례대로. 날짜와 「1~3반」 「1, 2반」은 반 하나가 아니라 뺌.
      only: 반 말고 다른 글이 있으면 제목으로 보지 않음(표 가운데 이어진 메모 줄 「1반 친구를 도움」) */
@@ -138,10 +140,25 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
     const at = k => head.findIndex(c => HEAD[k].test(c)), ni = at('no');
     return { at, ni, li: at('level'), si: at('score'), cols: head.map((c, i) => [i, i === ni ? '' : real(normBan(c))]).filter(([, b]) => byBan.has(b)) };
   };
+  /* 점수·수준 칸을 벌로 묶음: 같은 종류가 또 나오거나 위 줄 이름이 바뀌면 다음 벌. 수준 칸이 하나뿐이면(점수만 여럿) 한 벌 → [{ name, li, si }] */
+  const setsOf = (h, a, head, many) => {
+    const isLv = i => HEAD.level.test(head[i]), lvs = many.filter(isLv).length;
+    if (many.length < 2 || lvs === 1) return [];
+    let up = '';
+    const over = joined.has(h) ? head.map((c, i) => (up = R[h - 1][a + i] || up)) : [], out = [];
+    for (const i of many) {
+      const k = isLv(i) ? 'li' : 'si', top = over[i] || '', last = out[out.length - 1];
+      if (last && last[k] < 0 && last.top === top) last[k] = i; else out.push({ li: -1, si: -1, top, [k]: i, own: alias.get(`${h}|${a + i}`) || R[h][a + i] });
+    }
+    const only = key => new Set(out.map(x => x[key])).size === out.length && out.every(x => x[key]);
+    out.forEach((x, i) => { x.name = only('top') ? x.top : only('own') ? x.own : `${i + 1}번째${x.top ? ` ${x.top}` : ' 칸'}`; });
+    return out;
+  };
   /* 표 하나: 머리 줄 h, 칸 a~z, 줄은 to 앞까지. home(반 칸이 없을 때의 반) → 마지막에 쓴 home */
   const readTable = (h, to, [a, z], home, k, n) => {
     const cut = r => (r || []).slice(a, z), head = cut(R[h]).map(squash);
-    const { at, ni, li, si, cols: cols0 } = kinds(head), body = R.slice(h + 1, to);
+    const { at, ni, cols: cols0 } = kinds(head), body = R.slice(h + 1, to);
+    let { li, si } = kinds(head), span = [0, Infinity];
     // 번호 × 반 표: 수준·점수 칸이 없고 반 이름이 머리에 있음
     let cols = cols0;
     // 두 줄 머리: 위 줄에 반(셀 병합이면 첫 칸에만), 아래 줄은 「번호 | 수준 | 수준」
@@ -163,7 +180,15 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
       });
       return home;
     }
-    const gi = at('grade'), bi = at('ban'), nm = at('name'), mi = head.findIndex((c, i) => i !== li && i !== si && HEAD.memo.test(c));
+    const group = setsOf(h, a, head, many);
+    if (group.length > 1) {
+      if (!sets.length) sets = group.map(x => x.name);
+      const x = group[pick];
+      if (!x) { skipped.push({ line: h + 1, why: `고른 「${sets[pick] || ''}」 칸이 없는 표` }); return home; }
+      li = x.li; si = x.si; span = [Math.min(...[li, si].filter(i => i >= 0)), pick + 1 < group.length ? Math.min(...[group[pick + 1].li, group[pick + 1].si].filter(i => i >= 0)) : Infinity];
+    } else if (li >= 0) si = many.filter(i => i < li && HEAD.score.test(head[i])).pop() ?? si; // 「1차 점수 | 2차 점수 | 총점 | 수준」: 수준 바로 앞의 점수
+    const gi = at('grade'), bi = at('ban'), nm = at('name'), memos = head.map((c, i) => i).filter(i => i !== li && i !== si && HEAD.memo.test(head[i]));
+    const mi = memos.find(i => i > span[0] && i < span[1]) ?? memos[0] ?? -1; // 고른 벌 옆의 메모 먼저
     let g = '', b = '';
     body.forEach((r0, j) => {
       const r = cut(r0);
@@ -198,6 +223,19 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
   // 머리 줄: 「번호」가 있고 수준·점수·반 칸이 있는 줄. 첫 표는 위 15줄 안, 아래에 또 나오면(반마다 이어 붙인 표) 그 줄부터 다음 표
   const isHead = r => { const h = r.map(squash); if (!h.some(c => HEAD.no.test(c))) return false; const x = kinds(h); return x.li >= 0 || x.si >= 0 || x.cols.length > 0; };
   const h1 = R.slice(0, 15).findIndex(r => r.some(c => HEAD.no.test(squash(c)))), h0 = h1 >= 0 && joined.has(h1 + 1) ? h1 + 1 : h1;
+  // 「번호 | 이름 | 듣기 | 말하기」처럼 머리에 「수준」이 없고 칸이 거의 수준 낱말인 표: 그 칸을 수준 칸으로(이름은 alias에). 그대로 두면 첫 칸만 수준이 되고 나머지 「중 하」가 메모로 들어감
+  const noHeads = R.map((r, i) => i).filter(i => R[i].some(c => HEAD.no.test(squash(c))));
+  for (const [q, h] of noHeads.entries()) {
+    if (isHead(R[h])) continue;
+    const hd = R[h].map(squash), ni = hd.findIndex(c => HEAD.no.test(c)), body = R.slice(h + 1, noHeads[q + 1] ?? R.length).filter(r => num(r[ni] || '')), low = R[h + 1] && !R[h + 1].some(num) ? R[h + 1] : [];
+    let last = '';
+    for (let i = ni + 1; i < Math.max(hd.length, ...body.map(r => r.length)); i++) {
+      last = R[h][i] || last;
+      const full = body.map(r => r[i]).filter(Boolean);
+      if (!last || full.length < 2 || full.length * 2 < body.length || full.filter(wordOf).length < full.length * 0.8 || ['grade', 'ban', 'name', 'memo'].some(k => HEAD[k].test(hd[i] || ''))) continue;
+      alias.set(`${h}|${i}`, low[i] || last); R[h][i] = '수준';
+    }
+  }
   if (h0 >= 0 && isHead(R[h0])) {
     const heads = R.map((r, i) => i).filter(i => i === h0 || (i > h0 && !joined.has(i + 1) && isHead(R[i]) && R[i].some(c => /번호$/.test(squash(c)))));
     let homes = [];
@@ -212,9 +250,18 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
   }
   // 머리가 없는 줄: [학년] [반] 번호 [이름] 수준 [메모] — 수준 낱말 앞의 숫자·반 이름으로
   const isName = c => nameLike(c) || /^[가-힣A-Za-z]+(?: [가-힣A-Za-z]+)+$/.test(c); // 띄어 쓴 이름(「응우옌 티 마이」)도
-  const readLine = (line, r, home) => {
+  // 수준만 잇달아 여러 칸인 줄(「1 상 중 하」)이 절반을 넘으면 여러 벌: 첫 수준 칸 자리 lv0부터 sets.length칸
+  const runs = R.map(r => { const f = r.findIndex((c, i) => i > 0 && wordOf(c)); let n = f < 0 ? 0 : 1; while (n && wordOf(r[f + n] || '')) n++; return [f, n]; }).filter(x => x[1]);
+  const often = l => [...l.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map())].sort((x, y) => y[1] - x[1])[0][0];
+  const multi = runs.filter(x => x[1] > 1), lv0 = multi.length > 1 && multi.length * 2 > runs.length ? often(multi.map(x => x[0])) : -1;
+  if (lv0 > 0) sets = Array.from({ length: often(multi.map(x => x[1])) }, (_, i) => `${i + 1}번째 수준`);
+  const readLine = (line, r0, home) => {
+    let r = r0, li = r.findIndex((c, i) => i > 0 && wordOf(c));
     if (!r.some(Boolean)) return;
-    const li = r.findIndex((c, i) => i > 0 && wordOf(c));
+    if (lv0 > 0 && li >= lv0 && li < lv0 + sets.length) {
+      if (!wordOf(r[lv0 + pick] || '')) return; // 고른 벌에는 아직 적지 않은 학생
+      r = [...r.slice(0, lv0), r[lv0 + pick], ...r.slice(lv0 + sets.length)]; li = lv0;
+    }
     if (li < 0) { names.push(...r.filter((c, i) => i && num(r[i - 1]) && isName(c))); skipped.push({ line, why: '번호와 수준을 찾지 못함' }); return; } // 수준이 빈 학생의 이름도 다른 학생 메모에서 가림
     const all = r.slice(0, li).filter(Boolean), gc = all.find(c => /^[1-6]\s*학년$/.test(c)), g = gc ? gc[0] : '', before = all.filter(c => c !== gc);
     const ns = before.filter(num).map(c => parseInt(c, 10));

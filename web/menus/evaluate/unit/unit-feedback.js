@@ -132,17 +132,17 @@ async function writeFeedback(only) {
   const list = graded(t).filter(s => (only != null ? s.no === only : !(s.good && s.cheer)));
   if (!list.length) { toast('모두 썼어요. 다시 쓰려면 학생마다 [다시 쓰기]를 눌러요.'); return; }
   runId = id; delete rvState[id]; refresh(id);
-  const wrote = [];
+  const wrote = [], before = new Map(list.map(s => [s.no, { good: s.good, cheer: s.cheer }]));
   try {
     for (let i = 0; i < list.length; i += 10) {
       const chunk = list.slice(i, i + 10), nos = new Set(chunk.map(s => s.no));
       const res = normFeedback(await ai.generateJSON(feedbackPrompt(t, chunk), { task: 'notes', valid: v => Object.keys(normFeedback(v)).length > 0 }));
       const t2 = getTest(id);
       if (!t2) break;
-      // 다시 쓰기(only)는 두 칸 모두, 아니면 빈 칸만 채움 (선생님이 쓴 글은 그대로)
+      // 다시 쓰기(only)는 두 칸 모두, 아니면 빈 칸만 채움 (선생님이 쓴 글, 다시 쓰는 동안 고친 글은 그대로)
+      const free = (s, f) => !s[f] || (only != null && s[f] === before.get(s.no)[f]);
       for (const s of t2.students) if (nos.has(s.no) && res[s.no]) {
-        if ((only != null || !s.good) && res[s.no].good) { s.good = res[s.no].good; wrote.push([s.no, 'good', s.good]); }
-        if ((only != null || !s.cheer) && res[s.no].cheer) { s.cheer = res[s.no].cheer; wrote.push([s.no, 'cheer', s.cheer]); }
+        for (const f of ['good', 'cheer']) if (free(s, f) && res[s.no][f]) { s[f] = res[s.no][f]; wrote.push([s.no, f, s[f]]); }
         if (s.rv) s.rv = s.rv.filter(r => r.done || !wrote.some(w => w[0] === s.no && w[1] === r.field));
       }
       saveOrWarn(t2);

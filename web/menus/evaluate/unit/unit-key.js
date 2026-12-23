@@ -139,6 +139,44 @@ function tableKey(lines) {
   return { meta: keyMeta(lines.slice(0, h)), domains, items };
 }
 
+/* 가로로 늘어놓은 정답표(「문항 | 1 | 2 | 3」 아래 「정답 | ③ | ① | 7」 「배점 | 5 | 5 | 10」, 열 문항씩 끊어 되풀이해도).
+   번호가 1부터 빠짐없이 이어지고 줄마다 칸 수가 같고 답(·배점)이 모두 채워졌을 때만 읽음 — 하나라도 다르거나 답이 다른 곳에 있으면(「해설 참조」) null(AI로) */
+const ACROSS_ROW = [['answer', /^(모범|예시)?\s*(정\s*답|답|답안)$/], ['points', /^(배\s*점|점\s*수)\s*(\(\s*점\s*\))?$/], ['content', /^(평가|출제)?\s*내용(\s*요소)?$/], ['domain', /영역$/], ['pages', /쪽/]];
+const ELSEWHERE = /참조|참고|별도|별첨|서술|논술|채점\s*기준/;
+function acrossHead(line) {
+  if (!String(line || '').includes('|')) return null;
+  const c = cells(line), l = c.findIndex(x => /^(문항|번호|문항\s*번호|문번)$/.test(x)), nos = [];
+  for (let i = l + 1; l >= 0 && i < c.length; i++) { const n = itemNo(c[i]); if (n == null || (nos.length && n !== nos[nos.length - 1] + 1)) break; nos.push(n); }
+  // 번호 뒤에는 「계」「합계」 칸만
+  return nos.length >= 2 && c.slice(l + 1 + nos.length).every(x => /^(합?\s*계|총\s*점|비고)?$/.test(x)) ? { l, nos, n: c.length } : null;
+}
+function acrossKey(lines) {
+  const items = [];
+  let first = -1, rated = null;
+  for (let i = 0; i < lines.length; i++) {
+    const h = acrossHead(lines[i]);
+    if (!h) continue;
+    if (h.nos[0] !== items.length + 1) { if (items.length) return null; continue; }
+    const got = {};
+    let j = i + 1;
+    for (; j < lines.length && !acrossHead(lines[j]) && (lines[j].includes('|') || !lines[j].trim()); j++) {
+      const c = cells(lines[j]), row = ACROSS_ROW.find(([, re]) => re.test(c[h.l] || ''));
+      if (!row || got[row[0]]) continue;
+      if (c.length !== h.n) return null;
+      got[row[0]] = c.slice(h.l + 1, h.l + 1 + h.nos.length);
+    }
+    if (!got.answer) { if (items.length) return null; continue; }
+    if (got.answer.some(a => !tidyAnswer(a) || /^[-–—―ㅡ]$/.test(a) || ELSEWHERE.test(a)) || (got.points && got.points.some(p => !num(p))) || (rated != null && rated !== !!got.points)) return null;
+    rated = !!got.points;
+    if (first < 0) first = i;
+    h.nos.forEach((no, k) => { const of = x => (got[x] ? got[x][k] : ''); items.push({ no, content: of('content'), domain: of('domain'), type: '', answer: tidyAnswer(of('answer')), points: num(of('points')), criteria: '', pages: of('pages') }); });
+    i = j - 1;
+  }
+  if (items.length < 3) return null;
+  if (!rated) { const base = Math.floor(100 / items.length), extra = 100 - base * items.length; items.forEach((it, k) => { it.points = base + (k >= items.length - extra ? 1 : 0); }); }
+  return { meta: keyMeta(lines.slice(0, first)), domains: [...new Set(items.map(i => i.domain).filter(Boolean))], items, ...(rated ? {} : { pointsGuessed: true }) };
+}
+
 /* 번호 표시: 「01」·「1.」·「1번」. 처음 번호의 꼴(두 자리·점)을 끝까지 따름 (10부터는 원래 두 자리) */
 const MARK_RE = /(^|\s)(0?\d{1,2})(\.|번)?(?=\s|$)/g;
 function markers(line, from, style) {
@@ -207,10 +245,10 @@ function inlineKey(lines) {
   return { meta: keyMeta(lines.slice(0, a)), domains: [], items, pointsGuessed: true };
 }
 
-/* 정답지 글 → { meta, domains, items[, pointsGuessed] } 또는 null(AI로 읽게). 표가 있으면 표, 없으면 한 줄 정답 */
+/* 정답지 글 → { meta, domains, items[, pointsGuessed] } 또는 null(AI로 읽게). 표가 있으면 표(세로·가로), 없으면 한 줄 정답 */
 export function parseKey(text) {
   const lines = String(text || '').split('\n');
-  const k = tableKey(lines) || inlineKey(lines);
+  const k = tableKey(lines) || acrossKey(lines) || inlineKey(lines);
   if (!k) return null;
   k.items.forEach(it => { it.type = itemType(it.answer, it.criteria); });
   return k;
@@ -219,13 +257,14 @@ export function parseKey(text) {
 /* 문제지와 정답이 한 파일이면 「정답 (및 해설)」 줄 앞뒤로 나눔 → { paper, key }. 문제가 없으면 paper는 빈 글 */
 export function splitCombined(text) {
   const src = String(text || ''), lines = src.split('\n');
-  const i = lines.findIndex(l => /^\s*(\|\s*)?정답(\s*및\s*해설지?)?\s*(\||$)/.test(l));
+  let i = lines.findIndex(l => /^\s*(\|\s*)?정답(\s*및\s*해설지?)?\s*(\||$)/.test(l));
   if (i < 0) {
     // 「교사용」·「(예시)」·「[정답]」 같은 표시나 같은 머리가 다시 나오는 한 파일도 나눔 (한꺼번에 넣기 규칙)
     // 같은 머리가 다시 나오는 것만으로는(쪽 머리일 수 있음) 뒤쪽이 정답으로 읽힐 때만 나눔
     const d = splitDoc(src);
     return d.teacher && (d.how === 'marker' || parseKey(d.teacher)) ? { paper: d.student, key: d.teacher } : { paper: src, key: '' };
   }
+  if (i > 0 && acrossHead(lines[i - 1])) i--; // 가로 정답표는 「문항 | 1 | 2」 줄부터
   const paper = lines.slice(0, i).join('\n').trim(), key = lines.slice(i).join('\n').trim();
   return Object.keys(parsePaper(paper).questions).length >= 2 ? { paper, key } : { paper: '', key: src.trim() };
 }

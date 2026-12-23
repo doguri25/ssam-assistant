@@ -29,6 +29,16 @@ export function listIdeaSets() {
 }
 const keepSet = (meta, ideas) => set(KEY, [{ id: 'id' + Date.now().toString(36), at: Date.now(), meta, ideas }, ...listIdeaSets()].slice(0, MAX));
 const whereOf = m => [m.subject, m.unit, m.lesson && m.lesson !== '단원 전체' ? `${m.lesson}차시` : m.lesson].filter(Boolean).join(' ');
+/* 아이디어를 낸 고르기 상태(차시·학년·수준) — 뒤에 다른 차시를 고르거나 지난 아이디어를 다시 열어도 활동지는 그 차시로 만들게 아이디어와 함께 남김 */
+const FROM = ['mode', 'subId', 'unit', 'picked', 'next', 'subject', 'free', 'grade', 'level'];
+const fromNow = S => Object.fromEntries(FROM.map(k => [k, Array.isArray(S[k]) ? [...S[k]] : S[k]]));
+/* 지금 아이디어로 활동지를 만들 고르기 상태. 진도표를 다시 넣어 그 자리가 다른 차시가 됐거나 예전에 받은 아이디어면 적어 둔 단원·차시를 직접 쓴 범위로 */
+function ideaPick() {
+  const m = I.meta || {}, S = { ...pick(), ...(isObj(m.from) ? m.from : {}) }, v = pickValue(S);
+  if (!whereOf(m) || (v.scope && whereOf(v.scope) === whereOf(m))) return S;
+  const free = Array.isArray(m.lines) && m.lines.length ? m.lines.join('\n') : whereOf({ ...m, subject: '' });
+  return { ...S, mode: 'free', subId: '', picked: [], next: null, subject: m.subject || '', free };
+}
 const md = at => { const d = new Date(at); return Number.isFinite(d.getTime()) ? `${d.getMonth() + 1}. ${d.getDate()}.` : ''; };
 
 /* ---------- 그리기 ---------- */
@@ -65,12 +75,13 @@ async function make() {
   const v = pickValue(pick());
   if (v.error) { I.msg = v.error; render(); return; }
   if (!ai.ready()) { I.msg = 'AI 키가 없어 만들 수 없어요. 설정 › AI에서 키를 넣거나 시험용 AI를 써 주세요.'; render(); return; }
+  const from = fromNow(pick());
   I.busy = true; I.msg = ''; render();
   try {
     const out = await ai.generateJSON(ideaPrompt({ scope: v.scope, grade: v.grade, count: v.count, level: v.level }), { task: 'plan', valid: x => normIdeas(x).length > 0 });
     // 직접 쓴 범위에서 가린 이름의 자리 표시는 원래 이름으로(흐름 글까지)
     I.ideas = normIdeas(out, { count: v.count }).map(i => ({ ...unmaskItem(v.scope.back, i), flow: i.flow.map(f => unmaskItem(v.scope.back, f)) }));
-    I.meta = { subject: v.scope.subject || '', unit: v.scope.unit || '', lesson: v.scope.lesson || '' };
+    I.meta = { subject: v.scope.subject || '', unit: v.scope.unit || '', lesson: v.scope.lesson || '', from, ...(from.mode === 'plan' ? { lines: v.scope.lines } : {}) };
     if (I.ideas.length < v.count) I.msg = `AI가 아이디어를 ${I.ideas.length}개만 냈어요.`;
     keepSet(I.meta, I.ideas);
   } catch (e) { I.msg = failMsg(e); }
@@ -86,7 +97,7 @@ document.addEventListener('click', async e => {
   const a = b.dataset.ix, idea = I.ideas.find(x => x.no === Number(b.dataset.no));
   if (a === 'make') make();
   else if (a === 'copy' && idea) copyText(ideaText(idea)).then(ok => toast(ok ? '복사했어요' : '복사하지 못했어요'));
-  else if (a === 'toAct' && idea) startFromIdea({ pick: pick(), line: ideaLine(idea) });
+  else if (a === 'toAct' && idea) startFromIdea({ pick: ideaPick(), line: ideaLine(idea) });
   else if (a === 'doc' && I.ideas.length) {
     const d = ideasDoc(I.meta, I.ideas);
     try { toast(await exportDoc(d, d.title), 6000); } catch (err) { toast('파일을 저장하지 못했어요'); }

@@ -193,6 +193,22 @@ export function saveFor(u, rb) {
   rb.subject = str(u.subject); rb.elem = str(u.elem || u.unit); rb.unit = str(u.unit); rb.std = str(u.std); rb.at = Date.now();
   return set('rubrics', { v: 1, items: { ...loadAll(), [k]: rb } });
 }
+/* 두 창에서 같은 기준표를 고쳤을 때: base(이 창이 열거나 저장한 때의 것)에서 두 창이 서로 다른 요소를 고쳤으면 합친 기준표,
+   같은 요소를 고쳤거나 단계를 바꿨으면 null(선생님께 물음 — 한 요소의 글을 두 창 것으로 섞지 않음) */
+export function mergeRubric(mine, base, theirs) {
+  const js = JSON.stringify, sig = r => (r ? js([str(r.name).trim(), Number(r.points) || 0, mine.levels.map(lv => { const c = (r.cells || {})[lv] || {}; return [str(c.text).trim(), Number(c.pts) || 0]; })]) : '');
+  if (!base || !theirs || js(mine.levels) !== js(base.levels) || js(theirs.levels) !== js(base.levels)) return null;
+  const by = rb => new Map(rb.rows.map(r => [r.id, r])), M = by(mine), B = by(base), T = by(theirs), rows = [];
+  for (const id of new Set([...T.keys(), ...M.keys(), ...B.keys()])) {
+    const m = sig(M.get(id)), b = sig(B.get(id)), t = sig(T.get(id));
+    if (m !== b && t !== b && m !== t) return null;
+    const r = (m !== b ? M : T).get(id);
+    if (r) rows.push(r);
+  }
+  const tk = rb => str(rb.task).trim();
+  if (rows.length < ROWS_MIN || rows.length > ROWS_MAX || (tk(mine) !== tk(base) && tk(theirs) !== tk(base) && tk(mine) !== tk(theirs))) return null;
+  return JSON.parse(js({ ...theirs, task: tk(mine) !== tk(base) ? mine.task : theirs.task, rows }));
+}
 export function removeFor(u) {
   const k = unitKey(u);
   if (!k) return;
