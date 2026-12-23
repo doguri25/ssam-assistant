@@ -76,7 +76,8 @@ export function planOutlineRule(refs) {
 }
 const refKindName = k => (REF_KINDS.find(x => x[0] === k) || REF_KINDS[2])[1];
 /* AI에 보낼 참고 자료 글: 합쳐 budget자 안에서, 짧은 자료는 다 넣고 긴 자료는 남은 몫까지 */
-export function refsBlock(refs, budget = 24000) {
+export const AI_REFS = 24000; // 참고 자료를 모두 합쳐 AI로 보내는 글자 수(넘으면 event.js가 알림)
+export function refsBlock(refs, budget = AI_REFS) {
   if (!refs || !refs.length) return '';
   const alloc = new Map();
   let left = budget;

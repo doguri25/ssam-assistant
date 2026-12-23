@@ -7,6 +7,7 @@ import { registerInbox } from '../../core/inbox.js';
 import * as ai from '../../core/ai.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
 import { readText, fileMessage } from '../../core/files.js';
+import { capNote } from '../../core/text-limit.js';
 import { getSchool } from '../../core/settings.js';
 import { toast, copyText, saveFile } from '../../core/ui.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
@@ -28,7 +29,7 @@ import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import { letterBodyFromEvent } from '../etc/letter-ai.js';
 import { reformHTML, registerReform, keepLastForm, dropReform, HWPX_HINT } from './reform.js';
 import { formHeads, withPlanRoles, eventOlds, applyEvent, eventSnap, eventRestore } from './reform-model.js';
-import { KINDS, DOCS, REF_KINDS, normRefs, guessKind, planOutlineRule, planFormRule, refsBlock, normRefNotes, newEvent, listEventPlans, getEvent, saveEvent, deleteEvent, currentEventId, setCurrentEvent, normOptions, letterMissing, docDoc, confirmBlockers, normItems, maskResult } from './event-model.js';
+import { KINDS, DOCS, REF_KINDS, AI_REFS, normRefs, guessKind, planOutlineRule, planFormRule, refsBlock, normRefNotes, newEvent, listEventPlans, getEvent, saveEvent, deleteEvent, currentEventId, setCurrentEvent, normOptions, letterMissing, docDoc, confirmBlockers, normItems, maskResult } from './event-model.js';
 
 const STEPS = ['행사 정보', '구성안', '문서', '설문·결과'];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,6 +45,7 @@ let ev = getEvent(currentEventId()) || newEvent();
 let saved = !!getEvent(ev.id);
 const busy = {}, errs = {};
 const MAX_SRC = 60000;                 // 작년 설문 칸에 저장하는 글자 수
+const AI_LAST = 8000;                  // 그중 AI로 보내는 앞부분(넘으면 칸 아래에 알림)
 const STEP_OF = { options: 2, docs: 3, items: 4, result: 4 }; // AI 일 → 결과를 보이는 단계
 const cap = t => String(t).slice(0, MAX_SRC);
 let warnedFull = false;
@@ -184,6 +186,7 @@ function step1() {
       ${showMemos ? memosHTML() : ''}
       <p class="muted">있으면 아쉬운 점을 고친 「보완안」도 만들어요.</p>
       <textarea class="field" id="evLast" rows="4" placeholder="작년 설문 결과나 반성 메모" aria-label="작년 설문 결과">${esc(ev.lastSurvey)}</textarea>
+      <p class="muted yp-cap" id="evLastCap" ${capNote(ev.lastSurvey.length, AI_LAST) ? '' : 'hidden'}>${capNote(ev.lastSurvey.length, AI_LAST)}</p>
     </div>
     ${refsCard()}`;
 }
@@ -199,6 +202,7 @@ function refsCard() {
       <select class="field" data-refkind="${esc(r.id)}" aria-label="「${esc(r.name)}」 종류">${REF_KINDS.map(([k, l]) => `<option value="${k}"${r.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <b>${esc(r.name)}</b><span class="muted">${r.text.length.toLocaleString('ko-KR')}자</span><span class="grow"></span>
       <button class="btn text" type="button" data-e="refView" data-id="${esc(r.id)}">보기·고치기</button><button class="btn text" type="button" data-e="refDel" data-id="${esc(r.id)}">빼기</button></li>`).join('')}</ul>` : '<p class="muted">아직 없어요.</p>'}
+    ${refTotal(ev) > AI_REFS ? `<p class="muted yp-cap" id="evRefCap">자료가 길어 AI에는 모두 ${AI_REFS.toLocaleString('ko-KR')}자까지만 보내요(긴 자료는 앞부분만). 필요한 부분만 남기면 더 잘 지켜 써요.</p>` : ''}
   </div>`;
 }
 function plansHTML() {
@@ -596,7 +600,7 @@ function optionsPrompt(e) {
   return `[행사 구성안]\n학교 행사 계획을 돕는 도우미예요. 아래 행사의 구성안을 ${hasLast ? '3' : '2'}개 만들어 주세요.\n\n`
     + `종류: ${kindName(e.kind)}\n행사명: ${evAI(e.name)}\n목적: ${evAI(e.purpose) || '(없음)'}\n대상: ${evAI(e.grades)}\n날짜: ${e.date}\n장소: ${evAI(e.place)} (${e.outdoor ? '야외' : '실내'})\n예산: ${evAI(e.budget) || '(정하지 않음)'}\n`
     + `학교: ${s.name || '(학교명 없음)'}, 학급 ${s.classes || '-'}개, 학생 ${s.students || '-'}명\n`
-    + (hasLast ? `\n작년 설문 결과:\n"""\n${sourceForAI(stripPersonal(e.lastSurvey).text).slice(0, 8000)}\n"""\n` : '')
+    + (hasLast ? `\n작년 설문 결과:\n"""\n${sourceForAI(stripPersonal(e.lastSurvey).text).slice(0, AI_LAST)}\n"""\n` : '')
     + refsPart(e)
     + '\n규칙:\n'
     + (hasLast ? '- 첫 안은 label "보완안": 작년 설문의 아쉬운 점을 고친 안. 나머지는 label "새로운 안": 새 활동을 넣은 안\n' : '- 작년 자료가 없으니 보완안은 만들지 마세요. 모두 label "새로운 안"\n')
@@ -660,7 +664,7 @@ document.addEventListener('input', e => {
   if (!box || !box.contains(e.target) || curTab !== 'event') return;
   const el = e.target;
   if (el.dataset.ek && el.type !== 'date') { ev[el.dataset.ek] = el.value; if (el.value.trim()) el.classList.remove('bad'); unconfirm(); }
-  else if (el.id === 'evLast') { if (el.value.length > MAX_SRC) { el.value = cap(el.value); toast('앞 6만 자만 저장해요', 4000); } ev.lastSurvey = el.value; }
+  else if (el.id === 'evLast') { if (el.value.length > MAX_SRC) { el.value = cap(el.value); toast('앞 6만 자만 저장해요', 4000); } ev.lastSurvey = el.value; const n = box.querySelector('#evLastCap'); if (n) { n.textContent = capNote(el.value.length, AI_LAST); n.hidden = !n.textContent; } }
   else if (el.dataset.tt != null) { const t = picked() && picked().timetable[+el.dataset.tt]; if (t) t[el.dataset.f] = el.value; }
   else if (el.dataset.docf) {
     ev.docs[el.dataset.docf] = el.value;

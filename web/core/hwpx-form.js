@@ -79,8 +79,20 @@ function linesOf(xml, container, sec, out, inBox, top = null) {
   }
 }
 
+/* 문서 다듬기용(readForm all): 표를 품은 문단에 적힌 글(표가 그 문단에 걸린 「1. 목적」 줄)과 글상자·머리말·꼬리말·각주·캡션 안 문단도 줄로 —
+   양식 채우기의 줄(linesOf)에는 없어 문서 다듬기에서 보이지도 바뀌지도 않았음(글상자 제목의 「2026학년도」가 그대로 남음). where: 어디 글인지 */
+const WHERE = { tc: '표 칸', header: '머리말', footer: '꼬리말', footNote: '각주', endNote: '미주', caption: '캡션', drawText: '글상자' };
+function allLinesOf(xml, container, sec, out, top = null) {
+  const where = container.up && local(container) === 'subList' ? WHERE[local(container.up)] || '' : '';
+  for (const p of kidsNamed(container, 'p')) {
+    const tp = top || p, boxes = [...walk(p)].filter(k => local(k) === 'subList' && WHERE[local(k.up)] && !inNested(k, p)), text = paraText(xml, p);
+    if (text.trim() || !boxes.length) out.push({ sec, xml, node: p, box: container, top: tp, inBox: local(container) === 'subList', where, text, obj: false });
+    for (const b of boxes) allLinesOf(xml, b, sec, out, tp);
+  }
+}
+
 /* u8 → { entries: [{ name, data }](차례 그대로), secs: [{ name, xml, root }], lines: [{ sec, text, inBox, obj, ... }] } */
-export async function readForm(u8) {
+export async function readForm(u8, { all = false } = {}) {
   const files = await unzip(u8);
   const entries = [...files].map(([name, data]) => ({ name, data }));
   const names = entries.map(e => e.name).filter(n => /^Contents\/section\d+\.xml$/i.test(n)).sort((a, b) => +a.match(/(\d+)\.xml$/i)[1] - +b.match(/(\d+)\.xml$/i)[1]);
@@ -92,7 +104,7 @@ export async function readForm(u8) {
     const top = root.kids.find(k => local(k) === 'sec');
     if (!top) return;
     secs.push({ name, xml, root, top });
-    linesOf(xml, top, si, lines, false);
+    if (all) allLinesOf(xml, top, si, lines); else linesOf(xml, top, si, lines, false);
   });
   return { entries, secs, lines };
 }

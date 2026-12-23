@@ -1,7 +1,7 @@
 /* 계획 초안 검토 (연간·학급운영·행사): 초안이 나온 뒤 검토 AI가 초안 전체를 한 번 봄.
    의견은 계획의 rv = [{ section, problem, fix, done? }]에 두고, 화면은 #…RvBox 칸만 다시 그림(치는 글이 끊기지 않게) */
 import { pick } from '../../core/ai-roles.js';
-import { reviewJSON, planReviewPrompt, normPlanReview, opinionHTML, reviewBar, REVIEW_FAIL } from '../../core/ai-review.js';
+import { reviewJSON, planReviewPrompt, normPlanReview, MAX_PLAN_SEC, opinionHTML, reviewBar, REVIEW_FAIL } from '../../core/ai-review.js';
 
 const state = {}; // 계획 id → 'busy' | 'fail'
 
@@ -22,7 +22,7 @@ export function rvBoxHTML(p, { text, label }) {
 /* 검토 부르기. sections: [{ key, label, text }] (보낸 글), save(items): 계획에 rv로 넣기, update(): 의견 칸 다시 그리기.
    검토가 꺼졌거나 검토 AI가 없으면 아무것도 안 함. 검토 중에 손으로 고친 칸의 의견은 버림 */
 export async function runPlanReview(id, { title, sections, guide, current, save, update }) {
-  const list = sections.filter(s => String(s.text || '').trim());
+  const list = sections.filter(s => String(s.text || '').trim() && String(s.text).length <= MAX_PLAN_SEC);
   if (!list.length || !pick('plan', 'review')) return;
   state[id] = 'busy'; update();
   const v = await reviewJSON('plan', planReviewPrompt(title, list, guide), { valid: x => Array.isArray(x) || !!(x && Array.isArray(x.items)) });

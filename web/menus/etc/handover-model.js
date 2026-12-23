@@ -22,7 +22,7 @@ import { maskPersons, GIVEN } from '../../core/chat-names.js';
 
 export { PAGES, PAGE_LINES, LINE_CHARS, normPages, docLines, estPages, fitPages, fitNotice } from './handover-fit.js';
 
-const KEY = 'handover';
+const KEY = 'handover', MAX_NOTE = 20000; // 「다음 담당자에게」(예전 4천 자를 넘으면 다시 열 때 뒤가 말없이 사라졌음)
 export const GROUPS = [['duties', '업무(연간계획)'], ['events', '행사계획'], ['purchases', '품의'], ['docs', '공문'], ['reports', '결과 보고']];
 /* 학년도 달 차례: 3월~다음 해 2월 */
 export const MONTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2];
@@ -344,9 +344,9 @@ export function getSaved() {
   const picks = {};
   if (isObj(v) && isObj(v.picks)) for (const [k, x] of Object.entries(v.picks)) if (typeof x === 'boolean') picks[k] = x;
   return {
-    note: isObj(v) && typeof v.note === 'string' ? v.note.slice(0, 4000) : '', picks,
+    note: isObj(v) && typeof v.note === 'string' ? v.note.slice(0, MAX_NOTE) : '', picks,
     pages: isObj(v) ? normPages(v.pages) : 0, formId: isObj(v) && typeof v.formId === 'string' ? v.formId.slice(0, 40) : ''
   };
 }
 export const saveHandover = ({ note = '', picks = {}, pages = 0, formId = '' } = {}) =>
-  set(KEY, { note: String(note).slice(0, 4000), picks, pages: normPages(pages), formId: String(formId || '').slice(0, 40) });
+  set(KEY, { note: String(note).slice(0, MAX_NOTE), picks, pages: normPages(pages), formId: String(formId || '').slice(0, 40) });

@@ -179,6 +179,8 @@ export function checkPurchase(form, { limit, meetCap, guessPurpose = false } = {
     if (want !== total) warnings.push(`품목 금액의 합(${won(total)}원)과 총액(${won(want)}원)이 달라요`);
     else oks.push('품목 금액의 합과 총액이 같아요');
   }
+  // 「단가는 부가세 포함이에요」를 끈 품의(부가세 별도 견적서): 그대로 올리면 부가세만큼 모자람
+  if (f.vat === false && total > 0 && (f.type === 'goods' || f.type === 'event')) warnings.push(`단가가 부가세 별도예요. 부가세를 더하면 ${won(Math.round(total * 11 / 10))}원 · 단가를 고친 뒤 「단가는 부가세 포함이에요」를 켜 주세요`);
   if (f.budgetUnknown || blank(f.budget)) warnings.push('예산 과목 · 행정실 확인 필요');
   if (limit > 0 && total > limit) warnings.push(`별도 계약 절차 확인 필요 (합계 ${won(total)}원 > 기준 ${won(limit)}원)`);
   const cap = meetCap > 0 ? meetCap : 40000;
@@ -283,6 +285,10 @@ export function relatedFill(text, { school, year } = {}) {
   if (!t || hasDocNo(t) || OUTSIDE.test(t)) return t;
   return `${docNoBase(year, school)} 「${t.replace(/^「\s*|\s*」$/g, '')}」`;
 }
+/* 아직 번호를 채우지 않은 「학교-xxxxx(연도. xx. xx.)」의 빈 자리만 지금 값으로: 학교 이름을 저장하기 전에 넣은 「xx초등학교」, 지난해에 저장한 템플릿의 연도.
+   선생님이 바꾼 앞부분(「교무부-xxxxx」)·번호를 채운 관련은 그대로 */
+export const freshRelated = (text, { school, year } = {}) => String(text || '').replace(/^(\s*)([^\n「」()]{1,40})-xxxxx\(\d{4}\. xx\. xx\.\)/,
+  (m, a, who) => a + docNoBase(year, who === 'xx초등학교' ? school : who));
 /* 0.34 까지의 기본값: 물품 외에는 「(학년도) 사업명 운영 계획」 → 「(학년도) 학교 교육과정 운영 계획」 — 그때 맞춘 초안과 견줄 때만 씀 */
 export function relatedLineV1(form, year) {
   const f = form || {}, own = String(f.related || '').trim();

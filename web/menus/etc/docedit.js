@@ -50,7 +50,7 @@ export async function addFile(f) {
   try {
     const u8 = new Uint8Array(await f.arrayBuffer());
     if (/\.hwpx$/i.test(name) || (u8[0] === 0x50 && u8[1] === 0x4B && !/\.(docx|xlsx)$/i.test(name))) {
-      try { const form = await readForm(u8); doc = { name, kind: 'hwpx', form, lines: form.lines }; } catch (e) { err = e; }
+      try { const form = await readForm(u8, { all: true }); doc = { name, kind: 'hwpx', form, lines: form.lines }; } catch (e) { err = e; }
     }
     if (!doc) { const text = await readText(f); doc = { name, kind: 'plain', form: null, lines: String(text).split('\n').map(t => ({ text: t, inBox: false })) }; }
   } catch (e) { err = e; doc = null; }
@@ -166,7 +166,7 @@ function chgHTML(c) {
   const whole = (t, tag) => `${esc(leadOf(t))}<${tag}>${esc(t.slice(leadOf(t).length))}</${tag}>`; // 앞 공백은 표시 밖에
   const before = c.kind === 'add' ? '<span class="de-none">(새 줄)</span>' : c.kind === 'del' ? whole(c.before, 'del') : sideHTML(c.before, c.after, 'before');
   const after = c.kind === 'del' ? '<span class="de-none">(지움)</span>' : c.kind === 'add' ? whole(c.after, 'ins') : sideHTML(c.before, c.after, 'after');
-  return `<li class="de-chg de-${c.kind}" data-de-id="${c.id}"><span class="de-tag">${KIND[c.kind]}${c.box ? ' · 표 칸' : ''}</span>
+  return `<li class="de-chg de-${c.kind}" data-de-id="${c.id}"><span class="de-tag">${KIND[c.kind]}${c.box ? ` · ${c.where || '표 칸'}` : ''}</span>
     <div class="de-pair"><p class="de-before"><span class="sr-only">전: </span>${before}</p><span class="de-arrow" aria-hidden="true">→</span><p class="de-after"><span class="sr-only">후: </span>${after}</p></div>
     <button class="btn text tiny" type="button" data-de-revert="${c.id}"${S.busy ? ' disabled' : ''} aria-label="이 줄 되돌리기">되돌리기</button></li>`;
 }

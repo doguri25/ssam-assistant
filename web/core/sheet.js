@@ -91,8 +91,16 @@ function serialText(v, kind) {
   return mins % 1440 ? `${ymd} ${hm}` : ymd;
 }
 
+/* zip이 아닌 엑셀·워드(옛 .xls·.doc을 이름만 바꾼 것, 암호를 건 것 — 암호를 걸면 옛 꼴 묶음 속 「EncryptedPackage」에 들어감) → 오류 코드, 아니면 '' */
+export function oldOffice(u8, old = 'XLS_OLD') {
+  if (!(u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0)) return '';
+  const key = 'EncryptedPackage', n = u8.length - key.length * 2;
+  for (let i = 512; i < n; i += 128) { let k = 0; while (k < key.length && u8[i + k * 2] === key.charCodeAt(k) && !u8[i + k * 2 + 1]) k++; if (k === key.length) return 'OFFICE_PASSWORD'; } // 묶음의 이름 줄은 128바이트마다
+  return old;
+}
 /* 엑셀의 시트들 → [{ name, rows: 줄×칸 글, merges: 합친 칸 [첫 줄, 첫 칸, 끝 줄, 끝 칸] }] (통합 문서에 적힌 차례, 숨긴 시트는 뺌). all: false면 첫 시트만 */
 export async function readSheets(u8, all = true) {
+  if (oldOffice(u8)) throw Object.assign(new Error('OLD_OFFICE'), { code: oldOffice(u8) });
   const files = await unzip(u8);
   const text = name => { const f = files.get(name); return f ? new TextDecoder().decode(f) : ''; };
   const shared = [...text('xl/sharedStrings.xml').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m => texts(m[1]));
@@ -163,7 +171,8 @@ const HEAD = {
   supply: [/^(공급가액)$/],
   tax: [/^(세액|부가세|부가가치세)$/],
   // 계획서 예산 표의 「산출 근거」 칸(「인화지 37,000원*8개=296,000원 …」) — 품의 넣기가 그 안의 품목들로 나눔(intake.js splitBasis)
-  basis: [/^(산출근거|산출내역|산출기초|산출|세부내역|세부산출내역)$/]
+  basis: [/^(산출근거|산출내역|산출기초|산출식|계산식|산출|세부내역|세부산출내역)$/],
+  ship: [/^(배송비|배송료|택배비|운송비|배달비)$/]
 };
 // 「내용 | 단가 | 수량」: 흔한 말이라 단가와 수량 열이 다 있을 때만 이름 열
 const WEAK_NAME = /^(내용|적요|제목|구입내용|구입내역)$/;
@@ -187,18 +196,23 @@ const headCols = row => {
    견적서 읽기(sheet·quote)·품의 넣기(줄글·표·AI 답)·행사계획 예산이 함께 씀.
    품목에 붙인 「(VAT 포함)」「부가세 별도」와 「산소계·염소계」(물질 이름)의 「소계」는 합계 말이 아님 — 예전에는 「노트북(VAT 포함)」「산소계 표백제」가 말없이 빠졌음 */
 const NOT_STUFF = '(?<!(?<![예정계결])산|[염탄수질])'; // 「예산 소계」는 합계 말
-const SUM_IN = new RegExp(`합계|${NOT_STUFF}소계|총계|부가세|VAT`, 'i');
+const SUM_IN = new RegExp(`합계|${NOT_STUFF}소계|총계|부가세|VAT|V\\.A\\.T`, 'i');
 const SUM_ALL = new RegExp('^(?:계|합|총|합계|소계|총계|총합|총합계|총액|총금액|합계금액|금액합계|합산|모두|전부|다해서|전체(?:금액)?'
-  + '|공급가액?|공급금액|세액|부가세|부가가치세|vat|(?:총|최종)?결제(?:예정)?(?:금액|액)|총?주문(?:금액|액)|총?상품(?:금액|가격)|소요(?:예산|액|금액)'
+  + '|공급가액?|공급금액|세액|부가세|부가가치세|v\\.?a\\.?t\\.?|(?:총|최종)?결제(?:예정)?(?:금액|액)|총?주문(?:금액|액)|총?상품(?:금액|가격)|소요(?:예산|액|금액)'
   + '|총?예산액?|총(?:구입|구매|지출|사업)(?:비|액|금액)|총비용|총?소요비용|총?(?:구입|구매|품의|지출|집행|청구|견적|납품|소요|신청|예상)(?:예정|예상)?(?:금액|액|예산)'
   + '|(?:이상|전부|모두|다|총)?(?:합쳐서?|합해서?|합하면|합치면)|이상(?:총|합계|총액|총계)|(?:sub|grand)?total|sum|할인(?:금액|액)?|에누리|쿠폰(?:할인)?|적립금(?:사용)?|포인트사용)$', 'i');
 const noParen = s => String(s == null ? '' : s).replace(/[(（[［][^)）\]］]*[)）\]］]/g, '');
 export const totalKey = s => noParen(s).replace(/[\s:：=]/g, '');
 /* 괄호 속 말과 「VAT 포함」「부가세 10% 별도」를 뺀 이름. 그 말만 적은 줄(「VAT 별도」「부가세 포함 금액」「납품 금액(부가세 포함)」)은 세액·합계 줄이라 그대로 둠 */
-const VAT_NOTE = /(?:VAT|부가세|부가가치세)\s*(?:10\s*%)?\s*(?:미포함|불포함|포함|별도|제외)/gi;
+const VAT_NOTE = /(?:V\.?A\.?T\.?|부가세|부가가치세)\s*(?:10\s*%)?\s*(?:미포함|불포함|포함|별도|제외)/gi;
 export function sumText(s) {
   const cut = noParen(s).replace(VAT_NOTE, ' ');
   return /^[\s:：=]*(?:[가-힣]{0,4}\s*(?:금액|가격)|가|액|단가)?[\s:：=]*$/.test(cut) ? String(s == null ? '' : s) : cut;
+}
+/* 「부가세 별도」「(VAT 미포함)」라고만 적고 세액 줄·칸은 없는 견적서: 단가·합계가 부가세를 뺀 값(예전에는 아무 말 없이 10% 적은 금액으로 들어갔음) */
+export function vatApart(text) {
+  const t = String(text == null ? '' : text), rest = t.replace(/(?:V\.?A\.?T\.?|부가세|부가가치세)\s*(?:10\s*%)?\s*(?:미포함|불포함|별도|제외)/gi, '');
+  return rest !== t && !/세액|V\.?A\.?T|부가세|부가가치세/i.test(rest);
 }
 /* 「합 계」「소 계」「부 가 세」「공급가 …」가 든 이름(AI·파일 견적서 — quote.js) */
 export const SUM_WORD = new RegExp(`합\\s*계|${NOT_STUFF}소\\s*계|부\\s*가\\s*세|공급\\s*가`);
@@ -246,6 +260,30 @@ export function saidOf(r, cols = {}, k1000 = 1) {
 const OFF_COL = /^(?:할인|할인율|할인액|할인금액|에누리|DC|D\/C|DC율|쿠폰할인?)$/i, PAID_COL = /^(?:(?:최종|실|총)?결제|할인(?:후|적용)|최종|실)(?:금액|액)$/;
 /* 품목 표 아래에 이어진 다른 표의 머리줄(「시기 | 내용 | 담당」「학년 | 남 | 여 | 계」): 그 표의 줄은 품목이 아님 */
 const OTHER_HEAD = /^(?:구분|순|순번|연번|번호|no\.?|학년|학반|반|학급|일시|날짜|일자|월|월일|요일|시간|시각|시기|기간|차시|단계|장소|내용|(?:주요|세부|활동|추진|업무|역할|평가|점검)내용|활동|활동명|프로그램|프로그램명|주제|대상|인원|인원수|남|여|남자|여자|담당|담당자|담당부서|담당교사|성명|이름|직위|직급|부서|역할|업무|방법|비고|협조사항|일정|추진일정|추진사항|평가항목|점검항목|확인)$/i;
+/* 단가 열 없이 금액 같은 열이 둘 넘는 표(「상품금액 | 수량 | 주문금액」「수량 | 금액 | 총액」): 줄마다 가장 큰 열이 금액, 그 앞 열 × 수량이 금액과 맞으면 그 열이 단가.
+   예전에는 첫 금액 열을 모두 합한 값으로 보고 수량으로 또 나눠(5,000원 × 20개 → 250원) 말없이 적게 들어갔음 */
+function twoAmounts(rows, head, cols) {
+  if (cols.price != null || cols.amount == null || cols.qty == null || cols.tax != null || cols.ship != null) return;
+  const at = head.map((c, i) => (HEAD.amount.some(re => re.test(normHead(c))) ? i : -1)).filter(i => i >= 0);
+  const val = (r, i) => wonCell(String(r[i] == null ? '' : r[i]).trim());
+  const body = rows.filter(r => r && !isTotalName(r[cols.name]) && at.every(i => val(r, i) > 0) && toNumber(r[cols.qty]) > 0);
+  if (at.length < 2 || !body.length) return;
+  const big = at.find(i => body.every(r => at.every(j => val(r, i) >= val(r, j))));
+  if (big == null) return;
+  const unit = at.find(i => i !== big && body.every(r => val(r, i) * toNumber(r[cols.qty]) === val(r, big)));
+  cols.amount = big;
+  if (unit != null) cols.price = unit;
+}
+/* 품목 표가 나란한 두 단(「품명 | 수량 | 단가 | 금액 | 품명 | 수량 | 단가 | 금액」)이면 둘째 단을 첫 단 아래로(예전에는 둘째 단 품목이 사라졌음).
+   합계 줄은 나누지 않고 맨 아래에. 두 단이 아니면 그대로 */
+function unband(list, h) {
+  const ns = (list[h] || []).map(normHead), a = headCols(list[h]);
+  if (a.name == null || (a.price == null && a.amount == null)) return list;
+  const again = ns.indexOf(ns[a.name], a.name + 1), w = again - a.name;
+  if (again < 0 || headCols(list[h].slice(w)).name !== a.name || !ns.slice(0, w).every((n, i) => !n || n === (ns[i + w] || ''))) return list;
+  const body = list.slice(h + 1), sums = body.filter(r => saidOf(r) > 0), rest = body.filter(r => !(saidOf(r) > 0));
+  return [...list.slice(0, h), list[h].slice(0, w), ...rest.map(r => (r || []).slice(0, w)), list[h].slice(w), ...rest.map(r => (r || []).slice(w)), ...sums];
+}
 const noDigit = r => !(r || []).some(c => /\d/.test(String(c == null ? '' : c)));
 const otherHead = r => noDigit(r) && (r || []).map(normHead).filter(n => OTHER_HEAD.test(n)).length >= 2;
 const NONE_CELL = /^(?:[-–—]|0+(?:\.0+)?|[₩￦\\]\s*[-–—0])?$/;
@@ -253,20 +291,23 @@ const NONE_CELL = /^(?:[-–—]|0+(?:\.0+)?|[₩￦\\]\s*[-–—0])?$/;
    off(배열)를 주면 빼는 줄(할인·반품 — 품목으로 넣지 않음)의 글을 담음: 예전에는 할인 줄이 말없이 빠지고, 반품 줄(「-2 | 3,000 | -6,000」)은 더하기로 들어갔음.
    표에 적힌 합계가 품목 금액의 합과 다르면(부가세 별도·할인·단수 조정) off.said에 그 합계 — 예전에는 부가세 별도 견적서가 부가세를 뺀 금액으로 말없이 들어갔음 */
 export function findItems(rows, off = null) {
-  const list = Array.isArray(rows) ? rows : [];
+  let list = Array.isArray(rows) ? rows : [];
   for (let h = 0; h < Math.min(15, list.length); h++) {
+    list = unband(list, h);
     let cols = headCols(list[h]);
     if (cols.name == null || (cols.price == null && cols.amount == null)) continue;
     let k1000 = inCheon(list, h, cols) ? 1000 : 1;
     if (cols.price == null && WEAK_AMOUNT.test(normHead(list[h][cols.amount])) && !list.slice(h + 1).some(r => wonCell(String((r || [])[cols.amount] == null ? '' : r[cols.amount]).trim()) * k1000 >= 1000)) continue;
     let listed = false, cut = false, open = true;
-    const start = head => {
+    const start = (head, n) => {
+      twoAmounts(list.slice(n + 1), head, cols);
       const ns = head.map(normHead), paid = ns.findIndex(n => PAID_COL.test(n));
       listed = cols.price != null && LIST_PRICE.test(ns[cols.price]); cut = ns.some(n => OFF_COL.test(n));
       if (cut && paid >= 0 && paid !== cols.price) cols.amount = paid;
     };
-    start(list[h]);
+    start(list[h], h);
     const out = [];
+    let ship = 0;
     let said = 0, before = 0, last = '';
     for (const [n, r] of list.entries()) {
       if (n <= h) continue;
@@ -274,7 +315,7 @@ export function findItems(rows, off = null) {
       // 예전에는 「품명」「시기」「3월」이 1개·0원 품목으로 들어갔음
       if (noDigit(r)) {
         const c = headCols(r);
-        if (c.name != null && (c.price != null || c.amount != null)) { cols = c; k1000 = inCheon(list, n, c) ? 1000 : 1; start(r); open = true; last = ''; continue; }
+        if (c.name != null && (c.price != null || c.amount != null)) { cols = c; k1000 = inCheon(list, n, c) ? 1000 : 1; start(r, n); open = true; last = ''; continue; }
         if (otherHead(r)) open = false;
       }
       if (!open) continue;
@@ -319,6 +360,8 @@ export function findItems(rows, off = null) {
         const supply = cols.supply != null && cell('supply') !== '' ? amt('supply') : price * qty;
         price = Math.round((supply + amt('tax')) / qty);
       }
+      // 배송비 칸이 따로 있는 표(「단가 | 수량 | 배송비」): 배송비도 내는 돈(「결제금액」처럼 배송비가 든 금액 하나뿐이면 단가에 이미 들어 있음)
+      if (cols.ship != null && (cols.price != null || !/^(?:총|합|결제|주문)/.test(normHead(list[h][cols.amount])))) ship += amt('ship');
       const unit = cols.unit != null ? cell('unit') || qUnit : qUnit;
       out.push({ name, spec: cell('spec'), ...(cols.unit != null || unit ? { unit } : {}), qty, price, ...(cell('basis') ? { basis: cell('basis') } : {}) });
       // 표마다 합계가 있고 뒤에 품목이 더 있으면(「소모품 합계」 아래 「비품 …」) 앞 합계도 더해 견줌
@@ -327,7 +370,9 @@ export function findItems(rows, off = null) {
     }
     // 합계를 표 위에 적은 견적서(「합계금액 | 일금 …원정 | ₩143,000」)
     if (!said && !before) for (const r of list.slice(0, h)) said = saidOf(r) || said;
-    const sum = out.reduce((n, it) => n + Math.round(it.qty * it.price), 0);
+    let sum = out.reduce((n, it) => n + Math.round(it.qty * it.price), 0);
+    // 적힌 합계가 배송비를 뺀 품목 합과 같으면(배송비는 따로 내지 않음) 더하지 않음
+    if (ship > 0 && said !== sum && before + said !== sum && !out.some(it => /^(?:총\s*)?(?:배송|택배|운송|배달)[비료]$/.test(it.name))) { out.push({ name: '배송비', spec: '', unit: '건', qty: 1, price: ship }); sum += ship; }
     if (off && out.length && said && said !== sum && before + said !== sum) off.said = said;
     return out;
   }

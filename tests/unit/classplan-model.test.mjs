@@ -137,14 +137,14 @@ test('지난 계획을 글로 내면 다시 목차로 읽힘 (다음 해 「작�
   assert.ok(!planText(att).includes('1부.'));
 });
 
-test('첨부 저장: 평가계획은 AI로 다시 읽을 글을 2만 자까지 지니고, 다른 첨부는 글을 지니지 않음', () => {
-  const long = '가'.repeat(25000);
+test('첨부 저장: 평가계획은 AI로 다시 읽을 글을 6만 자까지 지니고, 다른 첨부는 글을 지니지 않음', () => {
+  const long = '가'.repeat(65000);
   const p = savePlan({ ...newPlan(), attach: [
     { id: 'a1', kind: 'eval', name: '평가계획.hwp', text: long, summary: {} },
     { id: 'a2', kind: 'jindo', name: '진도표.hwp', text: '국어 교육과정 연간지도계획', summary: { subjects: [{ name: '국어', hours: 12 }] } }
   ] });
   const q = getPlan(p.id);
-  assert.equal(q.attach[0].text.length, 20000);
+  assert.equal(q.attach[0].text.length, 60000);
   assert.equal(q.attach[1].text, '');
   assert.deepEqual(q.attach[1].summary.subjects, [{ name: '국어', hours: 12 }]);
 });

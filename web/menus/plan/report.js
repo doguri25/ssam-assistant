@@ -18,7 +18,7 @@ import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { canQueue, openQueue } from '../../core/queue-paste.js';
 import { keepFiles } from '../../core/keep-files.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
-import { SOURCE_KINDS, kindLabel, guessSourceKind, reportPrompt, normReport, composeReportLetter, reportDoc, reportTitle, letterQueueItems } from './report-ai.js';
+import { SOURCE_KINDS, kindLabel, guessSourceKind, reportPrompt, longSources, normReport, composeReportLetter, reportDoc, reportTitle, letterQueueItems } from './report-ai.js';
 import { getCurrent, saveCurrent, clearCurrent, listReports, pushReport, newReportId } from './report-model.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -134,6 +134,7 @@ async function writeJob(x, scans) {
     // 보낸 사진 차례를 기억: 기다리는 동안 사진을 빼거나 옮겨도 설명이 제 사진에 감
     const shots = R.photos.slice();
     const images = [...shots.map(p => p.ai), ...scans];
+    const long = longSources({ sources: x.sources, memo });
     const v = await ai.generateJSON(reportPrompt({ sources: x.sources, memo, nPhotos: shots.length, nDocImages: scans.length, year: year() }),
       { images, task: 'report', valid: o => !!o && typeof o === 'object' && !Array.isArray(o) });
     x.r = normReport(v, { year: year() });
@@ -143,8 +144,8 @@ async function writeJob(x, scans) {
     x.captions = now.map((p, i) => { const k = shots.indexOf(p), own = here ? String(x.captions[i] || '') : ''; return own.trim() ? own : (k >= 0 ? x.r.photos[k] || '' : ''); });
     recompose(true, x); x.edited = false;
     save(x, { now: true });
-    toast(here ? '결과 보고 공문과 보고서를 썼어요. 내용을 확인해 주세요. 숫자·성과는 꼭 확인해 주세요.'
-      : `「${reportTitle(x.r)}」를 다 써서 최근 결과 보고에 넣었어요.`, 5000);
+    toast((here ? '결과 보고 공문과 보고서를 썼어요. 내용을 확인해 주세요. 숫자·성과는 꼭 확인해 주세요.'
+      : `「${reportTitle(x.r)}」를 다 써서 최근 결과 보고에 넣었어요.`) + long, long ? 8000 : 5000);
   } catch (e) {
     toast(e && e.code === 'bad_json' ? 'AI 답을 읽지 못했어요. 다시 눌러 주세요.' : ai.errorMessage(e && e.code, e), 6000);
   }

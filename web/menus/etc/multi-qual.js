@@ -256,7 +256,7 @@ export function refreshMissing(r, parsed, facts = {}) {
   return r;
 }
 export const missingCount = r => (r && Array.isArray(r.missing) ? r.missing.length : 0);
-const cleanItem = x => tidy(x).replace(/^(?:[-•·*▪◦○]+)\s*/, '').slice(0, 300);
+const cleanItem = x => tidy(x).replace(/^(?:[-•·*▪◦○]+)\s*/, '').slice(0, 3000); // 넉넉히(칸에 쓴 긴 글이 탭을 옮겼다 오면 300자에서 잘렸음)
 /* 기준이 바뀌면 선생님이 고친 칸 표시(basics.칸·sections.key.칸)를 새 칸 이름으로(빈칸 무시), 없는 칸은 버림 */
 export function remapFilled(filled, parsed) {
   const p = parsed || DEFAULT_QUAL, out = {};
@@ -275,19 +275,28 @@ export function normReport(v, parsed, facts = {}) {
   const ob = isObj(o.basics) ? o.basics : {}, os = arr(o.sections).filter(isObj), self = isObj(o.self) ? o.self : {};
   const r = {
     // 칸 이름은 빈칸을 무시하고 맞춤(「연간 수업공개 실적」 ↔ 「연간 수업 공개 실적」)
-    basics: Object.fromEntries(p.basics.map(b => { const k = typeof ob[b] === 'string' ? b : Object.keys(ob).find(x => flat(x) === flat(b) && typeof ob[x] === 'string'); return [b, k ? tidy(ob[k]).slice(0, 200) : '']; })),
+    basics: Object.fromEntries(p.basics.map(b => { const k = typeof ob[b] === 'string' ? b : Object.keys(ob).find(x => flat(x) === flat(b) && typeof ob[x] === 'string'); return [b, k ? tidy(ob[k]).slice(0, 3000) : '']; })),
     sections: p.sections.map(s => {
       const src = os.find(x => x.key === s.key) || os.find(x => flat(x.name) && flat(x.name) === flat(s.name)) || {};
       const sp = arr(src.parts).filter(isObj);
       return { key: s.key, name: s.name, parts: s.parts.map(name => {
         const q = sp.find(x => flat(x.name) === flat(name));
-        return { name, items: q ? arr(q.items).filter(x => typeof x === 'string').map(cleanItem).filter(Boolean).slice(0, 20) : [] };
+        return { name, items: q ? arr(q.items).filter(x => typeof x === 'string').map(cleanItem).filter(Boolean).slice(0, 60) : [] };
       }) };
     }),
     self: Object.fromEntries(p.self.map(s => [s.name, SELF_LEVELS.includes(self[s.name]) ? self[s.name] : ''])),
     missing: arr(o.missing).filter(m => isObj(m) && typeof m.path === 'string').map(m => ({ path: m.path, label: tidy(m.label), hint: tidy(m.hint).slice(0, 200) })).filter(m => m.hint)
   };
   return refreshMissing(r, p, facts);
+}
+/* 기준 양식을 바꾸면 옮길 칸이 없어 사라지는 글이 있는 칸 이름들(바꾸기 전에 물을 때) */
+export function lostCells(r, parsed) {
+  if (!isObj(r)) return [];
+  const n = normReport(r, parsed), left = [...Object.values(n.basics), ...n.sections.flatMap(s => s.parts.flatMap(p => p.items))];
+  const gone = x => { const k = left.indexOf(x); if (k >= 0) left.splice(k, 1); return k < 0; };
+  const out = Object.entries(isObj(r.basics) ? r.basics : {}).filter(([, v]) => tidy(v) && gone(tidy(v).slice(0, 3000))).map(([k]) => k);
+  for (const s of arr(r.sections)) for (const p of arr(s.parts)) if (arr(p.items).map(cleanItem).filter(Boolean).filter(gone).length) out.push(`${s.name} ${p.name}`);
+  return out;
 }
 /* 규칙으로 만든 보고서(AI가 없을 때 [넣기]): 기초 자료는 내 정보·정량 값, 영역 칸은 줄글을 낱말로 나눔, 자기 평가는 선생님이 고름 */
 export function buildReport({ parsed, info, facts, draft } = {}) {

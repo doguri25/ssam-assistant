@@ -114,13 +114,16 @@ export async function reviewTexts(kind, info, texts, { signal } = {}) {
 }
 
 /* ---------- 계획 초안 ---------- */
+/* 검토 AI가 보는 칸 글의 길이. 고친 글(fix)이 그 칸 글 전체를 바꾸므로 앞부분만 보내면 안 됨 — [검토 안 쓰기]를 누르면 보내지 않은 뒷부분(예산·붙임 등)이 말없이 사라졌음.
+   이보다 긴 칸은 검토하지 않음(plan-review.js), 고친 글이 이보다 길면 버림 */
+export const MAX_PLAN_SEC = 8000;
 export function planReviewPrompt(title, sections, guide) {
   return [
     '[계획 검토]',
     '당신은 학교 계획서 초안을 결재 전에 한 번 더 살펴보는 교사입니다.',
     `[계획] ${title}`,
     ...(guide && String(guide).trim() ? ['', '[올해 지침 요약]', String(guide).slice(0, 6000)] : []),
-    '', '[초안] 칸마다 [칸 키] 칸 이름 다음 줄부터 글', ...sections.map(s => `[${s.key}] ${s.label}\n${String(s.text || '').slice(0, 4000)}`),
+    '', '[초안] 칸마다 [칸 키] 칸 이름 다음 줄부터 글', ...sections.map(s => `[${s.key}] ${s.label}\n${String(s.text || '')}`),
     '', '[살펴볼 것] 지침에서 꼭 넣을 것이 빠짐, 작년 날짜·학년도가 남음, 숫자·이름이 비어 있거나 OO로 남음, 칸끼리 서로 맞지 않음',
     '', '[규칙] 고칠 것이 있는 칸만 고릅니다. fix는 그 칸 글 전체를 고친 것입니다. 문제가 없으면 빈 목록을 냅니다.',
     '', '[출력] JSON 하나만 출력합니다.',
@@ -131,8 +134,8 @@ export function planReviewPrompt(title, sections, guide) {
 export function normPlanReview(v, keys) {
   const set = new Set(keys), seen = new Set(), out = [];
   for (const x of listOf(v, 'items')) {
-    const section = String((x && x.section) || ''), problem = str(x && x.problem, 160), fix = str(x && x.fix, 8000);
-    if (!set.has(section) || seen.has(section) || !problem || !fix) continue;
+    const section = String((x && x.section) || ''), problem = str(x && x.problem, 160), fix = str(x && x.fix, MAX_PLAN_SEC + 1);
+    if (!set.has(section) || seen.has(section) || !problem || !fix || fix.length > MAX_PLAN_SEC) continue;
     seen.add(section); out.push({ section, problem, fix });
   }
   return out;
