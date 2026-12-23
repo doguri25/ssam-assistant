@@ -618,8 +618,11 @@ function coursesIn(courses, text) {
     return i >= 0;
   });
 }
+/* 지난 학년도 응답을 가르는 날: 그해 2월 1일(2월 말 새 학년도 준비 기간에 낸 것은 올해 것으로 봄). 그날이 아직 오지 않았으면(1월에 새 학년도를 먼저 시작함) '' */
+export const formSince = (year, today) => (today >= `${year}-02-01` ? `${year}-02-01` : '');
 /* 설문 응답 표 → { hits: [{ sid, cid, link, date, code, codeLost(연수가 여럿이라 이수번호를 비움) }], miss: [{ name, course, link, date, sid }], when: 응답 → 낸 때 }. cid: 연수 열이 없을 때의 연수(고른 것) */
-export function formResponses(rows, b, { cid = '' } = {}) {
+/* since(formSince)를 주면 그 앞에 낸 응답은 뺌(old: 뺀 응답 수) — 같은 구글 폼을 해마다 쓰는 학교의 누적 응답 시트에서 작년 응답이 올해 「제출」로 들어가지 않게 */
+export function formResponses(rows, b, { cid = '', since = '' } = {}) {
   const rs = (rows || []).map(r => (r || []).map(c => String(c == null ? '' : c).trim()));
   const hi = rs.findIndex(r => r.some(c => NAME_H.test(c)));
   if (hi < 0) return { hits: [], miss: [], noName: true };
@@ -633,6 +636,7 @@ export function formResponses(rows, b, { cid = '' } = {}) {
   let fi = h.findIndex((c, i) => i !== ki && /파일|이수증|업로드|첨부/.test(c));
   if (fi < 0) fi = h.findIndex((_, i) => rs.slice(hi + 1).some(r => /^https?:\/\//.test(r[i] || '')));
   const hits = [], miss = [], when = new Map(), dmy = ti >= 0 && dayFirst(rs.slice(hi + 1).map(r => r[ti]));
+  let old = 0;
   for (const r of rs.slice(hi + 1)) {
     const name = cleanName(r[ni] || '');
     if (!name) continue;
@@ -642,6 +646,7 @@ export function formResponses(rows, b, { cid = '' } = {}) {
     const course = ci >= 0 ? bestCourse(b.courses, r[ci] || '', { one: true }) : b.courses.find(c => c.id === cid) || (b.courses.length === 1 ? b.courses[0] : null);
     const link = ((fi >= 0 ? r[fi] : '') || '').split(/[,\s]+/).find(x => /^https?:\/\//.test(x)) || '';
     const date = ti >= 0 ? formDate(r[ti], dmy) : '', code = ki >= 0 && !/^\s*0\d{1,2}\s*-?\s*\d{3,4}\s*-?\s*\d{4}\s*$/.test(r[ki] || '') ? formCode(r[ki] || '') : '';
+    if (since && date && date < since) { old++; continue; }
     const hit = h => { hits.push(h); when.set(h, ti >= 0 ? formWhen(r[ti], dmy) : 0); };
     const many = ci >= 0 ? coursesIn(b.courses, r[ci]) : [];
     if (many.length > 1) {
@@ -652,7 +657,7 @@ export function formResponses(rows, b, { cid = '' } = {}) {
     if (who.length === 1 && course) hit({ sid: who[0].id, cid: course.id, link, date, code });
     else miss.push({ name, course: course ? course.id : '', link, date, code, sid: who.length === 1 ? who[0].id : '' });
   }
-  return { hits, miss, when, courseCol: ci >= 0 };
+  return { hits, miss, when, old, courseCol: ci >= 0 };
 }
 /* 못 맞춘 응답(formResponses miss)을 「골라 주세요」 줄(pend)에 넣기 → 새 pend. 누적 응답 시트를 다시 넣어도 같은 응답이 또 쌓이지 않게:
    이미 줄에 있는 응답은 그대로(고르던 사람·연수도), 전에 골라 넣은 응답(그 연수 칸에 같은 파일 주소, 그 이수번호로 낸 응답 수만큼 칸이 있음, 또는 칸에 적어 둔 그 응답의 열쇠 fk)은 뺌. b: 맞춘 응답을 넣은 뒤의 현황판 */

@@ -512,7 +512,7 @@ async function formFile(f) {
   const b = T.getBoard(), probe = T.formResponses(rows, b);
   if (probe.noName) { toast('응답에서 「이름·성명」 칸을 찾지 못했어요'); return; }
   const apply = cid => {
-    const r = T.formResponses(rows, T.getBoard(), { cid });
+    const r = T.formResponses(rows, T.getBoard(), { cid, since: T.formSince(yearNow(), today()) });
     let cur = T.getBoard();
     const put = new Set(), same = new Set(), lost = new Set(r.miss.filter(m => m.codeLost).map(m => m.name)); // 사람 수로 셈(연수를 여러 개 고른 응답도 한 명)
     // 한 사람이 여러 번 낸 응답은 마지막 것만(응답 시트는 시각 차례)
@@ -531,7 +531,7 @@ async function formFile(f) {
     boardPend = T.formPend(boardPend, r, cur);
     const miss = new Set(boardPend.filter(p => p.form).map(p => p.name)).size;
     render();
-    toast(`구글 폼 응답 ${put.size}명을 「제출」로 넣었어요${same.size ? ` · ${same.size}명은 이미 넣은 응답이라 그대로 뒀어요` : ''}${miss ? ` · ${miss}명은 골라 주세요` : ''}${lost.size ? ` · 연수를 여러 개 고른 ${lost.size}명은 이수번호가 어느 연수 것인지 몰라 비웠어요. 연수 이름을 눌러 넣어 주세요` : ''}`, lost.size ? 8000 : 5000);
+    toast(`구글 폼 응답 ${put.size}명을 「제출」로 넣었어요${same.size ? ` · ${same.size}명은 이미 넣은 응답이라 그대로 뒀어요` : ''}${r.old ? ` · 지난 학년도 응답 ${r.old}건은 뺐어요` : ''}${miss ? ` · ${miss}명은 골라 주세요` : ''}${lost.size ? ` · 연수를 여러 개 고른 ${lost.size}명은 이수번호가 어느 연수 것인지 몰라 비웠어요. 연수 이름을 눌러 넣어 주세요` : ''}`, lost.size ? 8000 : 5000);
   };
   if (probe.courseCol || b.courses.length === 1) { apply(''); return; }
   SS().openSheet(`<div id="trFormSheet"><h3>어느 연수 응답인가요?</h3><p class="muted" style="margin:0">응답에 연수 이름 칸이 없어요. 이 응답이 어느 연수 이수증인지 골라 주세요.</p>

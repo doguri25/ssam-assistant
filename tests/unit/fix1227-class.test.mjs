@@ -5,6 +5,7 @@ import * as store from '../../web/core/store.js';
 import * as T from '../../web/menus/training/training-model.js';
 import * as M from '../../web/menus/class/class-model.js';
 import { carryOver } from '../../web/core/years.js';
+import { sampleData } from '../../web/menus/class/class-sample.js';
 import { parseTimetable } from '../../web/menus/class/class-import.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
@@ -127,6 +128,20 @@ test('주 번호만 있는 한 해 진도표를 9·12월에 넣으면 1주는 3�
   assert.deepEqual(put('2027-02-10', 40), ['2027-02-10', '국어 1주 1']);
 });
 
+test('2월에 새 학년도를 먼저 시작하고 넣은 주 번호 진도표: 1주는 3월 첫 수업 주', () => {
+  store.useStorage(mem());
+  store.set('years', { current: 2027 });
+  clock('2027-02-23T09:00:00');
+  try {
+    M.setTimetable(TT);
+    M.addSubject({ name: '국어', lessons: weeks(seq(1, 34)) });
+    const s = M.listSubjects()[0], c = M.makeCtx('2027-03-08');
+    assert.equal(s.start, '2027-03-02');
+    assert.equal(M.progressOf(c, s).expected, 5);
+    assert.equal(M.lessonAt({ ...M.makeCtx(), assume: true }, s, '2027-03-02', 1), 0);
+  } finally { mock.timers.reset(); }
+});
+
 /* ---------- 3월인데 지난 학년도 ---------- */
 test('3월이 되었는데 지난 학년도 자료면 알림, 새 학년도 앞 화면을 미리 볼 때도', () => {
   store.useStorage(mem());
@@ -148,4 +163,21 @@ test('새 학년도로: 3월 기한 현황판 연수·3월 교내 연수는 기�
   assert.deepEqual(Object.keys(out.marks), ['c2']);
   assert.deepEqual([out.marks.c2.b.s, out.marks.c2.b.code, out.marks.c2.b.kept], ['sent', '2027-12', false]);
   assert.deepEqual(T.carry(null, board)['training:board'].marks, {}, 'since가 없으면 예전대로');
+});
+
+test('예시 자료(3분 둘러보기): 12월 말·1월·2월·7월에도 진도표가 다 끝난 교과가 없음', () => {
+  for (const t of ['2026-12-24', '2026-12-28', '2027-01-13', '2027-02-24', '2027-07-20']) {
+    const d = sampleData(t), c = { tt: d.timetable, subjects: d.subjects, log: {}, breaks: [], events: [], extra: {}, today: t };
+    for (const p of M.summary(c)) assert.ok(p.next && p.next + 5 <= p.plan, `${t} ${p.sub.name} ${p.next}/${p.plan}`);
+  }
+  assert.equal(sampleData('2026-10-29').subjects[0].lessons[0].from, '2026-08-24');
+});
+
+test('구글 폼 누적 응답: 지난 학년도에 낸 응답은 올해 「제출」로 넣지 않고 세어 알림, 2월 말에 낸 것은 올해 것', () => {
+  assert.equal(T.formSince(2027, '2027-05-10'), '2027-02-01');
+  assert.equal(T.formSince(2027, '2027-01-20'), '');
+  const rows = [['타임스탬프', '이름', '연수 이름'], ['2026. 12. 5 오후 2:03:22', '김하늘', '청렴교육'], ['2026. 12. 6 오후 2:03:22', '남다율', '청렴교육'], ['2027. 2. 24 오전 9:00:00', '이바다', '청렴교육'], ['2027. 5. 3 오전 9:00:00', '한가람', '청렴교육']];
+  const r = T.formResponses(rows, FB(), { since: T.formSince(2027, '2027-05-10') });
+  assert.deepEqual([r.hits.map(h => h.sid), r.miss.length, r.old], [['b', 'c'], 0, 2]);
+  assert.equal(T.formResponses(rows, FB()).hits.length, 3);
 });

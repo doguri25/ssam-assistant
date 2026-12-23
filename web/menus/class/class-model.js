@@ -571,12 +571,13 @@ export function areaHours(ctx, name) {
 /* ---------- 진도 차이 (스펙 3.6) ---------- */
 /* 기간이 주말에 시작하면(일~토 표기) 다음 월요일의 주 */
 const weekOf = d => (weekday(d) === 0 ? addDays(d, 1) : weekday(d) === 6 ? addDays(d, 2) : mondayOf(d));
-/* 차시마다 주 번호: 2학기에 다시 1주부터 적은 진도표(17주 뒤 1주)는 앞 학기에 이어 셈 */
+/* 차시마다 주 번호: 2학기에 다시 1주부터 적은 진도표(17주 뒤 1주)는 앞 학기에 이어 셈. 창체는 영역(자율·동아리)마다 1주부터 적은 표라 그대로 */
 function weekNos(sub) {
+  const area = /창체|창의적|동아리|자율/.test(sub.name || '');
   let base = 0, top = 0;
   return sub.lessons.map(l => {
     if (l.week == null) return null;
-    if (l.week <= 2 && top >= 10) { base += top; top = 0; }
+    if (l.week <= 2 && top >= 10 && !area) { base += top; top = 0; }
     top = Math.max(top, l.week);
     return base + l.week;
   });
@@ -688,11 +689,12 @@ export function replaceLessons(old, lessons, fields = {}) {
   return saveSubject({ ...old, ...fields, lessons });
 }
 /* 기간 없이 주 번호만 있는 한 해 진도표(한 학기보다 긺 — 22주 넘음)를 학년 중간에 넣으면 1주는 오늘이 아니라 3월 첫 수업 주 — 12월에 「1주 1차시」부터 나오지 않게.
-   그렇게 세어 벌써 끝난 진도표면 ''(오늘부터 — 선생님이 「1주 시작일」을 고침) */
+   그렇게 세어 벌써 끝난 진도표면 ''(오늘부터 — 선생님이 「1주 시작일」을 고침). 2월에 새 학년도를 먼저 시작하고 넣은 진도표도 1주는 2월이 아니라 3월 */
 function yearStart(raw) {
   const lessons = (raw || []).filter(isObj), ws = lessons.map(l => l.week).filter(Number.isInteger);
-  if (!ws.length || lessons.some(l => isDate(l.from)) || Math.max(...ws) - Math.min(...ws) < 22) return '';
   const ctx = makeCtx(), start = firstSchoolDay(ctx.first ? +ctx.first.slice(0, 4) : schoolYearOf(ctx.today));
+  if (ctx.first && ctx.today < ctx.first) return start;
+  if (!ws.length || lessons.some(l => isDate(l.from)) || Math.max(...ws) - Math.min(...ws) < 22) return '';
   return start < ctx.today && lessonMondays(ctx, { lessons, start }).reduce((a, b) => (a > b ? a : b), '') >= mondayOf(ctx.today) ? start : '';
 }
 /* 새 교과 넣기(진도표 파일·AI로 뽑기·직접 쓰기): 계획 진도에 맞춤. fields: 이름·차시 목록·총 시수. 저장하지 못하면 null.

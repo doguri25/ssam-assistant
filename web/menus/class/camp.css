@@ -5,7 +5,7 @@
 .cp-pick .field{min-width:0;width:100%;box-sizing:border-box}
 /* 단계 진행 표시(스펙 2026-11-11-ui-refresh §3): 6칸, 좁으면 가로 스크롤 */
 .cp-steps ol{list-style:none;margin:0;padding:4px 4px 6px;display:flex;gap:8px;overflow-x:auto;position:relative;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
-.cp-steps li{flex:1 0 148px;display:flex;min-width:0}
+.cp-steps li{flex:1 0 140px;display:flex;min-width:0}
 .cp-step{flex:1;display:flex;align-items:flex-start;gap:10px;min-width:0;min-height:60px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);color:var(--ink2);text-align:left;font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
 .cp-step:hover{border-color:var(--accent)}
 .cp-step-n{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface2);color:var(--ink2);font:700 var(--fs-2)/1 var(--f-body)}
