@@ -99,7 +99,7 @@ function metaHTML(m) {
   const f = (id, label, v, attrs = '') => `<label class="yp-f"><span class="lab">${label}</span><input class="field" id="${id}" data-meta="${id.slice(3).toLowerCase()}" value="${esc(v == null ? '' : v)}" ${attrs} autocomplete="off"></label>`;
   return `<div class="act-meta">
     <label class="yp-f"><span class="lab">교과</span><select class="field" id="actSubject" data-meta="subject"><option value="">고르기</option>${SUBJECTS.map(s => `<option${s === m.subject ? ' selected' : ''}>${s}</option>`).join('')}</select></label>
-    ${f('actUnit', '단원', m.unit)}${f('actLesson', '차시', m.lesson)}${f('actTitle', '활동 이름', m.title)}${f('actPages', '교과서 쪽', m.pages)}${f('actDate', '날짜', m.date, 'type="date"')}
+    ${f('actUnit', '단원', m.unit)}${f('actLesson', '차시', m.lesson)}${f('actTitle', '활동 이름', m.title)}${f('actPages', '교과서 쪽', m.pages)}${f('actDate', '날짜', m.date, 'type="date" data-late')}
     <label class="yp-f"><span class="lab">학기</span><select class="field" id="actTerm" data-meta="term"><option value="1"${m.term === 1 ? ' selected' : ''}>1학기</option><option value="2"${m.term === 2 ? ' selected' : ''}>2학기</option></select></label>
   </div>`;
 }

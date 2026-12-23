@@ -109,7 +109,7 @@ function render() {
       <b class="cls-day" aria-live="polite">${fmtDay(date)}</b>
       <button class="icon-btn" type="button" data-t="next" aria-label="다음 날">${ico('right')}</button>
       <button class="btn text" type="button" data-t="today">오늘</button>
-      <input class="field" type="date" id="clsDate" value="${date}" aria-label="날짜 고르기">
+      <input class="field" type="date" data-late id="clsDate" value="${date}" aria-label="날짜 고르기">
     </div>
     <div id="clsEvents">${eventsHTML(ctx)}</div>
     <div id="clsMissing">${missingHTML(ctx)}</div>

@@ -123,7 +123,7 @@ const countText = c => `${c.sessions.length}줄 · 총 ${M.hoursTotal(c)}시간`
 function schedHTML(c) {
   const k = `${c.id}:sched`, per = showPeriods(c), same = c.unit === 'day' ? M.sameDateCount(c) : 0;
   const rows = c.sessions.map((s, i) => `<tr><td class="muted num">${i + 1}</td>
-    <td><input class="field" type="date" data-ss="${esc(s.id)}" data-k="date" value="${esc(s.date)}" aria-label="${i + 1}번째 줄 날짜"></td>
+    <td><input class="field" type="date" data-late data-ss="${esc(s.id)}" data-k="date" value="${esc(s.date)}" aria-label="${i + 1}번째 줄 날짜"></td>
     <td><input class="field" type="time" data-ss="${esc(s.id)}" data-k="start" value="${esc(s.start)}" aria-label="${i + 1}번째 줄 시작"></td>
     <td><input class="field" type="time" data-ss="${esc(s.id)}" data-k="end" value="${esc(s.end)}" aria-label="${i + 1}번째 줄 끝"></td>
     ${per ? `<td><input class="field num cp-per" data-ss="${esc(s.id)}" data-k="periods" value="${s.periods || ''}" placeholder="${M.rowHours(c, { ...s, periods: null })}" inputmode="numeric" aria-label="${i + 1}번째 줄 교시 수" autocomplete="off"></td>` : ''}

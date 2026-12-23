@@ -88,7 +88,7 @@ function subHTML(ctx, s) {
     <b>${esc(s.name)}</b><span class="muted">${s.lessons.length}차시${more}</span>
     ${nextHTML(s, p)}${nextBoxHTML(s, p.next)}
     <label title="이 앱에서 체크하기 전에 이미 한 시간이에요(다음 차시를 고쳐도 그대로)">체크 전 실시 <input type="number" class="field num" data-h0="${esc(s.id)}" min="0" max="999" value="${s.hours0}"></label>
-    ${s.lessons.some(l => l.from) ? '' : `<label title="${p.mode === 'week' ? '진도표 1주(가장 작은 주)가 시작한 날' : '이 날부터 시간표대로 진도를 셈해요'}">${p.mode === 'week' ? '1주 시작일' : '시작일'} <input type="date" class="field" data-start="${esc(s.id)}" value="${esc(s.start)}"></label>`}
+    ${s.lessons.some(l => l.from) ? '' : `<label title="${p.mode === 'week' ? '진도표 1주(가장 작은 주)가 시작한 날' : '이 날부터 시간표대로 진도를 셈해요'}">${p.mode === 'week' ? '1주 시작일' : '시작일'} <input type="date" data-late class="field" data-start="${esc(s.id)}" value="${esc(s.start)}"></label>`}
     <span class="grow"></span>
     <button class="btn text" type="button" data-c="editSub" data-id="${esc(s.id)}">진도표 고치기</button>
     <button class="btn text" type="button" data-c="delSub" data-id="${esc(s.id)}">삭제</button>
