@@ -547,6 +547,8 @@ document.addEventListener('input', e => {
   if (el.dataset.pk) {
     plan[el.dataset.pk] = el.dataset.pk === 'year' ? (parseInt(el.value, 10) || plan.year) : el.value;
     if (String(el.value).trim()) el.classList.remove('bad');
+    // 학사일정에는 「업무명: 일정」으로 들어가 있음 — 확정한 계획의 이름·학년도를 바꾸면 옛 이름 일정이 남지 않게
+    if (el.dataset.pk === 'name' || el.dataset.pk === 'year') unconfirm();
   } else if (el.dataset.src) {
     if (el.value.length > MAX_SRC) { el.value = cap(el.value); toast('앞 6만 자만 저장해요', 4000); }
     plan.sources[el.dataset.src] = el.value;

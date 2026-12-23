@@ -15,7 +15,7 @@ import { TYPES, emptyForm, emptyItem, itemAmount, cleanItems, sumItems, checkPur
   defaultUnit, quoteNote, withholding, INCOME, meetingItem, budgetHints, ATTACH, basisLine, draftMemo } from './rules.js';
 import { aiRowHTML, pick } from '../../core/ai-roles.js';
 import { reviewJSON, purchaseReviewPrompt, normPurchaseReview, opinionHTML, REVIEW_FAIL } from '../../core/ai-review.js';
-import { readIntake, fillEmpty, replaceForm, mergeItems, vendorsOf, splitByVendor, parseLines, maskNames, maskForAI } from './intake.js';
+import { readIntake, fillEmpty, fieldsToAdd, replaceForm, mergeItems, vendorsOf, splitByVendor, parseLines, maskNames, maskForAI } from './intake.js';
 import { oneshotPrompt, normOneshot, confirmChips, askNeeds, GUESS_KEYS } from './oneshot.js';
 import { pushRecent, newId, listRecent, deleteRecent, listTemplates, saveTemplate, renameTemplate, deleteTemplate, templateForm } from './library.js';
 import { renderBudget, projectSheet, today as dayToday } from './budget.js';
@@ -949,11 +949,13 @@ function showRead() {
 const away = mine => st !== mine && st.id !== mine.id;
 /* 읽는 동안 다른 품의를 열었으면: 읽은 것은 쓰던 품의(mine)에 넣어 최근 작성에 남김(지금 품의는 그대로) */
 function keepAside(mine, r) {
-  mine.form = fillEmpty(mine.form, r.fields);
+  mine.form = fillEmpty(mine.form, fieldsToAdd(mine.form, r.fields));
   mine.form.items = mergeItems(mine.form.items, r.items, 'add');
   pushRecent({ id: mine.id, at: Date.now(), form: JSON.parse(JSON.stringify(mine.form)), draft: mine.draft ? { ...mine.draft } : null });
   toast(`읽는 동안 다른 품의를 열어서, 읽은 품목 ${r.items.length}개는 쓰던 품의에 넣어 「최근 작성」에 남겼어요`, 6000);
 }
+/* 글·표에 적힌 합계가 읽은 품목의 합과 다르면(부가세 별도·할인·배송비) 넣자마자 알림(총액 칸에도 들어가 확인 목록이 알려 줌) */
+const saidNote = r => { const t = toNumber(r.fields && r.fields.total), sum = sumItems(r.items); return t > 0 && t !== sum ? ` · 적힌 합계는 ${won(t)}원인데 품목 합은 ${won(sum)}원이에요. 부가세·할인을 확인해 주세요` : ''; };
 /* mine: 넣을 품의(읽는 동안 다른 품의를 열어도 그 품의에 넣음). 다른 품의를 열었으면 -1 */
 async function runIntake(input, mine = st) {
   if (intakeBusy) return 0;
@@ -978,7 +980,7 @@ async function runIntake(input, mine = st) {
     st.id = mine.id = newId(); st.form.projectId = ''; st.form.projectSet = false;
   }
   if (how === 'replace') { st.form = replaceForm(st.form, r.fields); st.draft = null; st.vendorsOk = []; }
-  else st.form = fillEmpty(st.form, r.fields);
+  else st.form = fillEmpty(st.form, fieldsToAdd(st.form, r.fields));
   st.form.items = mergeItems(st.form.items, r.items, how);
   // 계획서를 읽어 관련에 계획서 제목이 들어오면, 맞는 예산 사업이 없을 때 등록할지 물음(예산은 읽은 품목 합계)
   if (planTitleOf(r.fields.related)) askRegister(planTitleOf(r.fields.related), sumItems(r.items));
@@ -996,7 +998,7 @@ async function runIntake(input, mine = st) {
   const unfresh = () => { if (composing()) { setTimeout(unfresh, 500); return; } fresh = new Set(); if (box) box.querySelectorAll('.pc-irow.new').forEach(el => el.classList.remove('new')); };
   setTimeout(unfresh, 3000);
   const ship = r.items.filter(it => it.name === '배송비').length;
-  toast(`품목 ${r.items.length}개${ship ? '(배송비 포함)' : ''}를 넣었어요${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개` : ''}${r.by === 'ai' ? ' · AI가 읽었어요. 금액을 확인해 주세요' : ''}${note}`, 6000);
+  toast(`품목 ${r.items.length}개${ship ? '(배송비 포함)' : ''}를 넣었어요${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개` : ''}${r.by === 'ai' ? ' · AI가 읽었어요. 금액을 확인해 주세요' : ''}${saidNote(r)}${note}`, 6000);
   const vs = vendorsOf(st.form.items);
   // [한 품의로] 고른 구입처만 있으면 다시 묻지 않음
   if (vs.length >= 2 && vs.some(v => !(st.vendorsOk || []).includes(v))) askVendors(vs);
@@ -1010,11 +1012,11 @@ export async function addQuote(file, mine = st) {
   catch (e) { toast(quoteError(e), 6000); return 0; }
   if (!r.items.length) { toast('견적서에서 품목을 찾지 못했어요. 직접 입력해 주세요.', 6000); return 0; }
   if (away(mine)) { keepAside(mine, r); return r.items.length; }
-  st.form = fillEmpty(st.form, r.fields);
+  st.form = fillEmpty(st.form, fieldsToAdd(st.form, r.fields));
   st.form.items = mergeItems(st.form.items, r.items, 'add');
   save();
   showRead();
-  toast(`견적서에서 품목 ${r.items.length}개를 넣었어요${r.by === 'ai' ? '(AI가 읽었어요. 금액을 확인해 주세요)' : ''}${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개(할인·반품 등)` : ''}.`, 6000);
+  toast(`견적서에서 품목 ${r.items.length}개를 넣었어요${r.by === 'ai' ? '(AI가 읽었어요. 금액을 확인해 주세요)' : ''}${r.missed && r.missed.length ? ` · 못 읽은 줄 ${r.missed.length}개(할인·반품 등)` : ''}${saidNote(r)}.`, 6000);
   return r.items.length;
 }
 
