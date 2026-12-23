@@ -10,7 +10,7 @@ import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import * as ai from '../../core/ai.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
 import { toast, saveFile } from '../../core/ui.js';
-import { longNote } from '../../core/text-limit.js';
+import { longNote, pagesNote } from '../../core/text-limit.js';
 import { FULL_MSG } from '../../core/store.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { keepFiles } from '../../core/keep-files.js';
@@ -324,7 +324,8 @@ async function textOf(file) {
 }
 async function imagesOf(file, n) {
   if (!SS().files || !SS().files.toImages) throw { code: 'READ_FAILED' };
-  return (await SS().files.toImages(file)).slice(0, n);
+  const all = await SS().files.toImages(file);
+  return Object.assign(all.slice(0, n), { note: pagesNote(all.length, n) });
 }
 async function keepForm(file, kind) {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -344,7 +345,7 @@ async function addQuantForm(file) {
     let c = text ? parseQuantText(text) : null, by = '', long = '';
     if (!c && ai.ready()) {
       const images = text.trim() ? [] : await imagesOf(file, 3);
-      long = longNote(quantBody(text, st.info), MAX_TEXT, FORM_LONG);
+      long = longNote(quantBody(text, st.info), MAX_TEXT, FORM_LONG) + (images.note || '');
       c = normQuant(await ai.generateJSON(quantPrompt(text, st.info, { nImages: images.length }), { images, task: 'plan', valid: o => !!normQuant(o) }));
       by = 'AI가 ';
     }
@@ -507,7 +508,7 @@ async function addQualForm(file) {
     if (!any(p) && ai.ready()) {
       const images = text.trim() ? [] : await imagesOf(file, 3);
       const masked = maskFor(text, st.info);
-      long = longNote(masked, MAX_TEXT, FORM_LONG);
+      long = longNote(masked, MAX_TEXT, FORM_LONG) + (images.note || '');
       p = normQualForm(await ai.generateJSON(qualFormPrompt({ text: masked, nImages: images.length }), { images, task: 'plan', valid: o => !!normQualForm(o) }));
       by = 'AI가 ';
     }

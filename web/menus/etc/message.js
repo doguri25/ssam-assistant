@@ -13,6 +13,7 @@ import { schoolYearOf } from '../../core/calendar.js';
 import { cleanSheet } from '../evaluate/activity/activity-read.js';
 import { KINDS, MAX_TEXT, messagePrompt, normMessage, composeMessage, keepFields, moveStart } from './message-ai.js';
 import { sameText, askReread, leaveText } from './reread.js';
+import { pagesNote } from '../../core/text-limit.js';
 import { ask } from '../../core/ask.js';
 import { getSender, setSender, getDraft, saveDraft, clearDraft, listMessages, pushMessage, removeMessage, newMessageId, MAX_MESSAGES, placeFiles, readsAfterAdd, aiFilled } from './message-model.js';
 
@@ -250,11 +251,13 @@ async function readJob(x, tok, paste, files) {
   reading = x; readingTok = tok;
   try {
     const texts = paste.trim() ? [paste] : [], images = [];
+    let pages = 0; // 넣은 스캔·사진 쪽 수(넉 쪽까지만 보냄)
     for (const f of files) {
       let t = '';
       if (!IMAGE.test(f.name || '')) { try { t = await readText(f); } catch (e) { t = ''; } }
       if (String(t).trim()) texts.push(t);
-      else if (images.length < 4 && SS().files && SS().files.toImages) { try { images.push(...(await SS().files.toImages(f)).slice(0, 4 - images.length)); } catch (e) {} }
+      else if (images.length >= 4) pages++;
+      else if (SS().files && SS().files.toImages) { try { const p = await SS().files.toImages(f); pages += p.length; images.push(...p.slice(0, 4 - images.length)); } catch (e) {} }
     }
     const c = cleanSheet(texts.join('\n\n'));
     if (!c.text && !images.length) throw { code: 'empty' };
@@ -272,7 +275,7 @@ async function readJob(x, tok, paste, files) {
     const kept = touched.length || x.edited ? ` · 고치신 ${[touched.length ? '칸' : '', x.edited ? '본문' : ''].filter(Boolean).join('·')}은 그대로 두었어요` : '';
     const cut = [c.lines ? `명단·전화번호가 적힌 줄 ${c.lines}곳은 뺐어요` : '', c.names ? `이름 ${c.names}개는 가렸어요` : ''].filter(Boolean).join(' · ');
     // 스캔·사진은 가릴 수 없어 그림 그대로 보냄(넣기 칸에도 알림)
-    const img = images.length ? ` · 스캔·사진 ${images.length}쪽은 그림 그대로 AI로 보냈어요` : '';
+    const img = images.length ? ` · 스캔·사진 ${images.length}쪽은 그림 그대로 AI로 보냈어요${pagesNote(pages, 4)}` : '';
     // 여러 파일을 넣어 글이 길면 뒤쪽은 읽지 않음 — 말없이 빠지지 않게
     const long = c.text.length > MAX_TEXT ? ` · 글이 길어 앞 ${MAX_TEXT.toLocaleString('ko-KR')}자까지만 읽었어요` : '';
     if (cut) toast(`쪽지를 썼어요 · ${cut}(AI로 보내지 않았어요)${img}${long}${kept}`, 6000);
@@ -287,10 +290,17 @@ async function readJob(x, tok, paste, files) {
 /* 떠 있는 버튼 등: 문서·소통 › 쪽지 작성으로 가서 새 쪽지로 넣고 바로 읽기(읽던 쪽지가 있어도 — 그 쪽지는 다 읽으면 최근 쪽지에) → readAll 상태 */
 export async function putMessageFiles(files, { text = '' } = {}) {
   go('etc', 'message');
-  switchDraft(blankDraft()); M.files = []; M.paste = String(text || ''); saveDraft(d);
-  addFiles(files || []);
+  const start = () => {
+    switchDraft(blankDraft()); M.files = []; M.paste = String(text || ''); saveDraft(d);
+    addFiles(files || []);
+    render();
+    return readAll();
+  };
+  // 넣기 칸에 아직 읽지 않은 글이 있으면(저장되지 않음) 비울지 먼저 물음
+  if (!unread()) return start();
   render();
-  return readAll();
+  leaveText(true, start);
+  return 'ask';
 }
 
 /* ---------- 누르기·입력 ---------- */

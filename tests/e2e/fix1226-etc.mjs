@@ -47,6 +47,31 @@ await run('문서·소통 버그(2026-12-23)', [
     await until(async () => page.evaluate(() => Object.keys(localStorage).some(k => (localStorage.getItem(k) || '').includes('발표를 잘함'))), '메모가 저장되지 않음');
     await until(async () => /시간표/.test(await page.evaluate(() => { const c = document.querySelector('#chatPanel').cloneNode(true); c.querySelectorAll('textarea').forEach(x => x.remove()); return c.textContent.replace('오늘 시간표 알려줘', ''); })), '시간표 답이 없음');
   }],
+  ...[['minutes', '#mnPaste', './menus/etc/minutes.js', 'putMinutesText', '2학기 학년 협의회 메모: 현장 체험 학습 장소 정함'], ['message', '#msgPaste', './menus/etc/message.js', 'putMessageFiles', '2월 5일 졸업식 준비 안내']].map(([tab, box, mod, fn, text]) =>
+    [`${tab}: 채팅에서 넘긴 글도 넣기 칸의 안 쓴 글을 묻지 않고 바꾸지 않음`, async () => {
+      await enter(page, 'etc', tab);
+      await page.click(`${P} [data-${{ minutes: 'mn', message: 'msg' }[tab]}="new"]`);
+      await page.fill(`${P} ${box}`, NEW);
+      const put = () => page.evaluate(async ([m, f, t]) => { const x = await import(m); return f === 'putMinutesText' ? x[f](t) : x[f]([], { text: t }); }, [mod, fn, text]);
+      let asked = '';
+      page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+      assert(await put() === 'ask', '묻는 상태가 아님'); await until(async () => !!asked, '묻지 않음'); await answered(page);
+      assert(await page.inputValue(`${P} ${box}`) === NEW, '넣은 글이 사라짐');
+      page.once('dialog', d => d.accept());
+      const n = prompts.length;
+      await put();
+      await until(async () => prompts.length > n, '비우고 넘어가도 읽지 않음');
+      assert(prompts[n].includes(text.slice(0, 8)), '넘긴 글을 읽지 않음');
+      await page.waitForTimeout(300);
+    }]),
+  ['쪽지: 스캔이 4쪽을 넘으면 뒤쪽을 읽지 않았다고 알림', async () => {
+    await enter(page, 'etc', 'message');
+    await page.click(`${P} [data-msg="new"]`);
+    await page.evaluate(() => { const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='; window.SSAM.files.toImages = async () => Array.from({ length: 6 }, () => ({ mime: 'image/png', data: px.split(',')[1], url: px })); });
+    await page.setInputFiles(`${P} #msgFile`, { name: '스캔.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+    await page.click(`${P} [data-msg="read"]`);
+    await until(async () => page.evaluate(() => document.body.innerText.includes('앞 4쪽까지만 읽어서')), '알리지 않음');
+  }],
   ['화면 오류 없음', async () => assert(!errors.length, errors.join(' / '))]
 ]);
 await t.close();

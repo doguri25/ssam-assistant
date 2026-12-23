@@ -93,3 +93,8 @@ test('[fix1226-cap] AI가 정리한 안건·할 일·일시·항목이 말없이
   assert.equal(normMessage({ when: Array.from({ length: 8 }, (_, i) => ({ date: `2027-01-0${i + 1}` })) }, { year: 2026, today: TODAY }).when.length, 8);
   assert.equal(normLetter({ items: Array.from({ length: 42 }, (_, i) => `| ${i + 1}반 | 월 |`) }, { year: 2026, today: TODAY }).items.length, 42);
 });
+
+test('fix1226-pages: 스캔을 앞 몇 쪽만 읽으면 알리는 말', async () => {
+  const { pagesNote } = await import('../../web/core/text-limit.js');
+  assert.equal(pagesNote(4, 4), ''); assert.equal(pagesNote(0, 3), ''); assert.match(pagesNote(6, 4), /앞 4쪽까지만/);
+});

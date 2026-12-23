@@ -571,9 +571,10 @@ async function addPlan(file, { imagesOk = false } = {}) {
     const tbl = text.trim() ? planTable(text, { ...ctx, range: p.range }) : null;
     if (tbl && tbl.kind === 'rows') { await planFromTable(id, p, tbl); return; }
     const lessons = tbl && tbl.kind === 'lessons' ? tbl.lessons : {};
-    let spec, byAI = false;
+    let spec, byAI = false, scan = '';
     if (ai.ready()) {
-      const images = text.trim() ? [] : (SS().files && SS().files.toImages ? (await SS().files.toImages(file)).slice(0, 3) : []);
+      const all = text.trim() ? [] : (SS().files && SS().files.toImages ? await SS().files.toImages(file) : []), images = all.slice(0, 3);
+      if (all.length > 3) scan = '스캔한 계획서는 앞 3쪽까지만 읽었어요. ';
       const c1 = M.getCamp(id);
       if (!c1) return;
       const { prompt, range, weekdays } = planPrompt(text, { ...c1, subjects: c1.subjects.length ? c1.subjects : p.subjects, target: c1.target || p.target }, ctx, p);
@@ -589,7 +590,7 @@ async function addPlan(file, { imagesOk = false } = {}) {
     const sessions = spec.slots.length === 1 && c.unit !== 'day' ? applyDayTimes(built.sessions, p) : built.sessions, empty = built.empty;
     if (!drafts[id] && planDraft(p)) drafts[id] = planDraft(p);
     const last = got.length ? got[got.length - 1].charCodeAt(got[got.length - 1].length - 1) - 0xac00 : 0;
-    const info = got.length ? `계획서에서 ${got.join('·')}${last >= 0 && last % 28 ? '을' : '를'} 채웠어요. ` : '';
+    const info = got.length ? `계획서에서 ${got.join('·')}${last >= 0 && last % 28 ? '을' : '를'} 채웠어요. ${scan}` : scan;
     if (!sessions.length) {
       if (save(c)) render();
       toast(`${info}계획서에서 수업 기간·시간을 찾지 못해 수업 일정은 만들지 못했어요. 수업 일정의 [AI로 만들기] 칸에 읽은 내용을 적어 두었으니 고쳐서 눌러 주세요.`, 9000);

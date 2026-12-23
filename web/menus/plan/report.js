@@ -77,7 +77,7 @@ async function loadPhoto(file) {
 
 /* ---------- 넣기: 사진은 사진 칸, 문서는 글을 읽어 종류 칩과 함께 ---------- */
 export async function addFiles(files) {
-  const x = c(), fails = [];
+  const x = c(), fails = [], part = [];
   let cut = 0;
   // 다시 연 결과 보고(사진은 저장하지 않음)에 사진을 처음 넣으면 옛 사진의 설명은 버림 — 새 사진에 붙지 않게
   if (!R.photos.length && files.some(f => IMAGE.test(f.name || '') || /^image\//.test(f.type || ''))) { x.captions = []; if (x.r) x.r.photos = []; }
@@ -98,7 +98,7 @@ export async function addFiles(files) {
       if (e && e.code === 'PDF_NO_TEXT' && SS().files && SS().files.toImages) {
         try {
           const imgs = await SS().files.toImages(f), src = { kind: guessSourceKind(f.name, '', year()), name: f.name, text: '' };
-          if (here()) { x.sources.push(src); R.scans.push({ src, imgs: imgs.slice(0, 3) }); }
+          if (here()) { x.sources.push(src); R.scans.push({ src, imgs: imgs.slice(0, 3) }); if (imgs.length > 3) part.push(f.name); }
           continue;
         } catch (e2) {}
       }
@@ -111,7 +111,7 @@ export async function addFiles(files) {
   R.adding--;
   save(x); live(); // 읽는 동안 한 일·사진 설명에 치고 있었으면 그 칸은 그대로
   if (fails.length) toast(`넣지 못한 것: ${fails.join(', ')}`, 7000);
-  else if (cut) toast(`명단·전화번호가 적힌 줄 ${cut}곳은 빼고 넣었어요(AI로 보내지 않아요)`, 5000);
+  else if (cut || part.length) toast([cut ? `명단·전화번호가 적힌 줄 ${cut}곳은 빼고 넣었어요(AI로 보내지 않아요)` : '', part.length ? `스캔한 「${part.join('」 「')}」 파일은 앞 3쪽까지만 읽어요` : ''].filter(Boolean).join(' · '), part.length ? 7000 : 5000);
 }
 
 /* ---------- AI 한 번 → 칸 → 공문·보고서 ---------- */

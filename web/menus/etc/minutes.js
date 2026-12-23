@@ -18,6 +18,7 @@ import { formSlotHTML, registerFormDoc } from '../../core/school-form.js';
 import { normDate, fmtDay } from './message-ai.js';
 import { KINDS, kindLabel, redactInput, minutesPrompt, validMinutes, backAll, normMinutes, keepFields, keptKeys, minutesText, minutesDoc, docName, MAX_TEXT, MAX_AGENDA, MAX_LINES, MAX_TODOS } from './minutes-ai.js';
 import { sameText, askReread, leaveText } from './reread.js';
+import { pagesNote } from '../../core/text-limit.js';
 import { ask } from '../../core/ask.js';
 import { blankMinutes, hasContent, listMinutes, getMinutes, saveMinutes, removeMinutes, currentId, setCurrent, MAX_MINUTES } from './minutes-model.js';
 
@@ -199,9 +200,10 @@ async function readJob(x, r, files, paste) {
   const here = () => cur() === x; // 지금 이 회의록을 보고 있나(옮겼다 다시 열어도 같은 회의록 — switchTo)
   try {
     const images = [];
+    let pages = 0; // 넣은 스캔·사진 쪽 수(넉 쪽까지만 보냄)
     for (const f of files) {
-      if (images.length >= MAX_IMAGES) break;
-      try { images.push(...(await SS().files.toImages(f)).slice(0, MAX_IMAGES - images.length)); } catch (e) {}
+      if (images.length >= MAX_IMAGES) { pages++; continue; }
+      try { const p = await SS().files.toImages(f); pages += p.length; images.push(...p.slice(0, MAX_IMAGES - images.length)); } catch (e) {}
     }
     if (!r.text.trim() && !images.length) throw { code: 'empty' };
     if (here()) setState('AI가 회의록을 정리하는 중…');
@@ -216,7 +218,7 @@ async function readJob(x, r, files, paste) {
     M.busy = false; M.msg = '';
     const cut = [r.dropped ? `명단·주민번호가 적힌 줄 ${r.dropped}곳은 보내지 않았어요` : '', r.masked ? `이름·연락처 ${r.masked}개는 가려 보내고 되돌려 넣었어요` : ''].filter(Boolean).join(' · ');
     const long = r.text.length > MAX_TEXT ? ` · 메모가 길어 앞 ${MAX_TEXT.toLocaleString('ko-KR')}자까지만 정리했어요. 나머지는 [새 회의록]에 따로 넣어 주세요` : '';
-    const img = images.length ? ` · 사진·스캔 ${images.length}쪽은 그림 그대로 AI로 보냈어요` : '';
+    const img = images.length ? ` · 사진·스캔 ${images.length}쪽은 그림 그대로 AI로 보냈어요${pagesNote(pages, MAX_IMAGES)}` : '';
     toast(`회의록을 정리했어요${cut ? ` · ${cut}` : ''}${img}${long}${kept ? ' · 고치신 칸은 그대로 두었어요' : ''}. 안건·할 일을 확인해 주세요.`, long ? 10000 : cut || img ? 7000 : 5000);
   } catch (e) {
     if (!here()) return;
@@ -239,9 +241,16 @@ export function openMinutes(id) {
 export async function putMinutesText(text, { files = [] } = {}) {
   go('etc', 'minutes');
   if (job) { render(); return 'busy'; }
-  switchTo(blankMinutes()); M.paste = String(text || ''); M.images = [];
-  if (files.length) await addFiles(files); else render();
-  return readMinutes();
+  const start = async () => {
+    switchTo(blankMinutes()); M.paste = String(text || ''); M.images = [];
+    if (files.length) await addFiles(files); else render();
+    return readMinutes();
+  };
+  // 넣기 칸에 아직 정리하지 않은 메모가 있으면(저장되지 않음) 비울지 먼저 물음
+  if (!unread()) return start();
+  render();
+  leaveText(true, start);
+  return 'ask';
 }
 // 넣기 칸에 아직 정리하지 않은 메모가 있나(정리하는 중인 메모는 아님)
 const unread = () => { const x = cur(), s = src.get(x.id); return !!M.paste.trim() && !(job && job.x === x) && !(s && sameText(s.text, M.paste)); };
