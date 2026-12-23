@@ -15,10 +15,10 @@ const num01 = v => Math.min(1, Math.max(0, Number(v) || 0));
 function normCollect(c) {
   const o = isObj(c) ? c : {};
   return { mask: (Array.isArray(o.mask) ? o.mask : []).filter(isObj).slice(0, 8).map(r => ({ x: num01(r.x), y: num01(r.y), w: num01(r.w), h: num01(r.h) })),
-    rows: (Array.isArray(o.rows) ? o.rows : []).filter(isObj).slice(0, 80).map(r => {
+    rows: (Array.isArray(o.rows) ? o.rows : []).filter(isObj).slice(0, 500).map(r => { // 한 학년치(예전에는 80줄 뒤가 다시 열 때 사라짐)
       const n = Number(r.no), a = isObj(r.answers) ? r.answers : {};
       const pg = Number(r.pg);
-      return { no: Number.isInteger(n) && n >= 1 && n <= 99 ? n : null, answers: Object.fromEntries(Object.entries(a).slice(0, 40).map(([k, v]) => [str(k, 120), str(v, 60)])), unsure: strs(r.unsure, 40, 120),
+      return { no: Number.isInteger(n) && n >= 1 && n <= 99 ? n : null, answers: Object.fromEntries(Object.entries(a).slice(0, 40).map(([k, v]) => [str(k, 300), str(v, 300)])), unsure: strs(r.unsure, 40, 300),
         b: str(r.b, 16), pg: Number.isInteger(pg) && pg >= 0 ? pg : -1 }; // b: 어느 스캔 묶음, pg: 그 묶음의 몇째 장
     }) };
 }

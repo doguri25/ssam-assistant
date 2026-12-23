@@ -4,7 +4,8 @@
 //  3) 행사계획: 4,000자 넘는 계획서에서 [검토 안 쓰기]를 해도 뒷부분이 남음
 //  4) 문서 다듬기: 글상자 속 제목도 줄로 보이고 바뀜
 //  5) 가정통신문·인수인계서에 길게 쓴 글이 새로 고친 뒤에도 그대로
-//  6) 학급운영계획: 평가계획 두 개(2만 자 넘음)의 뒤 교과까지 평가 표에, 긴 지침은 AI에 앞부분만 간다고 알림
+//  6) 회신서 스캔이 80장을 넘어도 모든 장을 보고 가리고, 읽은 줄이 다 남음
+//  7) 학급운영계획: 평가계획 두 개(2만 자 넘음)의 뒤 교과까지 평가 표에, 긴 지침은 AI에 앞부분만 간다고 알림
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { open, run, assert, enter, mockClaude, FIXTURES } from './helpers.mjs';
@@ -31,6 +32,7 @@ await mockClaude(page, async ({ prompt }) => {
   if (prompt.startsWith('[행사 문서]')) return JSON.stringify({ plan: LONG, safety: '- 그늘막', letter: '일시·준비물·복장·문의', rain: '' });
   if (prompt.startsWith('[계획 검토]')) { const s = prompt.split('[plan] 계획서\n')[1].split('\n[safety]')[0]; return JSON.stringify({ items: [{ section: 'plan', problem: '학년도 확인', fix: s.replace('1. 개요', '1. 행사 개요') }] }); }
   if (prompt.startsWith('[가정통신문]')) return JSON.stringify({ title: '돌봄 안내', greeting: ['안녕하십니까?'], intro: '취지.', items: ['1. 안내'], closing: '감사합니다.', reply: { need: true, title: '신청서', fields: ['신청 여부: □ 신청  □ 미신청'], due: '28일까지' }, related: [], target: '전교생 보호자', short: '짧은 글' });
+  if (prompt.includes('번째 회신서 그림입니다')) return JSON.stringify({ no: +/(\d+)번째 회신서/.exec(prompt)[1], answers: {}, unsure: [] });
   if (prompt.startsWith('[평가계획 읽기]')) {
     const subs = [...new Set([...prompt.matchAll(/^(\S+)\t\d+단원/gm)].map(m => m[1]))];
     evalAsk.push(prompt.length);
@@ -143,6 +145,27 @@ await run('fix1227-docs', [
     await kept('etc', 'letter', '[data-lo="body"]', lines(260, '안내 사항을 자세히 적습니다.'));
     await enter(page, 'etc', 'handover');
     await kept('etc', 'handover', '#hoNote', lines(200, '다음 담당자가 알아야 할 일을 적습니다.'));
+  }],
+  ['회신서 모으기: 80장이 넘어도 이름을 가렸는지 모든 장을 볼 수 있고, 읽은 표가 다시 열어도 다 남음', async () => {
+    await enter(page, 'etc', 'letter');
+    await page.waitForSelector('#lfCollect');
+    await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = c.height = 20;
+      const url = c.toDataURL(), f = window.SSAM.files;
+      f.readPages = async () => ({ pages: Array.from({ length: 95 }, (_, i) => ({ url, name: String(i + 1) })), skipped: [] });
+      f.pageImage = async () => ({ mime: 'image/png', data: url.split(',')[1] });
+    });
+    await page.setInputFiles('#lfRcFile', { name: '회신서.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') });
+    await page.click('[data-lf="rcMask"]:not([disabled])');
+    await page.click('#mkPrev');
+    assert((await page.textContent('#mkWho')).startsWith('95장'), `마지막 장: ${await page.textContent('#mkWho')}`);
+    const b = await page.locator('#mkStage').boundingBox();
+    await page.mouse.move(b.x + 5, b.y + 5); await page.mouse.down(); await page.mouse.move(b.x + 40, b.y + 15); await page.mouse.up();
+    await page.click('#mkOk'); await page.click('[data-lf="rcRead"]:not([disabled])');
+    await page.waitForFunction(() => document.querySelectorAll('[data-rc-row]').length === 95, null, { timeout: 15000 });
+    await again('etc', 'letter');
+    const n = await page.locator('[data-rc-row]').count();
+    assert(n === 95, `다시 열면 ${n}줄`);
   }],
   ['학급운영계획: 평가계획 두 개(2만 자 넘음)의 뒤 교과까지 평가 표에, 긴 지침은 앞부분만 간다고 알림', async () => {
     const V = `${PL} .cp-box`;

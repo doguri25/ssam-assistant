@@ -358,11 +358,11 @@ async function rcAdd(files) {
   } catch (e) { toast(e && e.code ? fileMessage(e.code) : '스캔을 읽지 못했어요. PDF·사진을 넣어 주세요.', 6000); }
   RC.adding = false; live();
 }
-/* 가리기: 모든 장을 넘겨 보며 이름이 가려졌는지 확인(잘라 낸 회신서는 장마다 자리가 달라요). 새 스캔마다 다시 */
+/* 가리기: 모든 장을 넘겨 보며 이름이 가려졌는지 확인(잘라 낸 회신서는 장마다 자리가 달라요 — 읽는 장은 모두 볼 수 있어야 함). 새 스캔마다 다시 */
 function rcMask(then) {
   const x = c(), batch = RC.batch;
   if (!RC.pages.length || !SS().openMaskEditor) return;
-  SS().openMaskEditor({ shots: RC.pages.slice(0, 80).map((p, i) => ({ url: p.url, label: `${i + 1}장 / ${RC.pages.length}장` })), mask: x.collect.mask, all: true, what: '회신서',
+  SS().openMaskEditor({ shots: RC.pages.map((p, i) => ({ url: p.url, label: `${i + 1}장 / ${RC.pages.length}장` })), mask: x.collect.mask, all: true, what: '회신서',
     save: mask => { const y = c(); if (y !== x) return; y.collect.mask = mask || []; if (RC.batch === batch && y.collect.mask.length) RC.checked = batch; save(y); render(); if (then && RC.checked === RC.batch) then(); } });
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
