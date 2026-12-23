@@ -110,7 +110,8 @@ const NAMES = ['국어', '수학', '사회', '과학'];
 /* 예시 자료: 오늘 기준으로 진도 차이가 국어 −2, 수학 +1, 사회 0, 과학 −1이 되게 맞춤 */
 export function sampleData(today, breaks = []) {
   const timetable = { periods: 6, cells: TT.map(r => r.slice()) };
-  const { start } = semesterOf(today);
+  // 학기 끝(7월·12월 말)·방학·2월에 봐도 진도표가 다 끝난 예시가 되지 않게 오늘이 늦어도 16주째가 되도록 시작을 미룸
+  const sem = semesterOf(today).start, late = addDays(mondayOf(today), -7 * (WEEKS - 3)), start = sem < late ? late : sem;
   const subjects = NAMES.map(n => buildSubject(n, start));
   const ctx = { tt: timetable, subjects, log: {}, breaks, today };
   return {

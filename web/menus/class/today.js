@@ -12,7 +12,7 @@ import {
   makeCtx, dayView, setMark, setSwap, setMemo, markDay, dayMarks, canMark, missingList, fmtDay, fmtShort, today, unitPos, hasTimetable, extraNames,
   sameSubject, prevSame, markWith, groupOf, unmarkWith, getAskPrev, setAskPrev
 } from './class-model.js';
-import { askSample } from './setup.js';
+import { askSample, lateNote } from './setup.js';
 import { introHTML } from '../../core/ui-parts.js';
 import { listDocs } from '../etc/gongmun-model.js';
 import { ddayText } from '../etc/gongmun-ai.js';
@@ -97,7 +97,7 @@ function bandHTML() {
 function render() {
   if (!box) return;
   const ctx = makeCtx();
-  const head = `<div class="m-head"><h2>오늘 수업</h2>${introHTML('today', '교시마다 수업한 만큼 체크하면 시수와 진도가 저절로 계산돼요.')}</div>` + bandHTML();
+  const head = `<div class="m-head"><h2>오늘 수업</h2>${introHTML('today', '교시마다 수업한 만큼 체크하면 시수와 진도가 저절로 계산돼요.')}</div>` + lateNote(ctx, date) + bandHTML();
   if (!hasTimetable(ctx.tt)) {
     box.innerHTML = `<div class="m-page cls-page">${head}<div class="yp-card"><p style="margin:0">먼저 진도표·시수 › 준비에서 시간표를 넣어 주세요.</p>
       <div class="row"><button class="btn primary" type="button" data-t="setup">준비로 가기</button><button class="btn" type="button" data-t="sample">예시로 채우기</button></div></div></div>`;

@@ -16,6 +16,9 @@ import { FULL_MSG, usage, get as sget, set as sset } from '../../core/store.js';
 import { getInboxSettings, setInboxSettings, registerInbox } from '../../core/inbox.js';
 import { TASKS, rolesNow, setDefaultReview, resetRoles, rowText, aiOptions, aiValue, aiFromValue, providerEnv } from '../../core/ai-roles.js';
 import * as aiLog from '../../core/ai-log.js';
+import { makeCtx, slotsOn, fmtShort } from '../class/class-model.js';
+import { listCamps, campDates } from '../class/camp-model.js';
+import { addDays } from '../../core/calendar.js';
 
 const SSAM = () => window.SSAM || {};
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -368,6 +371,16 @@ async function go(target, data) {
   const r = await switchYear(target, data);
   if (!r.ok) toast(switchError(r.code), 7000);
 }
+/* 1·2월에 새 학년도를 먼저 시작하면 남은 수업·겨울방학 기초학력이 「오늘」에서 사라짐: 남은 날과 마지막 날을 알림 */
+export function leftDays(next, ctx = makeCtx()) {
+  const until = `${next}-03-01`, days = [], camps = [...new Set(listCamps().flatMap(campDates))].filter(d => d >= ctx.today && d < until).sort();
+  for (let d = ctx.today, i = 0; d < until && i < 370; d = addDays(d, 1), i++) if (slotsOn(ctx, d).length) days.push(d);
+  return { days, camps };
+}
+function leftNote(cur, next) {
+  const l = leftDays(next), say = (n, list) => (list.length ? `${n} ${list.length}일(마지막 ${fmtShort(list[list.length - 1])})` : ''), t = [say('수업', l.days), say('기초학력', l.camps)].filter(Boolean).join('과 ');
+  return t ? `<p class="banner warn" style="margin:0"><span class="grow">${cur}학년도에 남은 ${t}이 「오늘」·오늘 수업에 더 나오지 않아요. 마친 뒤에 시작하는 것이 좋아요.</span></p>` : '';
+}
 async function askNewYear() {
   if (blocked()) return;
   const cur = curYear(), next = cur + 1;
@@ -381,8 +394,9 @@ async function askNewYear() {
   }
   SSAM().openSheet(`<h3>${next}학년도를 시작할까요?</h3>
     <p class="muted" style="margin:0">${cur}학년도 자료는 보관함에 그대로 남고, 언제든 돌아올 수 있어요. 백업 파일도 만들어 두면 좋아요.</p>
-    <ul class="yr-sum"><li><b>가져가는 것</b> 연간계획·행사계획(내년 계획의 작년 자료로), 학사일정·방학·재량휴업일 중 ${next}학년도(3월 1일부터) 날짜, 학교명·학급 수·학생 수, 평어·행특·채점·나이스 입력 설정, 품의 기준 금액</li>
-      <li><b>비우는 것</b> 학급 명단, 평가 자료(평가계획·평어·창체·행특·채점 결과), 학급 메뉴(시간표·진도표·체크·주간학습안내), 작성 중인 품의</li></ul>
+    ${leftNote(cur, next)}
+    <ul class="yr-sum"><li><b>가져가는 것</b> 연간계획·행사계획(내년 계획의 작년 자료로), 학사일정·방학·재량휴업일 중 ${next}학년도(3월 1일부터) 날짜, 학교명·학급 수·학생 수, 평어·행특·채점·나이스 입력 설정, 품의 기준 금액, 끝나지 않은 공문·회의 할 일, 필수연수·연수 현황판의 연수 이름과 교직원 명단</li>
+      <li><b>비우는 것</b> 학급 명단, 평가 자료(평가계획·평어·창체·행특·채점 결과), 학급 메뉴(시간표·진도표·체크·주간학습안내·기초학력), 작성 중인 품의</li></ul>
     <label class="switch"><input type="checkbox" id="yrClassToo">학급 준비도 가져가기: 학급 명단·학년 반·시간표·진도표 (2월에 ${next}학년도 준비를 미리 넣었을 때. 진도는 처음부터, 체크는 비워요)</label>
     ${keyNote()}${sheetBtns('yrNewOk', `${next}학년도 시작하기`, '<button class="btn" type="button" data-sheet="backup">백업 파일 만들기</button>')}`,
   // onOk로 묶어야 [백업 파일 만들기]도 동작함

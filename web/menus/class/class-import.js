@@ -1,7 +1,7 @@
 /* 학급: 학교에서 받은 진도표(교과·창체 연간지도계획)와 학년별 기초시간표를 글에서 읽기 (AI 없음, 화면 없음).
    글은 core/files.js의 readText가 한글 표를 「칸 | 칸」 줄로 바꾼 것. 합친 칸 때문에 줄마다 칸 수가 다름 */
 
-import { schoolYearOf, yearOfMonth, weekday, isDate } from '../../core/calendar.js';
+import { schoolYearOf, yearOfMonth, weekday, isDate, addDays } from '../../core/calendar.js';
 export { schoolYearOf };
 
 export const normName = s => String(s == null ? '' : s).replace(/\s+/g, '');
@@ -30,8 +30,17 @@ const LESSON_NO = /^\d+(?:\s*[~∼〜～–-]\s*\d+)?\s*\/\s*\d+$/;
 const SUB_AREA = /^(자율.?자치활동|동아리활동|진로활동)$/;
 const pad = n => String(n).padStart(2, '0');
 
+/* 날짜 없이 「3월 2주」로만 적은 시기 → 그 주의 월요일. 그 달 1일이 월~목이면 그 주가 1주, 금~일이면 다음 주가 1주 */
+const MONTH_WEEK = /^(\d{1,2})\s*월\s*(?:제\s*)?([1-6])\s*주차?$/;
+function monthWeek(mon, wk, year) {
+  if (mon < 1 || mon > 12) return '';
+  const first = `${yearOfMonth(mon, year)}-${pad(mon)}-01`, d = weekday(first);
+  return addDays(first, (d >= 1 && d <= 4 ? 1 - d : (8 - d) % 7) + 7 * (wk - 1));
+}
 /* 「8.24~8.29」의 첫날. 1~2월은 학년도 다음 해, 다만 2월에 시작해 3월 넘어 끝나는 주(일~토로 적은 학년도 첫 주 「2.28~3.6」)는 그 학년도 */
 export function periodStart(period, year) {
+  const mw = MONTH_WEEK.exec(String(period == null ? '' : period).trim());
+  if (mw) return monthWeek(+mw[1], +mw[2], year);
   const m = periodOf(period);
   if (!m) return '';
   const mon = +m[1], day = +m[2], end = +m[3];
@@ -121,7 +130,7 @@ function headCols(c) {
   let at = h.findIndex(x => TOPIC_H.test(x) && /주제/.test(x));
   if (at < 0) at = h.findIndex(x => TOPIC_H.test(x));
   if (no < 0 || at < 0) return null;
-  const unit = { unit: h.map(x => /^[대중소]?단원명?$/.test(x)).lastIndexOf(true), width: c.length };
+  const unit = { unit: h.map(x => /^[대중소]?단원명?$/.test(x)).lastIndexOf(true), width: c.length, mon: h.findIndex(x => x === '월'), wk: h.findIndex(x => /^주차?$/.test(x)) };
   if (at < no) return unit;
   const pg = c.findIndex((x, i) => i > at && /쪽|페이지/.test(x));
   return { ...unit, title: at - no, pages: (pg < 0 ? at + 1 : pg) - no, len: h.length - no };
@@ -133,7 +142,7 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
   const ym = /(\d{4})\s*학년도/.exec(src);
   const year = ym ? +ym[1] : jindoYear(src.split(/\r?\n/).flatMap(cells).filter(periodOf), { today, year: dataYear });
   const subjects = [], secs = new Map(); // 교과 → 표마다 { total, n }
-  let cur = null, sec = null, week = null, period = '', unit = '', cols = {};
+  let cur = null, sec = null, week = null, period = '', unit = '', cols = {}, mon = 0, mw = '';
   for (const raw of src.split(/\r?\n/)) {
     if (raw === NEXT_SHEET) { cur = null; continue; }
     const line = raw.trim();
@@ -145,7 +154,7 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
       if (!cur) { cur = { name, source, total: null, pick: !SUB_AREA.test(n), lessons: [] }; subjects.push(cur); secs.set(cur, []); }
       sec = { total: null, n: 0 };
       secs.get(cur).push(sec);
-      week = null; period = ''; unit = ''; cols = {};
+      week = null; period = ''; unit = ''; cols = {}; mon = 0; mw = '';
       continue;
     }
     if (!cur) continue;
@@ -160,7 +169,15 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
     const title = flip ? c[k + cols.title - gap] : c[k - 1], pg = flip ? k + cols.pages - gap : k + 1;
     if (!title) continue;
     const only = cols.unit >= 0 && c.length === cols.width ? cols.unit : -1;
+    // 앞 두 칸이 「월 | 주」인 표(12 | 4), 「12월 4주」 한 칸 — 기간 칸이 없을 때 쓸 시기(byMonth). 합친 칸이 빠진 줄은 숫자가 하나면 주
+    if (cols.mon === 0 && cols.wk === 1) {
+      const lead = c.slice(0, 2).map(x => /^제?\s*(\d{1,2})\s*(월|주차?)?$/.exec(x)), whole = c.length === cols.width;
+      const m = lead[0] && (whole || lead[1] || lead[0][2] === '월') && lead[0][2] !== '주' ? lead[0] : null, w = lead[1] || (!whole && !m ? lead[0] : null);
+      if (m) mon = +m[1];
+      if (w && mon) mw = `${mon}월 ${+w[1]}주`;
+    }
     for (const [i, x] of c.slice(0, flip ? k : k - 1).entries()) {
+      if (/^\d{1,2}\s*월\s*제?\s*\d\s*주차?$/.test(x)) mw = x;
       const w = /^제?\s*(\d+)\s*(?:주차?)?$/.exec(x);
       if (!x || /^\d{1,2}\s*월(?:\s*\d\s*주차?)?$/.test(x)) continue; // 「4월」「3월 2주」 칸은 단원이 아님
       if (w) week = +w[1];
@@ -169,7 +186,7 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
     }
     const no = c[k].replace(/\s+/g, ''), two = /^(\d+)[~∼〜～–-](\d+)\/(\d+)$/.exec(no);
     const nos = two && +two[2] >= +two[1] && +two[2] - +two[1] < 10 ? Array.from({ length: +two[2] - +two[1] + 1 }, (_, i) => `${+two[1] + i}/${two[3]}`) : [no];
-    for (const x of nos) cur.lessons.push({ week, period, from: periodStart(period, year), unit, title, no: x, pages: c[pg] || '', memo: c[pg + 1] || '' });
+    for (const x of nos) cur.lessons.push({ week, period, from: periodStart(period, year), mw, unit, title, no: x, pages: c[pg] || '', memo: c[pg + 1] || '' });
     sec.n += nos.length;
   }
   // 총 시수: 차시가 있는 표마다 적힌 총 시수의 합(한 표라도 없으면 모름)
@@ -177,7 +194,17 @@ export function parseJindo(text, { today, year: dataYear } = {}) {
     const t = secs.get(s).filter(x => x.n || x.total != null);
     s.total = t.length && t.every(x => x.total != null) ? t.reduce((a, x) => a + x.total, 0) : null;
   }
+  for (const s of subjects) byMonth(s, year);
   return { year, subjects: subjects.filter(s => s.lessons.length) };
+}
+/* 기간 칸이 없는 표의 「월·주」: 주가 달마다 1주부터 다시 세는 표(12월 4주 → 1월 1주)면 그 시기를 기간으로 — 주 번호로 읽으면 한 해 차시가 모두 1~5주에 몰림.
+   달이 바뀌어도 이어 세는 주(3월 4주 → 4월 5주)는 그대로 주 번호 */
+function byMonth(s, year) {
+  const ls = s.lessons, of = l => MONTH_WEEK.exec(l.mw || '');
+  let back = false;
+  for (let i = 1; i < ls.length; i++) { const a = of(ls[i - 1]), b = of(ls[i]); if (a && b && a[1] !== b[1] && +b[2] <= +a[2]) back = true; }
+  const use = back && ls.every(l => !l.period && of(l));
+  s.lessons = ls.map(({ mw, ...l }) => (use ? { ...l, week: null, period: mw, from: periodStart(mw, year) } : l));
 }
 
 const DAYS = ['월', '화', '수', '목', '금'];
@@ -209,5 +236,25 @@ export function parseTimetable(text, { grade, room } = {}) {
     periods = Math.min(7, Math.max(4, periods));
     return { periods, cells: DAYS.map((d, n) => Array.from({ length: periods }, (_, p) => (rows[p] ? rows[p][n] : ''))) };
   }
-  return null;
+  return ownTable(lines, grade, room);
+}
+/* 반 이름 칸이 없는 우리 반 시간표(「교시 | 월 | 화 | …」 표가 파일에 하나뿐): 그 표를 읽음. 다른 반 이름이 적혀 있거나 표가 여럿이면 null(어느 반 것인지 모름) */
+const PERIOD_CELL = /^([1-7])(?:\s*교시|(?=[\s(]|$))\s*(?:\(?\s*\d{1,2}\s*[:：]\s*\d{2}.*)?$/;
+function ownTable(lines, grade, room) {
+  const heads = lines.flatMap((c, i) => { const j = c.findIndex((x, n) => DAYS.every((d, k) => normName(c[n + k] || '').replace(/요일$/, '') === d)); return j < 0 ? [] : [[i, j]]; });
+  if (heads.length !== 1) return null;
+  const mine = m => +m[1] === +grade && +m[2] === +room;
+  if (lines.some(c => c.some(x => [...x.matchAll(/([1-6])\s*(?:학년|-)\s*(\d{1,2})\s*반/g), ...x.matchAll(/^([1-6])\s*-\s*(\d{1,2})$/g)].some(m => !mine(m))))) return null;
+  const [top, at] = heads[0], rows = [];
+  for (const c of lines.slice(top + 1, top + 25)) {
+    const m = c.slice(0, Math.max(1, at)).map(x => PERIOD_CELL.exec(x.trim())).find(Boolean);
+    if (!m) continue; // 쉬는 시간·점심시간 줄
+    if (+m[1] !== rows.length + 1) break;
+    const from = at || 1; // 머리 줄의 첫 칸이 빠진 표
+    rows.push(DAYS.map((d, n) => slotName(c[from + n] || '')));
+  }
+  while (rows.length && rows[rows.length - 1].every(x => !x)) rows.pop();
+  if (rows.length < 3) return null;
+  const periods = Math.max(4, rows.length);
+  return { periods, cells: DAYS.map((d, n) => Array.from({ length: periods }, (_, p) => (rows[p] ? rows[p][n] : ''))) };
 }
