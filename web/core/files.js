@@ -1,6 +1,6 @@
 /* 문서 글 읽기: 한글(.hwp·.hwpx)·PDF(글자 층)·워드(.docx)·엑셀(.xlsx)·CSV·글(.txt) → 글.
    한글·PDF는 기존 평가 메뉴의 파서(window.SSAM.files)를 씀. 실패하면 { code }를 던짐 */
-import { readTable, decodeText } from './sheet.js';
+import { readTable, decodeText, oldOffice } from './sheet.js';
 import { unzip } from './zip.js';
 
 const MSG = {
@@ -9,6 +9,8 @@ const MSG = {
   DOC_OLD: '옛 워드(.doc) 파일이에요. 워드에서 .docx로 다시 저장해 넣어 주세요.',
   PDF_NO_TEXT: '글자가 없는 PDF(스캔본)예요. 한글 파일을 넣거나 내용을 붙여넣어 주세요.',
   HWP_PASSWORD: '암호가 걸린 한글 파일이에요. 한글에서 암호를 풀고 다시 저장한 뒤 넣어 주세요.',
+  PDF_PASSWORD: '암호가 걸린 PDF예요. 암호를 푼 파일을 넣거나 내용을 복사해 붙여넣어 주세요.',
+  OFFICE_PASSWORD: '암호가 걸린 엑셀·워드 파일이에요. 파일을 열어 암호를 풀고 다시 저장한 뒤 넣어 주세요.',
   HWP_DISTRIBUTION: '배포용 문서라 내용을 읽을 수 없어요. 한글에서 일반 문서로 다시 저장하거나 내용을 붙여넣어 주세요.',
   READ_FAILED: '파일을 읽지 못했어요. 파일이 손상됐을 수 있어요. 내용을 복사해 붙여넣어 주세요.'
 };
@@ -38,6 +40,11 @@ function docxText(files) {
     .replace(/\t+\n/g, '\n');
 }
 
+/* 한글(.hwpx)에 암호를 걸면 본문 조각이 암호로 바뀌고 목록 파일에 암호 정보가 적힘 */
+async function hwpxLocked(u8) {
+  try { const m = (await unzip(u8)).get('META-INF/manifest.xml'); return !!m && /encryption-data/.test(new TextDecoder().decode(m)); } catch (e) { return false; }
+}
+
 /* opts.columns: 2쪽 모아찍기 PDF는 왼쪽 단을 먼저 (단원평가 문제지·정답지).
    opts.grid: 한글 표의 합친 칸 자리를 빈칸으로 남김(견적서·예산 표처럼 열 자리로 읽을 때) */
 export async function readText(file, opts = {}) {
@@ -49,17 +56,25 @@ export async function readText(file, opts = {}) {
   let u8;
   try { u8 = new Uint8Array(await file.arrayBuffer()); } catch (e) { throw { code: 'READ_FAILED' }; }
   try {
-    if (ext === 'hwp' || ext === 'hwpx') return tidy(await (opts.grid && bridge().readHwpGridText ? bridge().readHwpGridText(u8, { once: true }) : bridge().readHwpText(u8)));
+    if (ext === 'hwp' || ext === 'hwpx') {
+      let t = '', err = null;
+      try { t = tidy(await (opts.grid && bridge().readHwpGridText ? bridge().readHwpGridText(u8, { once: true }) : bridge().readHwpText(u8))); } catch (e) { err = e; }
+      if (!t && await hwpxLocked(u8)) throw { code: 'HWP_PASSWORD' };
+      if (err) throw err;
+      return t;
+    }
     if (ext === 'pdf') {
       const t = await bridge().pdfText(u8, { columns: !!opts.columns });
       if (String(t).replace(/\s/g, '').length < 20) throw { code: 'PDF_NO_TEXT' };
       return tidy(t);
     }
     if (ext === 'txt') return tidy(decodeText(u8));
+    if (ext === 'docx' && oldOffice(u8)) throw { code: oldOffice(u8, 'DOC_OLD') };
     if (ext === 'docx') return tidy(docxText(await unzip(u8)));
     const rows = await readTable(name, u8);
     return rows.map(r => (r.filter(c => String(c || '').trim()).length > 1 ? r.map(c => String(c == null ? '' : c).replace(/\s*\n\s*/g, ' ')) : r).join('\t').replace(/\t+$/, '')).join('\n').trim();
   } catch (e) {
+    if (e && e.name === 'PasswordException') throw { code: 'PDF_PASSWORD' }; // pdf.js(code는 숫자 1)
     if (e && e.code) throw e;
     const m = String(e && e.message || '');
     throw { code: MSG[m] ? m : 'READ_FAILED' };

@@ -20,7 +20,7 @@ import { currentYear } from '../../core/years.js';
 import { getSchool } from '../../core/settings.js';
 import { getMulti, saveMulti, followSchool, remapQuant, shiftPick, syncNotes, qualParsed, VIEWS, HOMEROOM, HEAD } from './multi-model.js';
 import { parseQuantText, defaultQuant, isDefaultQuant, deriveItem, tierOf, itemScore, groupScore, totalScore, allItems, fmtPts, toNum, missingItems, groupBar, countCalc, stepCount } from './multi-quant.js';
-import { parseQualText, quantFacts, prefillBasics, buildReport, refreshMissing, normReport, remapFilled, getAt, setAt, mergeReport, missingCount, SELF_LEVELS } from './multi-qual.js';
+import { parseQualText, quantFacts, prefillBasics, buildReport, refreshMissing, normReport, remapFilled, lostCells, defaultQual, getAt, setAt, mergeReport, missingCount, SELF_LEVELS } from './multi-qual.js';
 import { evidenceLabel, composeLabel, isComplete, okEvidenceFile, isImageName, fileBase, EVIDENCE_ACCEPT } from './multi-evidence.js';
 import { MAX_TEXT, maskFor, maskDraft, quantBody, quantPrompt, normQuant, evidencePrompt, normEvidence, qualPrompt, normQualAI, qualFormPrompt, normQualForm } from './multi-ai.js';
 import { quantDoc, qualDoc, QUAL_TITLE } from './multi-docs.js';
@@ -515,18 +515,26 @@ async function addQualForm(file) {
       by = 'AI가 ';
     }
     if (!any(p)) { toast(`기준 양식을 읽지 못했어요. 예시 서식을 그대로 둘게요.${ai.ready() ? '' : ' 사진·스캔은 AI가 읽어요(설정 › AI).'}`, 8000); return; }
-    const id = await keepForm(file, 'qual-form');
-    await dropFile(st.qual.formId);
-    st.qual = { ...st.qual, criteria: p, formId: id, formName: fileBase(file.name) || '기준 양식', filled: remapFilled(st.qual.filled, p) };
-    if (st.qual.report) st.qual.report = normReport(st.qual.report, p);
-    save();
-    const miss = [!p.read.criteria && '평가 지표', !p.read.basics && '기초 자료', !p.read.sections && '자기실적 평가 칸'].filter(Boolean);
-    toast(`「${st.qual.formName}」 양식을 ${by}읽었어요: 평가 지표 ${p.criteria.length}개 · 기초 자료 ${p.basics.length}칸 · 영역 ${p.sections.length}개.${miss.length ? ` ${miss.join('·')}은 예시 서식으로 채웠어요.` : ''}${long}`, 8000);
+    const put = async () => {
+      const id = await keepForm(file, 'qual-form');
+      await dropFile(st.qual.formId);
+      st.qual = { ...st.qual, criteria: p, formId: id, formName: fileBase(file.name) || '기준 양식', filled: remapFilled(st.qual.filled, p) };
+      if (st.qual.report) st.qual.report = normReport(st.qual.report, p);
+      if (save()) redraw();
+      const miss = [!p.read.criteria && '평가 지표', !p.read.basics && '기초 자료', !p.read.sections && '자기실적 평가 칸'].filter(Boolean);
+      toast(`「${st.qual.formName}」 양식을 ${by}읽었어요: 평가 지표 ${p.criteria.length}개 · 기초 자료 ${p.basics.length}칸 · 영역 ${p.sections.length}개.${miss.length ? ` ${miss.join('·')} 부분은 예시 서식으로 채웠어요.` : ''}${long}`, 8000);
+    };
+    // 새 양식에 같은 이름 칸이 없는 글이 있으면 먼저 물음(말없이 지워지지 않게 — 정량 기준의 근거자료와 같게)
+    const lost = lostCells(st.qual.report, p);
+    if (lost.length) ask('칸에 쓴 글을 지울까요?', `새 양식에는 ${lostText(lost)} 칸이 없어 거기에 쓴 글이 없어져요. 필요하면 그만두고 글을 먼저 옮겨 두세요(위의 줄글은 그대로 있어요).`, [['go', '지우고 바꾸기', true]], put);
+    else await put();
   } catch (e) { toast(errText(e), 7000); }
   finally { busy.qualForm = false; redraw(); }
 }
+const lostText = l => `「${l.slice(0, 4).join('」·「')}」${l.length > 4 ? ` 외 ${l.length - 4}곳` : ''}`;
 function delQualForm() {
-  ask('기준 양식을 지울까요?', '예시 서식(교사 자기실적평가서)으로 돌아가요. 쓴 칸은 같은 이름 칸에 남아요.', [['go', '지우기', true]], async () => {
+  const lost = lostCells(st.qual.report, defaultQual());
+  ask('기준 양식을 지울까요?', `예시 서식(교사 자기실적평가서)으로 돌아가요. 쓴 칸은 같은 이름 칸에 남아요.${lost.length ? ` 예시 서식에 없는 ${lostText(lost)} 칸에 쓴 글은 없어져요.` : ''}`, [['go', '지우기', true]], async () => {
     await dropFile(st.qual.formId);
     st.qual = { ...st.qual, criteria: null, formId: '', formName: '' };
     st.qual.filled = remapFilled(st.qual.filled, qualParsed(st));

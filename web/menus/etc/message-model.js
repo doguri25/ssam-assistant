@@ -32,7 +32,7 @@ const normItem = x => {
   if (!(isObj(x) && typeof x.id === 'string' && isObj(x.m))) return null;
   const attach = normAttach(x);
   return { id: x.id, at: Number(x.at) || 0, title: String(x.title || ''), kind: String(x.kind || 'etc'), m: x.m, len: LENS.includes(x.len) ? x.len : 'base',
-    attach, attachNames: attach.map(a => a.name), body: String(x.body || '').slice(0, 6000), edited: !!x.edited, again: !!x.again,
+    attach, attachNames: attach.map(a => a.name), body: String(x.body || '').slice(0, 20000), edited: !!x.edited, again: !!x.again,
     touched: (Array.isArray(x.touched) ? x.touched : []).filter(k => TOUCH.includes(k)) }; // 고친 칸([열기] 뒤 다시 읽어도 그대로)
 };
 export function listMessages() {

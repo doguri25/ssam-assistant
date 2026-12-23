@@ -70,7 +70,7 @@ export async function addFiles(files) {
     try { const r = addText(f.name, await readText(f)); ids.push(r.id); cut += r.cut; long = long || r.long; S.files.set(r.id, f); }
     catch (e) {
       // 글을 읽지 못한 스캔·사진 공문도 넣음(기한·할 일은 직접, [쪽지]는 이 파일을 붙임으로)
-      if (/\.(pdf|png|jpe?g|webp|bmp|gif|heic)$/i.test(f.name || '') || /^image\//.test(f.type || '')) { const r = addText(f.name, ''); S.files.set(r.id, f); scans++; }
+      if (!(e && e.code === 'PDF_PASSWORD') && (/\.(pdf|png|jpe?g|webp|bmp|gif|heic)$/i.test(f.name || '') || /^image\//.test(f.type || ''))) { const r = addText(f.name, ''); S.files.set(r.id, f); scans++; }
       else fails.push(`${f.name}(${fileMessage(e && e.code)})`);
     }
   }
@@ -110,7 +110,7 @@ function handOff(d, k) {
   if (k === 'message') putMessageFiles([], { text });
   else if (k === 'letter') putLetterSources({ sources: [{ name: docTitle(d), text }] });
   else if (k === 'report') putReportSources({ sources: [{ kind: 'official', name: docTitle(d), text }] });
-  else if (k === 'purchase') putPurchaseText([docTitle(d), d.summary, '', text.slice(0, 3000)].filter((x, i) => x || i === 2).join('\n'));
+  else if (k === 'purchase') putPurchaseText([docTitle(d), d.summary, '', text.slice(0, 8000)].filter((x, i) => x || i === 2).join('\n'));
 }
 
 /* ---------- 그리기 ---------- */

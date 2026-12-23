@@ -91,8 +91,16 @@ function serialText(v, kind) {
   return mins % 1440 ? `${ymd} ${hm}` : ymd;
 }
 
+/* zip이 아닌 엑셀·워드(옛 .xls·.doc을 이름만 바꾼 것, 암호를 건 것 — 암호를 걸면 옛 꼴 묶음 속 「EncryptedPackage」에 들어감) → 오류 코드, 아니면 '' */
+export function oldOffice(u8, old = 'XLS_OLD') {
+  if (!(u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0)) return '';
+  const key = 'EncryptedPackage', n = u8.length - key.length * 2;
+  for (let i = 512; i < n; i += 128) { let k = 0; while (k < key.length && u8[i + k * 2] === key.charCodeAt(k) && !u8[i + k * 2 + 1]) k++; if (k === key.length) return 'OFFICE_PASSWORD'; } // 묶음의 이름 줄은 128바이트마다
+  return old;
+}
 /* 엑셀의 시트들 → [{ name, rows: 줄×칸 글, merges: 합친 칸 [첫 줄, 첫 칸, 끝 줄, 끝 칸] }] (통합 문서에 적힌 차례, 숨긴 시트는 뺌). all: false면 첫 시트만 */
 export async function readSheets(u8, all = true) {
+  if (oldOffice(u8)) throw Object.assign(new Error('OLD_OFFICE'), { code: oldOffice(u8) });
   const files = await unzip(u8);
   const text = name => { const f = files.get(name); return f ? new TextDecoder().decode(f) : ''; };
   const shared = [...text('xl/sharedStrings.xml').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m => texts(m[1]));

@@ -120,3 +120,61 @@ test('계획 초안 검토: 칸 글을 앞 4,000자만 보내 [검토 안 쓰기
   assert.equal(fix(6000)[0].fix.length, 6000);
   assert.equal(fix(MAX_PLAN_SEC + 5).length, 0);
 });
+
+test('암호를 건 파일은 암호라고 알림(예전에는 PDF가 「연결이 잠깐 끊겼어요」, 엑셀은 까닭 없이 「읽지 못했어요」)', async () => {
+  const { oldOffice } = await import('../../web/core/sheet.js'), { fileMessage, readText } = await import('../../web/core/files.js');
+  const { zipStore } = await import('../../web/core/zip.js');
+  const ole = name => { const u = new Uint8Array(2048); u.set([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]); [...name].forEach((c, i) => { u[1024 + 128 + i * 2] = c.charCodeAt(0); }); return u; };
+  assert.equal(oldOffice(ole('EncryptedPackage')), 'OFFICE_PASSWORD');
+  assert.equal(oldOffice(ole('Workbook')), 'XLS_OLD');
+  assert.equal(oldOffice(new Uint8Array([0x50, 0x4B, 3, 4])), '');
+  const codeOf = async (name, u8) => { try { await readText(new File([u8], name)); return ''; } catch (e) { return e.code; } };
+  assert.equal(await codeOf('견적.xlsx', ole('EncryptedPackage')), 'OFFICE_PASSWORD');
+  assert.equal(await codeOf('계획.docx', ole('EncryptedPackage')), 'OFFICE_PASSWORD');
+  assert.equal(await codeOf('견적.xlsx', ole('Workbook')), 'XLS_OLD');
+  const locked = zipStore([{ name: 'mimetype', data: 'application/hwp+zip' }, { name: 'META-INF/manifest.xml', data: '<odf:manifest><odf:file-entry><odf:encryption-data/></odf:file-entry></odf:manifest>' }]);
+  assert.equal(await codeOf('계획.hwpx', locked), 'HWP_PASSWORD');
+  for (const c of ['PDF_PASSWORD', 'OFFICE_PASSWORD', 'HWP_PASSWORD']) assert.match(fileMessage(c), /암호/, c);
+});
+
+test('길게 쓴 글이 다시 열 때 잘리지 않음(가정통신문 알림 글 1,200자·회신서 칸 8개, 인수인계서 4,000자, 결과 보고 메모 6,000자)', async () => {
+  const L = await import('../../web/menus/etc/letter-model.js'), R = await import('../../web/menus/plan/report-model.js');
+  const H = await import('../../web/menus/etc/handover-model.js'), M = await import('../../web/menus/etc/message-model.js');
+  const long = n => '우산을 챙겨 주세요. '.repeat(Math.ceil(n / 12)).trim() + ' 맨끝';
+  const fields = Array.from({ length: 12 }, (_, i) => `칸 ${i + 1}`), body = Array.from({ length: 260 }, (_, i) => `줄 ${i + 1}`);
+  L.saveCurrent({ id: 'lt1', memo: long(8000), out: { title: '안내', body, reply: { title: '회신서', fields, due: '' }, replyOn: true, short: long(1400) }, send: { body: long(6000) } });
+  const l = L.getCurrent();
+  assert.ok(l.memo.endsWith('맨끝') && l.out.short.endsWith('맨끝') && l.send.body.endsWith('맨끝'));
+  assert.deepEqual([l.out.reply.fields.length, l.out.body.length], [12, 260]);
+  R.saveCurrent({ id: 'rp1', memo: long(8000), r: { name: '행사' }, letter: { title: '보고', body: long(9000) } });
+  assert.ok(R.getCurrent().memo.endsWith('맨끝') && R.getCurrent().letter.body.endsWith('맨끝'));
+  H.saveHandover({ note: long(5000) });
+  assert.ok(H.getSaved().note.endsWith('맨끝'));
+  M.pushMessage({ id: 'msg1', title: '쪽지', m: {}, body: long(8000) });
+  assert.ok(M.listMessages()[0].body.endsWith('맨끝'));
+});
+
+test('AI가 쓴 긴 문단·표 줄이 300자에서 끊기지 않음(가정통신문·결과 보고)', async () => {
+  const { normLetter } = await import('../../web/menus/etc/letter-ai.js'), { normReport, reportPrompt, longSources } = await import('../../web/menus/plan/report-ai.js');
+  const para = '1. ' + '현장 체험 학습에서 배우는 내용을 안내합니다. '.repeat(20) + '도시락을 준비해 주세요.';
+  const row = `| ${'가'.repeat(200)} | ${'나'.repeat(200)} |`;
+  assert.deepEqual(normLetter({ title: '안내', greeting: [], intro: '', items: [para, row], closing: '' }).items, [para, row]);
+  assert.equal(normReport({ name: '행사', sections: [{ h: '성과', lines: [para] }] }, { year: 2026 }).sections[0].lines[0], para);
+  // 결과 보고: 계획서 뒤쪽(6,000자 뒤)도 보내고, 그래도 넘으면 알림
+  const plan = '가'.repeat(9000) + ' 장소: 본교 강당', src = text => [{ kind: 'plan', name: '계획서.hwpx', text }];
+  assert.ok(reportPrompt({ sources: src(plan), year: 2026 }).includes('장소: 본교 강당'));
+  assert.equal(longSources({ sources: src(plan), memo: '짧음' }), '');
+  assert.match(longSources({ sources: src('가'.repeat(13000)) }), /「계획서\.hwpx」 글이 길어 앞 12,000자까지만/);
+});
+
+test('다면평가 정성평가: 칸에 쓴 긴 글이 탭을 옮겼다 와도 남고, 새 양식에 없는 칸의 글은 바꾸기 전에 물음', async () => {
+  const { normReport: norm, defaultQual, parseQualText, lostCells, setAt, buildReport } = await import('../../web/menus/etc/multi-qual.js');
+  const r = buildReport({ parsed: defaultQual(), info: {}, facts: {}, draft: '' }), long = '기초학력 보충 지도를 함 '.repeat(30) + '맨끝';
+  setAt(r, 'sections.learn.추진 실적', [long]); setAt(r, 'basics.그 밖의 실적사항', long); setAt(r, 'sections.life.추진 실적', ['상담 25건']);
+  const again = norm(r, defaultQual());
+  assert.ok(again.basics['그 밖의 실적사항'].endsWith('맨끝') && again.sections[0].parts[1].items[0].endsWith('맨끝'));
+  const form = parseQualText('자기실적평가서\n4. 평가자 기초 자료\n○ 담당 업무: \n5. 자기실적 평가\n가. 수업 활동\n ◦ 수업 목표 -\n ◦ 수업 성과 -\n나. 생활지도\n ◦ 추진 목표 -\n ◦ 추진 실적 -\n');
+  assert.deepEqual(lostCells(r, form), ['그 밖의 실적사항', '학습지도 추진 실적']);
+  assert.deepEqual(lostCells(r, defaultQual()), []);
+  assert.deepEqual(lostCells(null, form), []);
+});

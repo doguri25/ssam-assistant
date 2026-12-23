@@ -96,7 +96,7 @@ export async function readStripped(file) {
   const name = String(file && file.name || '');
   if (!/\.(csv|xlsx)$/i.test(name)) return stripPersonal(await readText(file));
   let rows;
-  try { rows = await readTable(name, new Uint8Array(await file.arrayBuffer())); } catch (e) { throw { code: 'READ_FAILED' }; }
+  try { rows = await readTable(name, new Uint8Array(await file.arrayBuffer())); } catch (e) { throw { code: (e && e.code) || 'READ_FAILED' }; }
   return stripTable(rows);
 }
 export function personalMsg(r) {

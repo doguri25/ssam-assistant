@@ -5,6 +5,7 @@ import { schoolYearOf, yearOfMonth } from '../../core/calendar.js';
 import { attachText } from '../purchase/rules.js';
 import { maskStaff, maskContacts, PHONE_CUT } from '../../core/privacy.js';
 import { maskName } from '../etc/gongmun-ai.js';
+import { longNote } from '../../core/text-limit.js';
 
 export const SOURCE_KINDS = [['plan', '계획서'], ['official', '관련 공문'], ['last', '작년 보고서'], ['etc', '기타']];
 const KIND_IDS = SOURCE_KINDS.map(k => k[0]);
@@ -32,10 +33,17 @@ export function guessSourceKind(name, text, year) {
 /* nPhotos: 앞에 붙인 행사 사진 수, nDocImages: 그 뒤 글로 읽지 못한 문서(스캔본) 쪽 그림 수 */
 // 교직원 이름·연락처는 ○○○로(계획 3종 textForAI와 같게)
 const forAI = t => maskStaff(maskContacts(t)).text;
+// AI로 보내는 글 길이(문서마다, 한 일 메모) — 넘으면 앞부분만, report.js가 알림(예전에는 6천 자·4천 자 뒤를 말없이 뺐음)
+const MAX_SOURCE = 12000, MAX_MEMO = 8000;
+export const longSources = ({ sources = [], memo = '' } = {}) => {
+  const l = sources.filter(s => s && String(s.text || '').length > MAX_SOURCE);
+  return (l.length ? longNote(l[0].text, MAX_SOURCE, { what: `「${String(l[0].name || '글').slice(0, 30)}」${l.length > 1 ? ` 외 ${l.length - 1}개` : ''} 글이`, did: '보고 썼어요' }) : '')
+    + longNote(memo, MAX_MEMO, { what: '한 일 메모가', did: '보고 썼어요' });
+};
 export function reportPrompt({ sources = [], memo = '', nPhotos = 0, nDocImages = 0, year } = {}) {
   const docs = sources.filter(s => s && String(s.text || '').trim())
     // 파일 이름의 담당자·학생 이름(「…계획(담당 박솔빛).hwp」「…결과보고_한가람.hwp」)도 가림(공문 처리·가정통신문과 같게 gongmun-ai maskName)
-    .map(s => `[${kindLabel(s.kind)}: ${(maskName(s.name) || '글').slice(0, 60)}]\n${forAI(String(s.text).slice(0, 6000))}`).join('\n\n');
+    .map(s => `[${kindLabel(s.kind)}: ${(maskName(s.name) || '글').slice(0, 60)}]\n${forAI(String(s.text).slice(0, MAX_SOURCE))}`).join('\n\n');
   const hasLast = sources.some(s => s && s.kind === 'last' && String(s.text || '').trim());
   return ['[결과 보고]',
     `학교 행사·사업이 끝난 뒤 쓰는 결과 보고의 내용을 뽑고 씁니다. 학년도: ${year || new Date().getFullYear()}.`,
@@ -48,7 +56,7 @@ export function reportPrompt({ sources = [], memo = '', nPhotos = 0, nDocImages 
     `- sections: 결과 보고서의 소제목과 줄. ${hasLast ? '작년 보고서의 소제목 차례와 문체를 따르되 올해 내용으로 씁니다(개요·사진은 앱이 따로 만들므로 빼고).' : '「목적」·「추진 내용」·「성과」·「반성 및 개선 방안」 차례로.'} 줄은 짧은 개조식(~함, ~임).`,
     nPhotos ? '- photos: 사진마다 설명 한 줄(차례대로, 사진 수만큼)' : '- photos: []',
     '- 한 일 메모와 문서에 없는 성과·숫자·만족도는 지어내지 않습니다. 사람 이름·전화번호·이메일은 쓰지 않습니다.',
-    '', docs ? docs : '(넣은 문서 없음)', '', '[한 일]', forAI(String(memo || '').slice(0, 4000)) || '(메모 없음)',
+    '', docs ? docs : '(넣은 문서 없음)', '', '[한 일]', forAI(String(memo || '').slice(0, MAX_MEMO)) || '(메모 없음)',
     '', '[출력] JSON 하나만 출력합니다.',
     '{"name":"…","related":[{"no":"","date":"","title":""}],"period":{"start":"","end":"","time":""},"place":"","target":"","count":"","summary":"…","sections":[{"h":"목적","lines":["…"]}],"photos":["…"]}']
     .filter(l => l !== '').join('\n').replace('[출력]', '\n[출력]');
@@ -74,7 +82,7 @@ export function normReport(v, { year } = {}) {
     related: arr(o.related).filter(x => x && typeof x === 'object').slice(0, 4).map(x => ({ no: clean(x.no, 40), date: schoolDay(x.date, year), title: clean(x.title, 100) })).filter(x => x.no || x.title),
     period: { start, end, time: clean(p.time, 40) },
     place: clean(o.place, 80), target: clean(o.target, 80), count: clean(o.count, 40).replace(/^\d[\d,]*$/, '$&명'), summary: clean(o.summary, 200),
-    sections: arr(o.sections).filter(s => s && typeof s === 'object').map(s => ({ h: clean(s.h, 40), lines: arr(s.lines).map(l => clean(l, 300)).filter(Boolean).slice(0, 20) }))
+    sections: arr(o.sections).filter(s => s && typeof s === 'object').map(s => ({ h: clean(s.h, 40), lines: arr(s.lines).map(l => clean(l, 1500)).filter(Boolean).slice(0, 40) }))
       .filter(s => s.h && s.lines.length).slice(0, 8),
     photos: arr(o.photos).slice(0, 12).map(x => (typeof x === 'string' ? clean(x, 80) : ''))
   };
