@@ -16,11 +16,21 @@ const SECRET = new RegExp(`${INTL_RE.source}|${PHONE.source}|${EMAIL.source}|${O
 // 계좌: 낱말(계좌·예금주) 또는 숫자 묶음 셋 넘게·숫자 열 개 넘게(123456-01-234567). 날짜(2026-11-15)·금액 범위는 아님. 전화번호는 먼저 {{n}}으로 바뀜
 const ACCOUNT_WORD = /계좌|예금주/;
 const ACCOUNT_NO = /(?<![\d-])\d{2,6}(?:-\d{2,8}){2,3}(?![\d-])/g;
-const account = s => ACCOUNT_WORD.test(s) || [...s.matchAll(ACCOUNT_NO)].some(m => m[0].replace(/\D/g, '').length >= 10);
+// 계좌가 아닌 번호: 바로 앞에 상품·주문·사업자 번호라는 말이 있거나, 3-2-5 꼴이고 사업자등록번호 검증 숫자가 맞고 줄에 은행·입금 말이 없을 때.
+// 그 밖에는 계좌로 봄(새는 것이 지나치게 가리는 것보다 나쁨)
+const NOT_ACCOUNT = /(?:(?:사업자|상품|제품|품목|물품|모델|주문|송장|운송장|관리|접수|승인|견적|시리얼|인증|허가|신고|자산|식별|분류)[ \t]?(?:등록[ \t]?)?(?:번호|코드|명|No\.?)|사업자|품번|모델|바코드)[ \t]*(?:은|는|이|가)?[ \t]*[:：(（|]?[ \t]*$/i;
+const BANK = /계좌|예금주|은행|농협|신협|수협|축협|금고|우체국|뱅크|입금|송금|이체|통장|환불|납부/;
+const TAX_W = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+const taxNo = n => { if (!/^\d{3}-\d{2}-\d{5}$/.test(n)) return false; const d = [...n.replace(/-/g, '')].map(Number), sum = TAX_W.reduce((a, w, i) => a + d[i] * w, Math.floor(d[8] * 5 / 10)); return (10 - (sum % 10)) % 10 === d[9]; };
+const accountNo = (n, at, s) => {
+  if (n.replace(/\D/g, '').length < 10 || NOT_ACCOUNT.test(s.slice(Math.max(0, at - 24), at))) return false;
+  return !(taxNo(n) && !BANK.test(s.slice(s.lastIndexOf('\n', at) + 1).split('\n')[0]));
+};
+const account = s => ACCOUNT_WORD.test(s) || [...s.matchAll(ACCOUNT_NO)].some(m => accountNo(m[0], m.index, s));
 /* 계좌 줄인지(계획 자료 글도 같은 규칙으로 뺌 — plan/year-model.js sourceForAI). 전화번호 줄은 먼저 뺀 글에 씀 */
 export const accountLine = s => account(String(s == null ? '' : s));
 /* 계좌번호만 그 자리에서 ○○○(채팅처럼 줄을 뺄 수 없는 글) */
-export const maskAccounts = s => String(s == null ? '' : s).replace(ACCOUNT_NO, m => (m.replace(/\D/g, '').length >= 10 ? MASK : m)).replace(/((?:계좌|예금주)[^\n\d]{0,20})\d[\d-]{8,}\d/g, `$1${MASK}`);
+export const maskAccounts = s => String(s == null ? '' : s).replace(ACCOUNT_NO, (m, at, all) => (accountNo(m, at, all) ? MASK : m)).replace(/((?:계좌|예금주)[^\n\d]{0,20})\d[\d-]{8,}\d/g, `$1${MASK}`);
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // 아는 이름 뒤에 붙어도 되는 것(조사·호칭) — 낱말 안의 같은 글자(「바다이바다」)는 건드리지 않음
 const AFTER_NAME = '(?=$|[^가-힣]|(?:으로|에게|한테|부터|처럼|께서|이랑|이가|이는|이를|이의|이와|이도|이에|이한테|이처럼|님|씨|군|양|[이가은는을를의에께와과도로랑만]))';

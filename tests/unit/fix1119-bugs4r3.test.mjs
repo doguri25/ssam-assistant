@@ -78,7 +78,9 @@ test('품의 AI 글(maskForAI): 수량·금액이 있는 품목 줄은 빼지 �
   const { maskForAI } = await import('../../web/menus/purchase/intake.js');
   const a = maskForAI('학급 문고 도서 구입\n이순신 장영실 정약용 위인전 3권 36,000원\n안중근 위인전, 유관순 위인전 각 1권 12,000원\n세종대왕 위인전 1권 12,000원');
   assert.ok(a.includes('위인전 3권 36,000원') && a.includes('각 1권 12,000원') && a.includes('세종대왕 위인전 1권'), a);
-  assert.equal(maskForAI('상품번호 1234-5678-9012 비커 10개 4,500원'), '상품번호 ○○○ 비커 10개 4,500원');
+  // 앞에 「상품번호」 말이 있으면 계좌가 아님(그대로), 말이 없으면 계좌로 보고 가림
+  assert.equal(maskForAI('상품번호 1234-5678-9012 비커 10개 4,500원'), '상품번호 1234-5678-9012 비커 10개 4,500원');
+  assert.equal(maskForAI('1234-5678-9012 비커 10개 4,500원'), '○○○ 비커 10개 4,500원');
   const b = maskForAI('체험학습 간식 구입\n참가 학생: 김하늘, 이바다, 한가람, 박솔빛\n간식 30인분 2,500원');
   assert.deepEqual(leak(b), [], b);
   assert.ok(b.includes('간식 30인분'), b);

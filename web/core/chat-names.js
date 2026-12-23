@@ -2,8 +2,9 @@
    흔한 성 + 흔한 이름(두 글자) 목록으로 봄: 「김민수가」「박지훈 결석계」「이서연이」「김민수네」, 성 없이 「민준이가」(받침 있는 이름 + 이 + 조사).
    이름 목록에 없어도 앞뒤에 「학생·어머니·선생님·님·결석·상담」이나 「담임·회장·이름:」이 붙으면 이름 글자로만 된 낱말은 가림.
    「구구단을」「모둠원과」「마무리를」「한국사를」「고무줄을」「조각품을」처럼 흔한 성 글자로 시작하는 낱말은 그대로 */
-import { SURNAME, MASK, nameCell, loneName, roName, roSpot, roGivenName, maskKnown, PLAIN_JOSA } from './privacy.js';
+import { SURNAME, MASK, nameCell, loneName, roName, roSpot, roGivenName, maskKnown, PLAIN_JOSA, SCHOOL } from './privacy.js';
 import { maskForeign, foreignSpans } from './foreign-names.js';
+import { fullName } from './given-names.js';
 
 /* 흔한 이름(성을 뺀 두 글자): 요즘 학생 이름과 선생님·보호자 나이대 이름. 흔한 낱말과 겹치는 것(정한·해진·어진·하진·대한·성원·정원·연수·진주·나라)은 뺌 */
 const NAMES = (
@@ -47,6 +48,8 @@ const EXCEPT = new Set(('현미경 정지선 고시원 진지한 편하진 심�
   + '도우미 마무리 최우수 옥수수 은하수 원주민 이주민 민주주 유리창 우주선 손수건 조리원 지도원 모둠원 정원사 조리사 '
   // 흔한 성 글자 + 이름 목록의 두 글자인 낱말 + 로(「임시안으로」「예시안으로」「정동진으로」)
   + '임시안 예시안 백지안 정동진 공문철 '
+  // 「10월 예정인 행사」
+  + '예정인 '
   // 흔한 성 글자 + 이름 글자 두 글자인 생물·물건·시설 낱말(「송사리, 금붕어」「고사리, 도라지」 — 쉼표로 늘어놓으면 이름 목록으로 보였음)
   + '모서리 송사리 고사리 오소리 소나무 천문대 유리병 손수레 '
   // 흔한 성 글자 + 이름 글자 두 글자인 교과 낱말(「원주율 반지름 구하기」「오대양 육대주」 — 빈칸으로 이어 쓰면 이름 목록으로 보였음)
@@ -54,9 +57,13 @@ const EXCEPT = new Set(('현미경 정지선 고시원 진지한 편하진 심�
   // 흔한 성 글자로 시작하는 빛깔 낱말(「하늘빛을」「연두빛이」)
   + '하늘빛 노을빛 주황빛 주홍빛 황금빛 연두빛 구릿빛 구리빛 장밋빛 우윳빛 우유빛 은은빛 신비빛 유리빛 오색빛 진주빛 '
   // 흔한 성 글자로 시작하는 평가·결과 낱말 + 가·과(「3월 진단평가 결과」「기초평가 미도달」「진단결과 읽기 미도달」 — 기초학력·행특 메모 넓이(memo)에서 「○○○가」가 됐음)
-  + '진단평 기초평 정기평 추가평 최종평 차시평 진도평 진단결').split(' ').concat(PLAIN_JOSA)); // 직함 뒤 보통 말(「학생 전원이」)도 privacy와 같이
+  + '진단평 기초평 정기평 추가평 최종평 차시평 진도평 진단결').split(' ').concat(PLAIN_JOSA, [...SCHOOL])); // 직함 뒤 보통 말(「학생 전원이」)·학교 낱말(「지하철은」「이수율이」)도 privacy와 같이
 // 두 글자(성 + 외자)인데 흔한 낱말(「학교 기준 양식」「반별 학생 수」「학생을 위한 선생님의 역할」「인솔 교사」「인솔 선생님께」 — 뒤에 호칭이 와도 이름이 아님)
 const EXCEPT2 = new Set('기준 표준 제한 성별 반별 조별 주별 표별 편한 심한 위한 인솔 이민 고민 주민 국민 도민 정진 전진 공현 차진 안진 오진 강진 노현 지진 추진 홍진 남산 한산 기한 우산 유산 원산 진산 반찬 기혁 신혁 구현 표현 모현 노한 공한 방한 반한 원한 유한 기호 신호 구호 보호 선호 주호 장호 전호'.split(' '));
+// 위에 없는 두 글자 낱말(성 + 외자와 같은 꼴): 부서·「선정됨」 옆이나 줄 앞 「이름:」 자리에서만 이름으로 보지 않음(「여건:」「공람 연구부」)
+const PLAIN2 = new Set(('강산 강철 강호 경진 경한 경호 고별 고산 고철 고한 공든 공람 공민 공산 공훈 구민 구한 국빈 국산 국철 국한 국호 금한 기린 기별 기진 노산 도산 마산 마진 명산 명한 모든 모진 문민 문진 문호 방진 방호 배웅 백호 변호 봉건 봉한 '
+  + '서민 서한 석산 선결 선린 선산 선진 선한 선현 설산 성찬 성호 소산 소진 소한 손든 송별 신진 양산 양철 양호 어민 어진 엄호 여건 여진 여한 연민 연찬 연혁 연호 염산 예찬 예산 오산 오찬 위산 유람 이든 이산 이율 이전 인민 인산 인준 전철 전한 정결 정든 정산 '
+  + '계산 연산 전산 제철 조준 조찬 주빈 주한 지휘 진단 진한 천민 천한 추산 추한 편린 하산 하한 한결 한철 허한 황산 변혁 편찬 구별 변별 차별 이별 유별 선별 연결 표결 의결 조율 선율 전율 안건 조건 용건 문건 이건 남한 연한 권한 신한 정한 변한 인한 금빛').split(' '));
 const DOUBLE = /^(?:남궁|황보|제갈|선우|독고)/;
 
 /* 이름 뒤에 바로 붙는 말: 호칭·가족(김민수네·김민수님) + 조사(「김민준으로」도)·이다 */
@@ -74,6 +81,8 @@ const FAMILY = /^(?:학부모|어머니|어머님|아버지|아버님|부모님|
 const FAMILY_GLUED = /^이?네?(?:어머니|어머님|아버지|아버님|부모님|학부모(?!회|교실)|보호자|엄마|아빠|할머니|할아버지)/;
 // 외자 이름 뒤(호칭만)
 const HONOR = /^(?:학생|학부모|어머니|어머님|아버지|아버님|부모님|보호자|엄마|아빠|선생님|선생|쌤|교사|강사|님|씨|군|양)/;
+// 사람이 받거나 맡는 일(「박솔 수상」「남다율 위촉」): 목록 밖 이름도(spotName)
+const AWARD = /^(?:선정(?:됨|되|되어|자|$)|수상|입상|입선|당선|우승|임명|위촉|합격|발탁|선출|표창|전보|부임)/;
 // 앞 낱말(직책·이름 칸)
 const PREV_CUE = /^(?:담임|부담임|회장|부회장|반장|부반장|이름|성명|학생명|담당|담당자|강사|전입생|전출생|편입생|신고자|목격자|피해자|가해자|민원인|제보자)$/;
 // 직함·맡은 일과 괄호로 붙은 이름(「교무부장(남다율)」「사회자(남다율), 기록(탁보결)」「담임 선생님(남다율)께」「탁보결(교무부장)」) — 괄호를 바로 닫을 때만.
@@ -129,6 +138,8 @@ function hit(tok, prev, next, { memo = false, first = false, before = '', after 
     || (prev === '생일' && /생일\s*[:：]\s*$/.test(before)) || /^\s?[(（]\s*\d{1,2}\s*번\s*[)）]/.test(after)
     // 「교무부장(남다율)」「담임 선생님(남다율 선생님)께」: 직함 바로 뒤 괄호 안 이름, 「탁보결(교무부장)」: 이름 바로 뒤 괄호 안 직함
     || (PAREN_CUE.test(prev || '') && /[(（]\s*$/.test(before) && /^\s*(?:선생님|님)?\s*[)）]/.test(after)) || PAREN_CUE.test(parenNext || '');
+  // 이름만 적는 자리: 「남다율 선정됨」, 줄 앞 「남다율: 보고서」
+  const spot = AWARD.test(next || '') || (first && /^\s*[:：]/.test(after));
   // 「로·으로(부터)」(s)는 이름 자리일 때만(privacy.js roSpot — 「바꿔·정함·뽑」 앞, 「로부터」는 「연락·받」 앞). 「예정대로」「노란색으로」는 낱말 끝 글자로도 거름(roName).
   // 목록의 이름(g)은 「로 해 줘·로 함」 앞에서도(「담당자를 김민준으로 해 줘」)
   const ro = (s, g = '') => !/^으?로/.test(s) || roSpot(s, before, after, GIVEN.has(g));
@@ -148,7 +159,9 @@ function hit(tok, prev, next, { memo = false, first = false, before = '', after 
       const topic = g[1] === '은' && batchim(g[0]) && !s;
       // 「지도하는」「이동하는」「공유하는」「구별하는」: 이름(도하·동하·유하·별하) + 는과 같아 보이는 동사로 봄(「지도하는 교사」처럼 뒤에 사람 말이 와도)
       const verb = s === '는' && g[1] === '하';
-      if (GIVEN.has(g) && (!topic || cue) && !verb) return 3;
+      // 성과 함께일 때만 보는 이름(given-names.js — 「박솔빛 선정됨」「남다율: …」)도 앞뒤에 사람 말이 없어도
+      if ((GIVEN.has(g) || fullName(n, s)) && (!topic || cue) && !verb) return 3;
+      if (spot && !s && spotName(n)) return 3;
       // 「로·으로」 이름 자리에서 끝 글자가 낱말 끝과 같은 흔한 이름(「담당자를 김정대로 바꿔 줘」 — privacy roGivenName)
       if (/^으?로/.test(s) && roOk && roGivenName(n)) return 3;
       // 「양보해 줌」「설명해 줌」「주도해 나감」「제안해 함께」「성실해 보임」: 조사 없이 홀로 쓰고 뒤에 「-해」 다음에 오는 보조 동사(주다·보다·나가다·내다·가다·오다·두다·놓다·
@@ -185,7 +198,7 @@ function hit(tok, prev, next, { memo = false, first = false, before = '', after 
   // 외자 이름(성 + 한 글자): 「김솔 학생」「김솔님」「이름: 박준」「강사 김솔」
   if (tok.length >= 2 && SURNAME.has(tok[0]) && ONE.has(tok[1]) && !EXCEPT2.has(tok.slice(0, 2))) {
     const s = tok.slice(2);
-    if (SUFFIX.test(s) && ro(s) && (HONOR.test(next || '') || PREV_CUE.test(prev || '') || /^(?:님|씨|학생)/.test(s))) return 2;
+    if (SUFFIX.test(s) && ro(s) && (HONOR.test(next || '') || PREV_CUE.test(prev || '') || /^(?:님|씨|학생)/.test(s) || (spot && !s && !PLAIN2.has(tok)))) return 2;
   }
   return memo ? friend(tok, after) : 0;
 }
@@ -252,6 +265,7 @@ function personCuts(s, memo) {
 const DEPT = '(?:[가-힣]{0,8}[가-힣]{2}부|\\d\\s?학년부|(?:행정|교무|보건|급식|상담|전산|도서|돌봄|방송)실|[가-힣]{2,8}팀|\\d\\s?학년)';
 const DEPT_AT = new RegExp(`(?<![가-힣\\d])(${DEPT})(?:은|는|[ \\t]+소속)?(?:[ \\t]*[:：\\-–/=|(（][ \\t]*|[ \\t]+)(?=[가-힣])`, 'g');
 const DEPT_NEXT = new RegExp(`^[ \\t]+${DEPT}(?![가-힣])`), DEPT_WORD = new RegExp(`^${DEPT}(?:은|는)?$`), DEPT_BEHIND = new RegExp(`(?<![가-힣])([가-힣]{3,4})[ \\t]?[(（][ \\t]*(${DEPT})[ \\t]*[)）]`, 'g');
+const DEPT_AFTER = new RegExp(`(?<=^|[\\n,，·、/|\\d.)][ \\t]*)([가-힣]{2,4})[ \\t]+(${DEPT})(?=[ \\t]*(?:$|[\\n,，·、/|)]))`, 'g');
 // 「부」로 끝나도 부서가 아닌 말(「일부 …」「첨부: …」「출석부 …」「교육부 …」)
 const NOT_DEPT = /(?:^(?:대부|후반|전반|초반|중반|교육)|(?:기록|생기|출석|가계|접수|대출|관리)|^[일전세첨내외여장명기납교배공상하본피농어신승정간두북남동서중대])부$/;
 // 부서 뒤에 흔히 오는, 이름처럼 생긴 보통 말: 물건·일 낱말, 「정리해·구입건·모집중·홍보용」(하는 일 + 해·건·중·용), 이름에 쓰지 않는 끝(「정한다」「나란히」「하나씩」)
@@ -265,6 +279,10 @@ const DEPT_DO = '(?:표시|정리|추가|연결|설명|이용|어림|지도|양�
 const DEPT_END = new RegExp(`^${DEPT_DO}[해건중]$|^(?!이)${DEPT_DO}용$|(?:[줘씩데럼뿐돼히]|마다|[해쳐려켜]야|(?<!바)다)$`);
 // 부서 옆에 홀로 적은 낱말이 이름인지(세 글자, 두 글자 성은 네 글자)
 const deptPlain = n => EXCEPT.has(n) || DEPT_PLAIN.has(n) || TITLE3.test(n) || DEPT_END.test(n);
+// 홀로 적은 이름 자리(「○○○ 선정됨」「○○○: …」)의 목록 밖 이름: 낱말 끝으로 흔한 글자(「신소재:」「조사원 선정됨」「하한선:」)는 뺌
+const spotName = n => nameTok(n) && !deptPlain(n) && !/[해대원형시도재세선성경용율명수제소아나병]$/.test(n);
+// 두 글자 이름(성 + 외자 「김솔」)
+const oneName = w => w.length === 2 && SURNAME.has(w[0]) && ONE.has(w[1]) && !EXCEPT2.has(w) && !DEPT_PLAIN.has(w) && !PLAIN2.has(w);
 const deptName = w => (DOUBLE.test(w) ? w.length === 4 : w.length === 3 && SURNAME.has(w[0])) && !deptPlain(w) && (loneName(w) || nameTok(w));
 function deptCuts(s, cuts) {
   const cut = new Set(cuts.map(c => c[0])), weak = [];
@@ -283,7 +301,10 @@ function deptCuts(s, cuts) {
       pairs++; continue;
     }
     if (cut.has(at)) { pairs++; continue; }
-    // 두 글자 이름(성 + 외자 「김솔」)도 부서마다 이름을 늘어놓은 글에서만
+    // 두 글자 이름(성 + 외자 「연구부 김솔」)도(「3학년 김솔」은 이름만 적고 끝날 때)
+    const one = oneName(w.slice(0, 2)) && (w.length === 2 || PERSON.test(w.slice(2)) || GLUED.test(w.slice(2)));
+    if (one && (/학년$/.test(m[1]) ? end && w.length === 2 && ws.length === 1 : true)) { add(at, 2); pairs++; continue; }
+    // 낱말과 같은 두 글자(「2학년 이산」)는 부서마다 이름을 늘어놓은 글에서만
     if (w.length === 2) { if (end && ws.length === 1 && SURNAME.has(w[0]) && ONE.has(w[1]) && !EXCEPT2.has(w) && !DEPT_PLAIN.has(w)) { weak.push([at, 2]); pairs++; } continue; }
     // 뒤에 말이 이어지거나 조사가 붙은 글: 이름 글자로만 된 낱말만. 「설정은 …」(정은) 「정리하는」은 이름이 아님(hit와 같게)
     const len = DOUBLE.test(w) && w.length >= 4 ? 4 : 3, n = w.slice(0, len), tail = w.slice(len);
@@ -293,6 +314,8 @@ function deptCuts(s, cuts) {
   }
   // 「남다율(연구부)」: 이름 바로 뒤 괄호 안 부서
   for (const m of s.matchAll(DEPT_BEHIND)) if (!NOT_DEPT.test(m[2]) && !/학년$/.test(m[2]) && deptName(m[1])) add(m.index, m[1].length);
+  // 「남다율 연구부」「김솔 연구부」: 이름을 부서 앞에 적고 끝날 때(목록의 이름은 이미 가림)
+  for (const m of s.matchAll(DEPT_AFTER)) if (!NOT_DEPT.test(m[2]) && !/학년$/.test(m[2]) && (oneName(m[1]) || (m[1].length > 2 && nameTok(m[1]) && !deptPlain(m[1])))) add(m.index, m[1].length);
   if (pairs >= 2) weak.forEach(([at, len]) => add(at, len));
 }
 /* 쉼표·가운뎃점·「와·과·랑·하고」로 늘어놓은 이름(「이바다, 남다율, 탁보결 셋이」「한가람, 남도율 둘이」「남다율·탁보결 둘이」):
@@ -363,7 +386,7 @@ function listCuts(s0, cuts) {
 /* 명단 줄인지: 이름(○○○·성 + 이름 글자 두 글자·목록의 이름)만 셋 넘게 늘어선 줄(「김민수 이서연 박지훈」「김다빈, 최윤슬, 조예담」).
    채팅의 묻는 글(「김다빈 엄마가 상담 요청했는데 어떻게 답하지?」)은 명단이 아니어서 줄을 빼지 않고 이름만 가림 */
 const nameTok = t => t === MASK || (t.length === 4 && DOUBLE.test(t)) || (GIVEN.has(t) && !WORDLIKE.has(t))
-  || (t.length === 3 && SURNAME.has(t[0]) && !EXCEPT.has(t) && (GIVEN.has(t.slice(1)) || (SYL.has(t[1]) && SYL.has(t[2]) && !LOOSE_END.test(t))));
+  || (t.length === 3 && SURNAME.has(t[0]) && !EXCEPT.has(t) && (GIVEN.has(t.slice(1)) || fullName(t) || (SYL.has(t[1]) && SYL.has(t[2]) && !LOOSE_END.test(t))));
 export function rosterLine(line) {
   const ws = String(line == null ? '' : line).split(/[\s|,，·、/()（）:：;]+/).map(t => t.replace(/^\d+[.)번]?/, '')).filter(t => /^[가-힣○]+$/.test(t));
   const n = ws.filter(nameTok).length;
