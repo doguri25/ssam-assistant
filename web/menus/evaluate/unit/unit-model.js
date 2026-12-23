@@ -87,6 +87,22 @@ export function getPyeongeo(subject) {
 }
 export const savePyeongeo = (subject, v) => store.set(PY(subject), v);
 
+/* 마친 평가의 학생 번호가 바뀌면(결석 번호를 뒤늦게 적음·번호를 고침) 번호로 저장한 그 교과 평어도 답안을 따라 옮김 —
+   글이 예전 번호에 남아 뒤 학생들의 평어가 한 칸씩 밀리던 것. pairs: [[앞 번호, 새 번호]].
+   → 'moved' 옮김 | 'check' 다른 평가와 함께 쓴 글이거나 옮길 자리에 글이 있어 그대로 둠(선생님이 확인) | '' 옮길 글 없음 */
+export function movePyeongeo(test, pairs) {
+  const sub = test && test.done && test.meta ? test.meta.subject : '', moved = pairs.filter(([a, b]) => a !== b);
+  if (!sub || !moved.length) return '';
+  const py = getPyeongeo(sub), has = no => { const v = py.students[no]; return !!v && (!!String(v.text || '').trim() || !!v.manual); };
+  if (py.off.includes(test.id) || !moved.some(([a]) => has(a))) return '';
+  const from = new Set(moved.map(([a]) => a));
+  if (listTests().some(s => s.done && s.id !== test.id && s.subject === sub && !py.off.includes(s.id) && (!s.sample || test.meta.sample)) || moved.some(([a, b]) => has(a) && has(b) && !from.has(b))) return 'check';
+  const students = { ...py.students };
+  for (const a of from) delete students[a];
+  for (const [a, b] of moved) if (py.students[a]) students[b] = py.students[a];
+  return savePyeongeo(sub, { ...py, students }) ? 'moved' : 'check';
+}
+
 /* 1번부터(또는 start부터) 예외 번호를 건너뛰며 n개 */
 export function numbersFor(n, except = [], start = 1) {
   const ex = new Set(except.map(Number)), out = [];

@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import * as J from '../../web/menus/evaluate/subject-model.js';
 import { parseKey, splitCombined } from '../../web/menus/evaluate/unit/unit-key.js';
 import { blankRubric, mergeRubric } from '../../web/menus/evaluate/rubric-model.js';
+import * as store from '../../web/core/store.js';
+import * as U from '../../web/menus/evaluate/unit/unit-model.js';
 
 const src = readFileSync(new URL('../../web/menus/evaluate/evaluate.js', import.meta.url), 'utf8');
 const { grMerge, jdMerge } = new Function(`${src.slice(src.indexOf('const eqJ = '), src.indexOf('/* st: { key, obj:'))}; return { grMerge, jdMerge };`)();
@@ -105,4 +107,21 @@ test('가로 정답표: 빈칸·건너뛴 번호·칸 수 다름·해설 참조�
 test('문제지 끝에 가로 정답표가 붙은 한 파일: 「문항」 줄부터 정답으로', () => {
   const r = splitCombined('1. 물이 아닌 것은 무엇입니까? ( )\n2. 알맞은 것은 무엇입니까? ( )\n3. 쓰시오.\n\n문항 | 1 | 2 | 3\n정답 | ③ | ① | 7');
   assert.ok(!/정답|문항/.test(r.paper)); assert.equal(parseKey(r.key).items.length, 3);
+});
+
+/* ---- 마친 단원평가의 번호가 바뀔 때 교과 평어 ---- */
+test('단원평가 번호가 바뀌면 교과 평어가 답안을 따라 옮겨지고, 다른 평가와 함께 쓴 글·빈 글·겹치는 자리는 그대로', () => {
+  const m = new Map(); const prev = store.useStorage({ getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } });
+  const mk = (id, o = {}) => ({ id, createdAt: 1, meta: { subject: '수학', grade: 3, term: 2, unitNo: 1, unitName: '곱셈', round: 1, date: '2026-10-22', ...o.meta }, key: { domains: [], items: [] }, paper: { text: '' }, done: o.done !== false, students: [] });
+  const py = (list, off = []) => U.savePyeongeo('수학', { off, cuts: { top: 90, high: 80, mid: 60 }, students: Object.fromEntries(list.map(n => [n, { level: 'top', text: `${n}번째 답안.`, manual: false }])) });
+  const now = () => Object.entries(U.getPyeongeo('수학').students).map(([n, v]) => `${n}:${parseInt(v.text, 10)}`).join(' ');
+  const A = mk('uA'), SHIFT = [[1, 1], [2, 3], [3, 4]]; U.saveTest(A); py([1, 2, 3]);
+  assert.equal(U.movePyeongeo(A, SHIFT), 'moved'); assert.equal(now(), '1:1 3:2 4:3');
+  assert.equal(U.movePyeongeo(A, SHIFT.map(([a, b]) => [b, a])), 'moved'); assert.equal(now(), '1:1 2:2 3:3');
+  assert.equal(U.movePyeongeo(A, [[1, 1], [2, 2]]), '', '바뀐 번호 없음');
+  assert.equal(U.movePyeongeo(A, [[2, 3]]), 'check', '옮길 자리에 다른 글'); assert.equal(now(), '1:1 2:2 3:3');
+  assert.equal(U.movePyeongeo(mk('uA', { done: false }), SHIFT), '', '마치지 않은 평가'); assert.equal(U.movePyeongeo(A, [[7, 8]]), '', '글 없는 번호');
+  U.saveTest(mk('uB')); assert.equal(U.movePyeongeo(A, SHIFT), 'check', '두 평가로 쓴 글'); assert.equal(now(), '1:1 2:2 3:3');
+  py([1, 2, 3], ['uB']); assert.equal(U.movePyeongeo(A, SHIFT), 'moved', '빼 둔 평가는 세지 않음');
+  store.useStorage(prev);
 });

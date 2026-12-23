@@ -16,6 +16,7 @@ import { TYPES, criteriaFor, normCriteria, applyKey, itemsFromSheets } from './a
 import { sampleActivity } from './activity-sample.js';
 import { accuracyText, yearAccuracy, yearText } from '../grade-accuracy.js';
 import { introHTML, aiNoteHTML } from '../../../core/ui-parts.js';
+import { ask } from '../../../core/ask.js';
 
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const SS = () => window.SSAM || {};
@@ -324,7 +325,12 @@ document.addEventListener('click', e => {
   } else if (!a) return;
   else if (act === 'next') goStep(2);
   else if (act === 'review') openReview(a.id);
-  else if (act === 'criteria') makeCriteria(a.id);
+  else if (act === 'criteria') {
+    // 선생님이 고친 기준은 물은 뒤에만 다시 만듦(새 활동지를 넣을 때와 같게)
+    if (!A.busy && ai.ready() && a.items.some(it => it.src === 'edit')) {
+      ask({ title: '고친 기준이 있어요', text: 'AI로 다시 만들면 직접 고친 기준도 모두 바뀌고, 채점한 학생은 다시 채점해야 해요.', ok: '다시 만들기' }).then(ok => { if (ok && curAct() && curAct().id === a.id) makeCriteria(a.id); });
+    } else makeCriteria(a.id);
+  }
   else if (act === 'addItem') { addItem(a); a.confirmed = false; commitAct(a); render(); }
   else if (act === 'delItem') { dropItems(a, x => x.no !== +b.dataset.no); a.confirmed = false; commitAct(a); render(); }
   else if (act === 'confirm') {
