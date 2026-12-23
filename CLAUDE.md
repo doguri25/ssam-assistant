@@ -2,9 +2,9 @@
 
 교사용 학교 업무 AI 비서. `web/`은 빌드 없는 ES 모듈 정적 웹앱이고, `src-tauri/`가 Windows 앱으로 감싼다. 웹판은 GitHub Pages(`web/` 폴더만 배포).
 
-## 지금 상태 (2026-12-22)
+## 지금 상태 (2026-12-23)
 
-- 최신 릴리즈는 **v0.42.0**(화면을 한 벌로 — 글자·모서리·색 토큰과 앱의 되묻는 창, 아홉 번째 버그 찾기 — 아래 「화면 한 벌」「아홉 번째 버그 찾기」). 그 앞 v0.41.0(빠른 찾기·글자 크기·화면 고도화, 여덟 번째 버그 찾기 — 아래 「화면 고도화」「여덟 번째 버그 찾기」). 그 앞 v0.40.0(평가지 채점 전담 모드, 전담 19건·앱 전체 49건 버그 찾기, 화면 다듬기, 노동절·제헌절 공휴일 — 아래 「전담 모드」「일곱 번째 버그 찾기」). 그 앞 v0.39.1(평가지 채점 결번·결석 번호 따로 — 결석생 나이스 칸은 비움, 아래 「평가지 채점 결번·결석 나누기」). 그 앞 v0.39.0(학급 — 다른 선생님 변경분 옮겨 넣기: [완료] 앞 교시도 함께·묻기 스위치, 주간학습안내 칸 단원, 다음 차시 학습 주제 — 아래 「학급 다른 선생님 변경분」). 그 앞 v0.38.3(시험용 업스테이지 중계 허용 주소에 짓다 사이트 `https://megayr4zclo6n5ft.jitda.io` 추가 — `relay/lib/guard.js` ORIGINS, Vercel `ssam-relay`에 파일 배포, 앱 기능은 0.38.2와 같음). 그 앞 v0.38.2(라이선스·출처 고지 — MIT `LICENSE`, 설정 › 정보 탭, 한컴 HWP 공개 문서 출처 문구, `web/licenses/THIRD-PARTY-NOTICES.txt`). 그 앞 v0.38.1(여섯 번째 버그 찾기 23건), v0.38.0(한 달 달력·이수증은 이수번호만·교직원 이름 가리기·오늘 화면 출석 물음, 세 번째~다섯 번째 버그 찾기 94건), v0.37.1(두 번째 버그 찾기 25건), v0.37.0(학년말 마감 도우미, 교내 자율연수, 쪽지 회신 기한·현황판 공유, 버그 25건). main과 작업 브랜치 `claude/wonderful-johnson-lqb8em`은 그 릴리즈 커밋.
+- 최신 릴리즈는 **v0.43.0**(AI 모델 목록을 새 모델로, 교과 평어를 평범한 말로, 열 번째 버그 찾기 — 아래 「AI 모델 목록」「평범한 평어」「열 번째 버그 찾기」). 그 앞 v0.42.0(화면을 한 벌로 — 글자·모서리·색 토큰과 앱의 되묻는 창, 아홉 번째 버그 찾기 — 아래 「화면 한 벌」「아홉 번째 버그 찾기」). 그 앞 v0.41.0(빠른 찾기·글자 크기·화면 고도화, 여덟 번째 버그 찾기 — 아래 「화면 고도화」「여덟 번째 버그 찾기」). 그 앞 v0.40.0(평가지 채점 전담 모드, 전담 19건·앱 전체 49건 버그 찾기, 화면 다듬기, 노동절·제헌절 공휴일 — 아래 「전담 모드」「일곱 번째 버그 찾기」). 그 앞 v0.39.1(평가지 채점 결번·결석 번호 따로 — 결석생 나이스 칸은 비움, 아래 「평가지 채점 결번·결석 나누기」). 그 앞 v0.39.0(학급 — 다른 선생님 변경분 옮겨 넣기: [완료] 앞 교시도 함께·묻기 스위치, 주간학습안내 칸 단원, 다음 차시 학습 주제 — 아래 「학급 다른 선생님 변경분」). 그 앞 v0.38.3(시험용 업스테이지 중계 허용 주소에 짓다 사이트 `https://megayr4zclo6n5ft.jitda.io` 추가 — `relay/lib/guard.js` ORIGINS, Vercel `ssam-relay`에 파일 배포, 앱 기능은 0.38.2와 같음). 그 앞 v0.38.2(라이선스·출처 고지 — MIT `LICENSE`, 설정 › 정보 탭, 한컴 HWP 공개 문서 출처 문구, `web/licenses/THIRD-PARTY-NOTICES.txt`). 그 앞 v0.38.1(여섯 번째 버그 찾기 23건), v0.38.0(한 달 달력·이수증은 이수번호만·교직원 이름 가리기·오늘 화면 출석 물음, 세 번째~다섯 번째 버그 찾기 94건), v0.37.1(두 번째 버그 찾기 25건), v0.37.0(학년말 마감 도우미, 교내 자율연수, 쪽지 회신 기한·현황판 공유, 버그 25건). main과 작업 브랜치 `claude/wonderful-johnson-lqb8em`은 그 릴리즈 커밋.
   - 0.38.2 라이선스(2026-11-20 저작권 점검 뒤 「고쳐야 할 것 보완하면 좋을 것 수정해서 커밋 릴리즈해줘」): 저장소 `LICENSE`(MIT, 저작권자 「한국형-AI 기반 교사개발자 연수 3기 4조 (doguri25)」 — tauri.conf copyright와 같게, MIT가 아닌 pdf.js·글꼴·Rust 라이브러리는 따로 밝힘),
     한컴 출처 문구 「본 제품은 한글과컴퓨터의 한/글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.」(LICENSE·README·설정 › 정보 `settings.js HANCOM_NOTE`·고지 파일·「쌤」 안내 `license`),
     설정 탭 `about`(정보 — 버전·라이선스 전문·공개 소프트웨어, 전문은 누를 때 `web/licenses/*.txt`를 fetch), `scripts/third-party-notices.mjs`(cargo metadata Windows 대상·dev 뺌, 라이선스 파일 없으면 같은 저장소·같은 라이선스 글 → 표준 글)
@@ -85,6 +85,22 @@
   계획·품의: 고친 글은 물은 뒤 바꿈(`report.js edited·askWrite·askLeave`, `event.js askSurvey`, `purchase.js draft.hand·askRedraft`), 뜻이 둘인 금액은 못 읽은 줄(`intake.js SPEC_X·mixed·withSum`), 빼는 줄 `sheet.js minusCell`·`findItems(rows, off)`, 「50만원」은 `budget-model toWon`, XML에서 U+FFFE·FFFF 뺌.
   이름 가리기(메모): 목록 밖 친구 이름은 사람끼리 하는 일이 이어질 때 `chat-names friend`(「…을 도와줌」「…에게」「…과 함께」, 보통 말은 `FR_NOT`).
   남은 한계: 채팅의 「남다율 연구부」(이름이 앞)·「연구부 김솔」(두 글자 이름 하나만)·「3학년 남다율」(하나만), 글로만 붙인 명단에서 부서 빈칸이 하나뿐이면 비워 둠, 영어식 폼 시각(「11/2/2026」), 2029년 1·2월 공휴일.
+- AI 모델 목록(2026-12-23 「오퍼스와 소넷 등 ai서비스가 버전업 되었으니 거기에 맞추어 ai api모델 선택도 업데이트해줘」, 0.43.0): `evaluate.js PROVIDERS` — `models`(첫째가 추천)와 `next`(목록에서 뺀 모델 → 이어받은 모델), `MODELS_AT`(옮긴 때).
+  모델을 바꿀 때는 `models`를 고치고, 뺀 모델은 `next`에 넣고, `MODELS_AT`을 올릴 것 — 골라 둔 기본 모델은 켤 때 한 번(`ssam:mig:models`) 옮기고, 업무별 AI·검토 AI는 부를 때 `ai-roles.js renew·rolesNow`가 바꿈(「직접 입력」은 그대로). 회사가 이미 끝낸 업스테이지 모델은 `UPSTAGE_RETIRED`에 넣어 늘 바꿈.
+  Gemini 4세대·Helium은 `GEMINI_THINK_RE`로 생각 수준을 정해 보냄, 쓰다가 거절한 답(`refusal`·`content_filter` 등)은 `refused`로 버림. 새 모델은 실제 키로는 불러 보지 못함(`tests/unit/fix1226-ai.test.mjs`, e2e `fix1226-ai-models.mjs`).
+- 평범한 평어(2026-12-23 「평어작성시 너무 이상적인 수업 상황을 상정하여 작성되는데 좀 더 평범하고 여러군데 쓰일 수 있는 말로」, 0.43.0): `core/write-style.js PLAIN_RULE` — 평가계획에 없는 활동·장면을 지어내지 않고 어느 반에나 맞는 말로.
+  교과 평어 문장 모음 `buildPrompt`·평가지 채점 `grWritePrompt`(「평가지 위주」는 꾸미지 않기만)·단원평가 `pyeongeoPrompt`·한 문장 고치기(field 'py')에 씀. 행동특성·창체는 관찰·활동으로 쓰는 글이라 그대로.
+- 열 번째 멀티에이전트 버그 찾기(2026-12-23 「멀티에이전트로 버그를 찾아 고쳐서 커밋 릴리즈해줘」, 0.43.0): 4 영역 모두 고침(`tests/unit/fix1226-class`·`-plan`·`-eval`·`-etc`·`-date.test.mjs`, e2e 같은 이름과 `fix1226-date-typing.mjs`).
+  평가: [다시 채점]이 실패·멈춰도 지난 결과 그대로 `grHadRes·grSinglePhase`, 평어 쓴 반의 늦은 학생 `grJoin`(다른 학생 수준은 그대로), 채점한 단원평가에 답안 다시 넣기 `unit-grade rekey·blankCells`, 정답표 나란한 단·작은 문항 `unit-key unband·subNo`, 전담 두 줄 머리 `subject-model joined`.
+  평가 저장: 두 창 맞춤 `merge3·pullOther·putMerged`(행특·창체 — 바꾼 곳만 합침)·`setsFromOther`·`grFromOther`, 평어 묶음은 바뀐 묶음만 씀(`Store._ld`), 못 쓴 채점은 `GRStore.left`에 들고 있음(기록을 쓸 때는 `GRStore.put`), 창을 떠날 때 `flushNow`.
+  e2e에서 평가 화면을 고친 직후 저장소를 직접 바꾸고 새로 고칠 때는 먼저 `SSAM.flush()`(안 그러면 떠날 때 저장이 덮음). 남은 한계: 채점 중에 다른 창이 같은 기록을 고치면 채점하는 창이 이김, 평가계획·전담 묶음 설정·기준표는 두 창 맞춤 없음.
+  문서·채팅: 넣기 칸의 안 쓴 글은 물은 뒤 비움(`etc/reread.js leaveText` — 최근 것 열기·채팅에서 넘기기), 회의록 칸 길이 `minutes-ai LEN`, 스캔을 앞 몇 쪽만 읽으면 알림 `core/text-limit.js pagesNote`, 번역 자리 표시 되돌리기 `letter-translate restore`,
+  한 줄 두 가지 일 `chat-route splitJobs`(둘 다 분명할 때만), 앞 것을 가리키는 말 `backRef`, 날짜 말 `chat-data saidDay·weekShift·monthShift·yearShift`.
+  이름 가리기: 외국 이름 `core/foreign-names.js`(SURE는 홀로도, MAYBE는 사람 말 옆에서만 — 이름을 더할 때 우리말과 겹치면 MAYBE), 위원 뒤 `chat-names memberCuts`, 띄어 쓴 이름 `spacedCuts`, 꼴이 다른 번호 `privacy ODD_SRC`, 채팅 계좌 `redact maskAccounts`.
+  남은 한계: 목록에 없고 사람 말도 옆에 없는 외국 이름, 채팅의 「1234-5678-9012」 꼴 상품·사업자번호는 계좌로 보고 가림, 다면평가 학교 이름은 처음 채운 값 그대로.
+  학급·연수: 새 학년도로 옮길 때 3월 뒤 기한은 지킴(`training-model carry(…, since)`·`message-model carryMessages`), 학년도 첫날 앞은 쉬는 날(`makeCtx first`·`dayOff`·`closedOn`), `weekOff`, 빈 시간 표시 `class-import slotName`, `prepYear`는 3월 뒤에도.
+  계획·품의: 적힌 합계 `sheet.js saidOf`(품목 합과 다르면 `off.said` → 총액 칸·`saidNote`), 할인 칸 `OFF_COL·PAID_COL`, 이어진 다른 표 `otherHead`, 합친 칸은 `readText(file, { grid: true })`, 엑셀 칸 안 줄바꿈 `unquote`, 「3.1절」은 번호 아님(`HEAD_NO`).
+  날짜 칸 `core/date-input.js`: 두 자리 연도 고침은 모든 날짜 칸, 바뀌면 화면을 다시 그리는 날짜 칸에는 `data-late`를 붙일 것(다 친 뒤에만 change).
 - 이름 가리기 원칙(2026-11-16 선생님과 정함): 이름이 새는 것이 낱말을 지나치게 가리는 것보다 나쁨. 고칠 때마다 원래 코드와 견줘 새로 새는 이름이 없는지 확인.
   남은 한계: 흔한 이름 목록에 없는 이름이 「준비물:」 같은 물건 머리 줄에만 나오고 다른 줄에서 사람으로 쓰이지 않으면 배우지 않음(그 줄은 보내지 않음).
 - 학급 손보기(2026-11-18, 0.36.0): 스펙 `docs/superpowers/specs/2026-11-18-class-fix-design.md` A·B·C 34건 모두.
@@ -175,7 +191,7 @@
 
 ## 시험
 
-- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1880개 통과)
+- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1932개 통과)
 - e2e 한 파일: `node tests/e2e/<이름>.mjs`
 - e2e 전체: `node tests/e2e/run-all.mjs` (약 210개 파일, 45~50분). 파일마다 다른 포트를 써서 나눠 돌려도 된다(한 번에 5개까지). 전체가 도는 동안에는 작업 폴더를 고치지 말고 `.claude/worktrees/` 아래 worktree에서 일한다(그 안에서는 저장소의 node_modules를 그대로 찾는다).
 
