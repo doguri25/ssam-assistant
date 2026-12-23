@@ -21,7 +21,7 @@ function eventRoute(source) {
 }
 
 /* data: { today('YYYY-MM-DD'), docs(공문), meetings(회의록 { id, todos: [{ task, due, done }] }), events(학사일정), plans(행사계획),
-   units·activities({ id, title, date, done, sample, students }), grs({ id, title, students }), weekly({ started }) } */
+   units·activities({ id, title, date, done, sample, students }), grs({ id, title, students }), weekly({ started, off: 다음 주가 모두 쉬는 날 }) } */
 export function briefing({ today, docs = [], meetings = [], events = [], plans = [], units = [], activities = [], grs = [], weekly = null, budgets = [], trainings = [], messages = [] } = {}) {
   if (!isDate(today)) return [];
   const out = [];
@@ -72,8 +72,8 @@ export function briefing({ today, docs = [], meetings = [], events = [], plans =
     const left = st.filter(s => !String(s.text || '').trim()).length;
     if (st.length && left) out.push({ kind: 'gr', text: `평가지 채점 「${g.title || '평가지'}」 평어 ${left}명 남음`, when: '', route: { to: 'gr', id: g.id } });
   }
-  // 5. 금요일이면 다음 주 주간학습안내
-  if (weekday(today) === 5) {
+  // 5. 금요일이면 다음 주 주간학습안내(다음 주가 모두 방학·쉬는 날이면 만들 것이 없음)
+  if (weekday(today) === 5 && !(weekly && weekly.off)) {
     const mon = addDays(today, 3);
     out.push({ kind: 'weekly', text: weekly && weekly.started ? '다음 주 주간학습안내 확인' : '다음 주 주간학습안내 만들기', when: `${md(mon)}~`, route: { to: 'weekly' } });
   }

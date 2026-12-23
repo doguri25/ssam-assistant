@@ -3,7 +3,8 @@
 import { schoolYearOf, HOLIDAYS, weekday, addDays } from './calendar.js';
 import { dueEvents } from '../menus/etc/gongmun-ai.js';
 import { carryMinutes } from '../menus/etc/minutes-model.js';
-import { carry as carryTraining } from '../menus/training/training-model.js';
+import { carry as carryTraining, mineEvents } from '../menus/training/training-model.js';
+import { carryMessages } from '../menus/etc/message-model.js';
 import { periodStart } from '../menus/class/class-import.js';
 
 const PREFIX = 'ssam:';
@@ -83,11 +84,17 @@ export function carryOver(snap, newYear, { classSetup = false } = {}) {
   // 끝나지 않은 공문은 가져가고(2월에 받은 새 학년도 공문), 그 기한·할 일은 달력에 다시 넣음(옛 공문 일정은 버림)
   const gm = parse(snap['gongmun:list']), openDocs = Array.isArray(gm) ? gm.filter(d => isObj(d) && !d.done) : [];
   if (openDocs.length) out['gongmun:list'] = JSON.stringify(openDocs);
-  if (Array.isArray(cal) || openDocs.length) out.calendar = JSON.stringify([...(Array.isArray(cal) ? cal : []).filter(e => e && typeof e.date === 'string' && e.date >= `${newYear}-03-01` && e.source !== 'gongmun'),
-    ...dueEvents(openDocs).map(e => ({ ...e, source: 'gongmun' }))]);
+  // 연수: 내 필수연수·현황판 연수는 이름만(기한·상태는 새로 — 이수하지 않은 내 필수연수의 새 학년도 기한은 그대로), 현황판 교직원 명단은 그대로(스펙 2026-11-18-training-design)
+  const since = `${newYear}-03-01`, tr = carryTraining(parse(snap['training:mine']), parse(snap['training:board']), since);
+  for (const [k, v] of Object.entries(tr)) out[k] = JSON.stringify(v);
+  // 연수 기한 일정은 넘긴 연수의 기한으로 다시 넣음(기한을 비운 연수의 일정만 남지 않게)
+  const events = [...(Array.isArray(cal) ? cal : []).filter(e => e && typeof e.date === 'string' && e.date >= since && e.source !== 'gongmun' && e.source !== 'training'),
+    ...mineEvents(tr['training:mine']).map(e => ({ ...e, source: 'training' })), ...dueEvents(openDocs).map(e => ({ ...e, source: 'gongmun' }))];
+  if (Array.isArray(cal) || events.length) out.calendar = JSON.stringify(events);
+  // 보낸 쪽지 가운데 신청·회신 마감이 새 학년도인 것(2월에 보낸 3월 마감 — 「오늘」·한 달 달력에 남게)
+  const msgs = carryMessages(parse(snap['msg:list']), since);
+  if (msgs.length) out['msg:list'] = JSON.stringify(msgs);
   // 끝내지 않은 할 일이 있는 회의록도 가져감(2월 회의의 3월 할 일이 「오늘」에 남게), 다 끝낸 회의록은 지난 학년도에
-  // 연수: 내 필수연수·현황판 연수는 이름만(기한·상태는 새로), 현황판 교직원 명단은 그대로(스펙 2026-11-18-training-design)
-  for (const [k, v] of Object.entries(carryTraining(parse(snap['training:mine']), parse(snap['training:board'])))) out[k] = JSON.stringify(v);
   const openMeets = carryMinutes(parse(snap['minutes:list']));
   if (openMeets.length) out['minutes:list'] = JSON.stringify(openMeets);
   const sc = parse(snap.school);
@@ -111,8 +118,10 @@ export function carryOver(snap, newYear, { classSetup = false } = {}) {
   return out;
 }
 
-/* 1·2월에 아직 지난 학년도에 있으면 새 학년도(그 해 3월부터)를 먼저 시작하라고 알림: 알릴 학년도, 아니면 0 */
+/* 1·2월에 아직 지난 학년도에 있으면 새 학년도(그 해 3월부터)를 먼저 시작하라고 알림: 알릴 학년도, 아니면 0.
+   3월이 되었는데도 지난 학년도에 있을 때도(새 명단·시간표가 말없이 지난 학년도 자료를 덮지 않게 — [새 학년도 시작]은 지금 + 1) */
 export function prepYear(today, current) {
+  if (current < schoolYearOf(today)) return current + 1;
   const m = +String(today).slice(5, 7), next = schoolYearOf(today) + 1;
   return (m === 1 || m === 2) && current < next ? next : 0;
 }

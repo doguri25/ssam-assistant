@@ -304,7 +304,7 @@ async function testAi() {
 }
 
 /* ---------- 학년도 ---------- */
-/* 1·2월에 지난 학년도에서 명단을 넣으면 새 학년도를 먼저 시작하라고 알림 */
+/* 1·2월에(3월이 지났는데도) 지난 학년도에서 명단을 넣으면 새 학년도를 먼저 시작하라고 알림 */
 function prepNote() {
   const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const cur = curYear(), next = prepYear(today, cur);
@@ -456,6 +456,11 @@ async function restoreFile(file) {
   }));
 }
 
+/* 넣은 명단이 저장되었는지: 저장된 명단이 다르면 한 번 더 써 보고, 그래도 안 되면 false */
+function rosterSaved(r) {
+  const c = sget('class', null);
+  return (!!c && c.count === r.count && (c.except || []).join() === r.except.join()) || sset('class', { count: r.count, except: r.except, at: Date.now() });
+}
 /* 명렬표 엑셀·CSV → 미리 보기 → 넣기 (번호만) */
 async function importRoster(file) {
   if (/\.xls$/i.test(file.name)) { toast('엑셀에서 .xlsx로 다시 저장해 주세요', 5000); return; }
@@ -471,6 +476,8 @@ async function importRoster(file) {
     SSAM().closeSheet();
     if (SSAM().setClass) SSAM().setClass(r.count, r.except);
     if (curTab === 'roster') again();
+    // 저장 공간이 꽉 차 저장하지 못했으면 「정했어요」로 그 알림을 덮지 않음
+    if (!rosterSaved(r)) { toast(FULL_MSG, 8000); return; }
     toast(`학생 ${r.count}명으로 정했어요${r.except.length ? ` · ${r.except.join(', ')}번 제외` : ''}`);
   }));
 }

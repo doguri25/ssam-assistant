@@ -859,11 +859,13 @@ export function chatAnswer(mine, today) {
   const near = sortMine(left).find(x => isDate(x.due));
   return `아직 이수하지 않은 필수연수가 ${left.length}개예요${near ? ` — 가장 가까운 기한은 「${near.title}」 ${dotDate(near.due)}(${ddayText(dday(near.due, today))})` : ''}.`;
 }
-/* 새 학년도로 넘길 것: 내 필수연수·현황판 연수는 이름만(기한·상태는 새로), 현황판 명단은 그대로 */
-export function carry(mineRaw, boardRaw) {
+/* 새 학년도로 넘길 것: 내 필수연수·현황판 연수는 이름만(기한·상태는 새로), 현황판 명단은 그대로.
+   since(새 학년도 3월 1일)를 주면 아직 이수하지 않은 내 필수연수의 그날부터의 기한은 그대로(2월에 받은 공문의 3월 기한 — 끝내지 않은 공문·회의 할 일처럼) */
+export function carry(mineRaw, boardRaw, since = '') {
   const out = {};
   const mine = (Array.isArray(mineRaw) ? mineRaw : []).map(normItem).filter(Boolean);
-  if (mine.length) out['training:mine'] = mine.map(x => ({ id: x.id, title: x.title, where: x.where, status: 'todo' }));
+  const keep = x => !!since && isDate(x.due) && x.due >= since && !isDone(x.status);
+  if (mine.length) out['training:mine'] = mine.map(x => ({ id: x.id, title: x.title, where: x.where, status: 'todo', ...(keep(x) ? { due: x.due, hours: x.hours, from: x.from } : {}) }));
   const b = normBoard(boardRaw);
   if (b.staff.length || b.courses.length) out['training:board'] = { staff: b.staff, courses: b.courses.map(c => ({ id: c.id, title: c.title, target: c.target })), marks: {} };
   return out;

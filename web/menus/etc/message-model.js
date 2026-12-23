@@ -71,6 +71,8 @@ export function aiFilled(m, touched = []) {
 export const readsAfterAdd = (r, { filled = false, held = false } = {}) => !filled || !!(held && r && r.added > 0);
 /* 최근 쪽지에서 지우기([삭제]). 붙임 파일(다운로드 폴더)은 건드리지 않음 */
 export const removeMessage = id => set(LIST, listMessages().filter(y => y.id !== id));
+/* 새 학년도로 넘길 것(core/years.js carryOver): 신청·회신 마감이 since(새 학년도 3월 1일)부터인 쪽지 */
+export const carryMessages = (list, since) => (Array.isArray(list) ? list : []).map(normItem).filter(x => x && isObj(x.m.apply) && dayNo(x.m.apply.due) != null && x.m.apply.due >= since);
 /* 「오늘 할 일」 줄(스펙 2026-11-19-yearend-design §3): 최근 쪽지의 신청·회신 기한이 지났거나(3일까지) 7일 안 — 보낸 쪽지의 회신을 모을 때 */
 const dayNo = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
 export function deadlineLines(list, today) {
