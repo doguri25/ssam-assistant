@@ -86,7 +86,7 @@ function openBans({ classes, recs = [], onSave }) {
 
 /* ---------- 수준 붙여 넣기 ---------- */
 function openPaste({ classes, cur, onPut }) {
-  let rows = null, ban = '', items = []; // ban: 파일의 시트·파일 이름에 적힌 반
+  let rows = null, ban = '', items = [], pick = 0; // ban: 파일의 시트·파일 이름에 적힌 반, pick: 점수·수준이 여러 벌일 때 읽을 벌
   SS().openSheet(`<h3>엑셀에서 수준 붙여 넣기</h3>
     <p class="muted" style="margin:0">엑셀에서 <b>반 · 번호 · 수준</b> 칸을 끌어 복사한 뒤 아래에 붙여 넣어요. 점수·메모 칸이 있으면 함께 읽어요. 이름 칸은 저장하지 않고, 메모 속 이름을 지우는 데만 써요. 번호 × 반 표도 돼요.</p>
     <textarea class="field jd-lines" id="jdPaste" rows="9" spellcheck="false" aria-label="붙여 넣기" placeholder="반&#9;번호&#9;수준&#9;메모&#10;3-1&#9;1&#9;상&#9;발음이 또렷함&#10;3-1&#9;2&#9;중&#10;3-2&#9;1&#9;결석"></textarea>
@@ -95,10 +95,10 @@ function openPaste({ classes, cur, onPut }) {
     <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="button" id="jdPut" disabled>넣기</button></div>`, sh => {
     const ta = sh.querySelector('#jdPaste'), pre = sh.querySelector('#jdPreview'), put = sh.querySelector('#jdPut');
     const draw = () => {
-      const src = rows || (ta.value.trim() ? J.toRows(ta.value) : []), r = J.parseLevels(src, { classes, cur: (rows && ban) || cur });
+      const src = rows || (ta.value.trim() ? J.toRows(ta.value) : []), r = J.parseLevels(src, { classes, cur: (rows && ban) || cur, pick });
       items = r.items;
       const sums = J.levelSummary(items);
-      pre.innerHTML = !src.length ? '' : `${sums.length ? `<table class="jd-tb"><thead><tr><th scope="col">반</th><th scope="col">학생</th>${LV.map(([, n]) => `<th scope="col">${n}</th>`).join('')}<th scope="col">결석</th></tr></thead><tbody>${sums.map(x => `<tr><th scope="row">${esc(J.banLabel(x.ban))}</th><td class="num">${x.n}</td>${LV.map(([k]) => `<td class="num">${x[k] || ''}</td>`).join('')}<td class="num">${x.absent || ''}</td></tr>`).join('')}</tbody></table>` : '<p class="warn">번호와 수준을 찾지 못했어요. 반·번호·수준 칸을 함께 복사했는지 봐 주세요.</p>'}
+      pre.innerHTML = !src.length ? '' : `${r.sets ? `<div class="jd-sets"><p class="warn" id="jdSetsT">이 표에는 점수·수준이 ${r.sets.length}가지 있어요. 지금은 「${esc(r.sets[pick])}」만 읽었어요. 넣을 것을 골라 주세요.</p><div class="seg" role="group" aria-labelledby="jdSetsT">${r.sets.map((n, i) => `<button type="button" data-jdset="${i}" aria-pressed="${i === pick}">${esc(n)}</button>`).join('')}</div></div>` : ''}${sums.length ? `<table class="jd-tb"><thead><tr><th scope="col">반</th><th scope="col">학생</th>${LV.map(([, n]) => `<th scope="col">${n}</th>`).join('')}<th scope="col">결석</th></tr></thead><tbody>${sums.map(x => `<tr><th scope="row">${esc(J.banLabel(x.ban))}</th><td class="num">${x.n}</td>${LV.map(([k]) => `<td class="num">${x[k] || ''}</td>`).join('')}<td class="num">${x.absent || ''}</td></tr>`).join('')}</tbody></table>` : '<p class="warn">번호와 수준을 찾지 못했어요. 반·번호·수준 칸을 함께 복사했는지 봐 주세요.</p>'}
         ${r.skipped.length ? `<p class="warn">넣지 않는 줄 ${r.skipped.length}개: ${esc(r.skipped.slice(0, 4).map(x => `${x.line}째 줄 ${x.why}`).join(' · '))}${r.skipped.length > 4 ? ' …' : ''}</p>` : ''}`;
       if (r.scored) pre.innerHTML += r.top <= 50
         ? `<p class="warn">점수가 가장 높아도 ${r.top}점이에요. 100점 만점(90점부터 최상, 70점부터 상, 40점부터 중)으로 나누니, ${r.top <= 10 ? '10점' : `${r.top <= 20 ? 20 : r.top <= 30 ? 30 : 50}점`} 만점이면 100점 만점으로 바꾸거나 수준 칸을 넣어 주세요.</p>`
@@ -106,12 +106,13 @@ function openPaste({ classes, cur, onPut }) {
       put.disabled = !items.length;
       put.textContent = items.length ? `${sums.length > 1 ? `${sums.length}개 반 ` : ''}${nm(items.length)}명 넣기` : '넣기';
     };
-    ta.addEventListener('input', () => { rows = null; draw(); });
+    pre.addEventListener('click', e => { const b = e.target.closest('[data-jdset]'); if (!b) return; pick = +b.dataset.jdset; draw(); pre.querySelector(`[data-jdset="${pick}"]`).focus(); });
+    ta.addEventListener('input', () => { rows = null; pick = 0; draw(); });
     const fi = sh.querySelector('#jdFileIn');
     sh.querySelector('#jdFile').addEventListener('click', () => fi.click());
     fi.addEventListener('change', async () => {
       const f = fi.files[0]; fi.value = ''; if (!f) return;
-      try { const u8 = new Uint8Array(await f.arrayBuffer()); ({ rows, ban } = J.sheetLines(/\.xlsx$/i.test(f.name) ? await readSheets(u8) : [{ name: '', rows: await readTable(f.name, u8) }], classes, f.name)); ta.value = ''; draw(); }
+      try { const u8 = new Uint8Array(await f.arrayBuffer()); ({ rows, ban } = J.sheetLines(/\.xlsx$/i.test(f.name) ? await readSheets(u8) : [{ name: '', rows: await readTable(f.name, u8) }], classes, f.name)); ta.value = ''; pick = 0; draw(); }
       catch (e) { toast('파일을 읽지 못했어요. 엑셀에서 칸을 복사해 붙여 넣어 주세요', 4500); }
     });
     put.addEventListener('click', () => { if (!items.length) return; const x = items; SS().closeSheet(); onPut(x); });

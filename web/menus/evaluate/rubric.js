@@ -13,7 +13,7 @@ import { aiRowHTML, openRoleSheet } from '../../core/ai-roles.js';
 import { aiNoteHTML } from '../../core/ui-parts.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
 import {
-  LV_NAME, unitKey, levelsFor, blankRubric, setLevels, levelPts, addRow, makePrompt, normMade, getFor, saveFor, removeFor,
+  LV_NAME, unitKey, levelsFor, blankRubric, setLevels, levelPts, addRow, makePrompt, normMade, getFor, saveFor, removeFor, mergeRubric,
   sumPoints, gradeBlock, normRb, baseScore, clampScore, evidenceLines, aiCell, levelLines, rubricDoc, docName
 } from './rubric-model.js';
 
@@ -29,7 +29,8 @@ const int = v => Math.max(0, Math.min(100, Math.round(Number(v)) || 0));
 const clampN = n => Math.max(ROWS_MIN, Math.min(ROWS_MAX, Math.round(Number(n)) || 3));
 
 /* 열린 시트(한 번에 하나): u(평가요소 줄), rb(고치는 중인 기준표 — 저장한 것과 따로), saved(저장한 것의 글, 없으면 null),
-   base(만들거나 열었을 때의 칸 — 「고친 칸이 있어요」), n(만들 요소 수), ask('remake'|'close'|'delete'), after(닫은 뒤 할 일),
+   base(만들거나 열었을 때의 칸 — 「고친 칸이 있어요」), n(만들 요소 수), ask('remake'|'close'|'delete'|'other'), after(닫은 뒤 할 일),
+   old(열거나 마지막으로 저장한 때 저장소에 있던 것 — 그새 다른 창이 고쳤는지 봄),
    marks(저장할 때 빈 칸 표시), resume(AI 고르는 창을 닫으면 이 시트로 돌아옴) */
 let R = null;
 
@@ -114,6 +115,7 @@ const sumText = () => { const s = sumPoints(R.rb); return s === 100 ? '배점 �
 const ASK = {
   remake: ['고친 칸이 있어요. 새로 만들까요?', '새로 만들면 지금 칸의 글과 점수가 모두 바뀌어요.', [['remakeOk', '새로 만들기', 'primary'], ['askNo', '취소', '']]],
   close: ['저장하지 않은 것이 있어요.', '저장하지 않고 닫으면 고친 것이 없어져요.', [['closeSave', '저장하고 닫기', 'primary'], ['closeDrop', '저장하지 않고 닫기', ''], ['askNo', '계속 고치기', 'text']]],
+  other: ['다른 창에서도 이 기준표를 고쳤어요.', '두 창에서 고친 곳이 겹쳐 합치지 못했어요. 어느 것을 쓸까요?', [['otherMine', '이 창의 것으로 저장', 'primary'], ['otherTake', '다른 창의 것 불러오기', ''], ['askNo', '계속 고치기', 'text']]],
   delete: ['이 기준표를 지울까요?', '이 평가요소의 채점·평어에 더는 쓰지 않아요. 지난 채점 기록에 남은 기준표는 그대로예요. 지우면 되돌릴 수 없어요.', [['delOk', '지우기', 'primary'], ['askNo', '취소', '']]]
 };
 function askHTML(kind) {
@@ -130,7 +132,7 @@ function bodyHTML() {
       <ol class="rb-rows">${rb.rows.map(rowHTML).join('')}</ol></fieldset>
     ${R.ro ? '' : `<div class="row"><button class="btn" type="button" data-rb-act="add"${n >= ROWS_MAX || R.busy ? ' disabled' : ''}>+ 요소 더하기</button></div>`}
     <p class="rb-sum${s !== 100 ? ' warn' : ''}" id="rbSum" role="status">${esc(sumText())}</p>
-    ${R.ask === 'close' || R.ask === 'delete' ? askHTML(R.ask) : ''}
+    ${R.ask && R.ask !== 'remake' ? askHTML(R.ask) : ''}
     ${R.saveMsg ? `<p class="rb-state" id="rbState" role="status">${esc(R.saveMsg)}</p>` : ''}
     <div class="row rb-acts">${exportButton('data-rb-act="export"')}
       ${!R.ro && R.saved != null ? '<button class="btn text rb-del" type="button" data-rb-act="delete">이 기준표 지우기</button>' : ''}
@@ -238,23 +240,41 @@ async function make() {
 
 /* ---------- 저장·지우기·내려받기·가져오기 ---------- */
 /* → 저장했으면 true. 빈 이름·빈 칸이 있으면 표시하고 저장은 함(채점 글에서는 빈 칸을 뺌), 그때는 닫지 않음(closing이면 닫음) */
-function save({ closing = false } = {}) {
+function save({ closing = false, mine = false } = {}) {
   const me = R;
   if (!me || me.ro || me.busy) return false;
-  const rb = clean(me.rb);
+  let rb = clean(me.rb), both = false;
   if (!rowsHaveText(rb)) { me.ask = null; me.saveMsg = '기준표가 비어 있어요. [기준표 만들기]를 누르거나 칸을 써 주세요.'; draw(); return false; }
   // 바뀐 것이 없으면 다시 쓰지 않음 — 고친 때(at)가 그대로여야 지난 채점 기록에 「바뀐 기준표」 알림이 잘못 뜨지 않음
-  const same = me.saved != null && sig(rb) === me.saved && !!getFor(me.u);
+  const now = getFor(me.u), same = me.saved != null && sig(rb) === me.saved && !!now;
+  // 여는 동안 다른 창이 고쳤으면: 서로 다른 요소는 합쳐 저장, 겹치면 물음
+  if (!same && !mine && now && JSON.stringify(now) !== me.old && sig(shape(now, me.u)) !== sig(rb)) {
+    const was = me.old ? shape(JSON.parse(me.old), me.u) : null, all = mergeRubric(rb, was, shape(now, me.u));
+    if (!all) { me.ask = 'other'; me.after = closing ? me.after : null; me.closing = closing; me.saveMsg = ''; draw(); return false; }
+    both = sig(all) !== sig(rb); rb = all;
+  }
   if (!same && !saveFor(me.u, copy(rb))) { me.ask = null; me.saveMsg = FULL_MSG; draw(); return false; }
   const got = shape(getFor(me.u), me.u);
-  me.rb = copy(got); me.saved = sig(got); me.ask = null; me.msg = '';
+  me.rb = copy(got); me.saved = sig(got); me.old = JSON.stringify(getFor(me.u)); me.ask = null; me.msg = '';
   try { if (me.onSave) me.onSave(copy(got)); } catch (e) {}
-  toast('수준별 기준표를 저장했어요');
+  toast(both ? '다른 창에서 고친 요소도 합쳐 저장했어요. 확인해 주세요' : '수준별 기준표를 저장했어요', both ? 5000 : undefined);
   const blank = empties(got);
   if (blank && !closing) { me.marks = true; me.saveMsg = `저장했어요. 빈 칸 ${blank}곳(표시한 곳)은 채점·평어에 쓰지 않아요.`; draw(); return true; }
   if (!closing) finish();
   return true;
 }
+/* 다른 창이 저장한 것으로 바꿈(물은 뒤이거나, 이 창에서 고친 것이 없을 때) */
+function takeStored(note) {
+  const me = R, now = getFor(me.u);
+  if (!now) return;
+  me.rb = shape(now, me.u); me.saved = sig(me.rb); me.base = rowsSig(me.rb); me.old = JSON.stringify(now); me.ask = null; me.marks = false; me.n = clampN(me.rb.rows.length);
+  me.saveMsg = note; draw('[data-rb-act="save"]');
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', e => {
+  if (e.key !== 'ssam:rubrics' || !R || R.ro || R.busy || R.ask || dirty() || !document.getElementById('rbSheet')) return;
+  const now = getFor(R.u);
+  if (now && JSON.stringify(now) !== R.old) takeStored('다른 창에서 고친 기준표를 불러왔어요.');
+});
 function removeIt() {
   const me = R;
   if (!me || me.ro) return;
@@ -297,6 +317,8 @@ function onClick(e) {
   else if (a === 'askNo') { const was = R.ask; R.ask = null; R.after = null; draw(was === 'remake' ? '[data-rb-act="make"]' : was === 'delete' ? '[data-rb-act="delete"]' : '[data-rb-act="close"]'); }
   else if (a === 'closeSave') { const after = R.after; if (save({ closing: true })) finish(after); }
   else if (a === 'closeDrop') finish(R.after);
+  else if (a === 'otherMine') { const after = R.after, closing = !!R.closing; if (save({ closing, mine: true }) && closing) finish(after); }
+  else if (a === 'otherTake') { R.after = null; takeStored('다른 창에서 저장한 기준표를 불러왔어요.'); }
   else if (a === 'close') requestClose();
   else if (a === 'save') save();
   else if (a === 'delete') { R.ask = 'delete'; draw(); }
@@ -367,7 +389,7 @@ export function open(u, { onSave, readOnly = false, snapshot = null, grade } = {
   const rb = snapshot ? shape(snapshot, u) : stored ? shape(stored, u) : blankRubric(u);
   R = {
     u: u || null, onSave: typeof onSave === 'function' ? onSave : null, ro: !!(readOnly || snapshot), snap: !!snapshot, grade: gradeOf(grade),
-    rb, saved: stored ? sig(rb) : null, base: rowsSig(rb), n: clampN(rb.rows.length),
+    rb, saved: stored ? sig(rb) : null, old: stored ? JSON.stringify(stored) : '', base: rowsSig(rb), n: clampN(rb.rows.length),
     busy: false, msg: '', note: '', saveMsg: '', ask: null, after: null, marks: false, resume: false, infoOpen: false, obs: null
   };
   mount();
