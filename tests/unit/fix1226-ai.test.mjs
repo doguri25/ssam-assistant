@@ -54,4 +54,7 @@ test('교과 평어를 쓰는 지시문은 모두 평범한 말 규칙을 담음
   // 이상적인 수업을 시키던 예전 말
   for (const old of ['새로운 상황에 적용하거나', '창의적으로 넓히거나', '실생활 적용, 성장과 변화', '구체적인 활동과 행동이 드러나게']) assert.ok(!SRC.includes(old), old);
   assert.ok(PLAIN_RULE.includes('이 규칙이 먼저') && STYLE_RULES.includes('구체적인 까닭'));
+  // 모둠 토의는 써도 됨(선생님 요청) — 지어내지 말라는 활동 목록에 다시 넣지 않음
+  assert.match(PLAIN_RULE, /모둠 토의나 모둠 활동[^.]*써도 되지만/);
+  assert.ok(!/그 밖의 활동\([^)]*모둠/.test(PLAIN_RULE) && !/쓰지 않음: '[^']*모둠/.test(PLAIN_RULE));
 });
