@@ -6,7 +6,7 @@ import * as T from '../../web/menus/training/training-model.js';
 import * as M from '../../web/menus/class/class-model.js';
 import { carryOver } from '../../web/core/years.js';
 import { sampleData } from '../../web/menus/class/class-sample.js';
-import { parseTimetable } from '../../web/menus/class/class-import.js';
+import { parseTimetable, parseJindo, periodStart } from '../../web/menus/class/class-import.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
 store.useStorage(mem());
@@ -180,4 +180,14 @@ test('구글 폼 누적 응답: 지난 학년도에 낸 응답은 올해 「제�
   const r = T.formResponses(rows, FB(), { since: T.formSince(2027, '2027-05-10') });
   assert.deepEqual([r.hits.map(h => h.sid), r.miss.length, r.old], [['b', 'c'], 0, 2]);
   assert.equal(T.formResponses(rows, FB()).hits.length, 3);
+});
+
+test('진도표: 「월 | 주」로 달마다 1주부터 다시 세는 표(기간 없음)는 그 달 그 주로, 이어 세는 주는 주 번호로', () => {
+  const read = rows => parseJindo(`국어과 연간지도계획\n월 | 주 | 단원 | 학습 주제 | 차시 | 쪽수\n${rows.join('\n')}`, { today: '2026-12-23', year: 2026 }).subjects[0].lessons.map(l => [l.week, l.period, l.from]);
+  assert.deepEqual(read(['3 | 1 | 1. 단원 | 가 | 1/4 | 8', ' | 4 |  | 나 | 2/4 | 9', '4 | 1 |  | 다 | 3/4 | 10', '1월 | 1주 |  | 라 | 4/4 | 11']),
+    [[null, '3월 1주', '2026-03-02'], [null, '3월 4주', '2026-03-23'], [null, '4월 1주', '2026-03-30'], [null, '1월 1주', '2027-01-04']]);
+  // 한글 표처럼 합친 칸이 빠진 줄(달·단원 칸 없음)
+  assert.deepEqual(read(['12 | 4 | 6. 단원 | 가 | 1/3 | 8', '5 | 나 | 2/3 | 9', '1 | 1 | 다 | 3/3 | 10']).map(x => x[1]), ['12월 4주', '12월 5주', '1월 1주']);
+  assert.deepEqual(read(['3 | 4 | 1. 단원 | 가 | 1/2 | 8', '4 | 5 |  | 나 | 2/2 | 9']), [[4, '', ''], [5, '', '']]);
+  assert.equal(periodStart('3월 1주', 2027), '2027-03-01', '새 학년도로 가져가면 그 해 날짜로');
 });
