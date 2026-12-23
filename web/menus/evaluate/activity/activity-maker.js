@@ -3,6 +3,7 @@
    [학생 활동지 내려받기](한글·워드·PDF). 규칙·문서 모양은 activity-make.js, 고르기 칸은 make-pick.js. 학생 자료는 AI로 보내지 않음 */
 import { ico } from '../../../core/icons.js';
 import * as ai from '../../../core/ai.js';
+import { ask } from '../../../core/ask.js';
 import { toast } from '../../../core/ui.js';
 import { aiRowHTML } from '../../../core/ai-roles.js';
 import { introHTML, aiNoteHTML } from '../../../core/ui-parts.js';
@@ -173,8 +174,13 @@ function edit(el, type) {
   setWarn(no);
 }
 const open = () => { M.msg = ''; M.extra = ''; if (M.pick && !M.tasks.length) M.pick = null; };
-/* 수업 아이디어 → 활동지 만들기(스펙 2026-11-18-lesson-idea-design): 고른 차시·직접 쓴 범위·학년·수준을 옮기고 그 아이디어 줄을 더해 바로 만듦 */
-export function startFromIdea({ pick: from, line }) {
+/* 수업 아이디어 → 활동지 만들기(스펙 2026-11-18-lesson-idea-design): 고른 차시·직접 쓴 범위·학년·수준을 옮기고 그 아이디어 줄을 더해 바로 만듦.
+   만들던 문항이 있으면(직접 쓴 것도 여기에만 있음) 먼저 물음 */
+export async function startFromIdea({ pick: from, line }) {
+  const wait = () => { if (M.busy) toast('활동지를 만드는 중이에요. 끝난 뒤에 눌러 주세요', 4000); return !!M.busy; };
+  if (wait()) return;
+  if (M.tasks.length && !(await ask({ title: '[활동지 만들기]에 만들던 문항이 있어요', text: '이 아이디어로 만들면 만들던 문항과 기준이 모두 바뀌어요.', ok: '이 아이디어로 만들기' }))) return;
+  if (wait()) return;
   Object.assign(M, { pick: null, tasks: [], scope: null, opts: null, title: '', titleAi: null, busy: '', msg: '', note: '', extra: String(line || '').trim() });
   const S = pick();
   if (from) Object.assign(S, { mode: from.mode, subId: from.subId, unit: from.unit, picked: [...(from.picked || [])], next: from.next, subject: from.subject, free: from.free, grade: from.grade, level: from.level });

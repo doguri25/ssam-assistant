@@ -283,8 +283,9 @@ document.addEventListener('click', e => {
   else if (a === 'stuCopy') copy(studentText(R.stuNo, studentHistory(loaded(filterTests(doneTests(), { subject: R.subject, term: R.term })), R.stuNo)));
   else if (a === 'pyAI') writePyeongeo();
   else if (a === 'pyCopy') { const s = pyState(loaded(doneTests())).students.find(x => x.no === Number(b.dataset.no)); if (s) copy(s.text); }
-  else if (a === 'pyCopyAll') copy(pyState(loaded(doneTests())).students.filter(s => s.text).map(s => `${s.no}번\t${s.text}`).join('\n'));
+  else if (a === 'pyCopyAll') copy(pyState(loaded(doneTests())).students.filter(s => s.text).map(s => `${s.no}번\t${oneLine(s.text)}`).join('\n'));
 });
+const oneLine = t => String(t || '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
 /* 고르기 칸·체크 칸을 바꿔 다시 그리면 같은 칸에 초점을 돌려 둠(키보드 화살표·스페이스로 이어서 고치게) */
 const refocus = sel => { const f = getBox() && getBox().querySelector(sel); if (f) f.focus({ preventScroll: true }); };
 document.addEventListener('change', e => {
@@ -316,7 +317,8 @@ document.addEventListener('change', e => {
     } else if (el.dataset.py) {
       const s = st.students.find(x => x.no === Number(el.dataset.py));
       if (s) {
-        s.text = el.value.trim(); savePy(st);
+        el.value = oneLine(el.value); // 나이스 칸은 한 줄 — 줄바꿈이 남으면 [모두 복사]·[나이스 차례로 복사]에서 뒤 학생이 밀림
+        s.text = el.value; savePy(st);
         // 손으로 고치면 근거 위에 「고친 글」(칸을 비우면 근거도 사라짐)
         const ev = box.querySelector(`[data-pyev="${s.no}"]`); if (ev) ev.innerHTML = pyEvHTML(s);
       }

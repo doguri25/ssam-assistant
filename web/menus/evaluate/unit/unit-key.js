@@ -65,10 +65,26 @@ const tidyAnswer = s => String(s || '').trim().replace(PUA, '(예) ').replace(/[
 const PTS = /^(배\s*점|점\s*수)/;
 const NOT_DOMAIN = /정답|채점|문항|번호|내용|쪽|영역|난이도|배\s*점|점\s*수/;
 
+/* 작은 문항 번호 칸(「2-1」「2(1)」「2-(1)」) → [2, 1], 아니면 null */
+const subNo = s => { const m = /^(\d{1,2})\s*(?:번|\.)?\s*(?:[-–—]\s*\(?\s*(\d{1,2})\s*\)?|\(\s*(\d{1,2})\s*\))$/.exec(String(s).trim().replace(/[⑴-⑽]/g, c => `(${c.charCodeAt(0) - 0x2473})`)); return m ? [Number(m[1]), Number(m[2] || m[3])] : null; };
+/* 두세 단으로 나란한 정답표(「번호 | 정답 | 배점 | 번호 | 정답 | 배점」)는 단마다 펴서 한 표로. 단이 하나면 null */
+function unband(lines, h) {
+  const head = cells(lines[h]), at = head.map((c, i) => (c === head[0] && /문항|번호/.test(c) ? i : -1)).filter(i => i >= 0);
+  const cut = (c, k) => c.slice(at[k], at[k + 1] ?? c.length);
+  if (at.length < 2 || !at.every((_, k) => cut(head, k).some(c => /정답/.test(c)))) return null;
+  const out = lines.slice(0, h);
+  let run = [];
+  const flush = () => { at.forEach((_, k) => out.push(...run.map(c => cut(c, k)).filter(c => c.some(Boolean)).map(c => c.join(' | ')))); run = []; };
+  for (const l of lines.slice(h)) { const c = cells(l); if (c.length === head.length) run.push(c); else { flush(); out.push(l); } }
+  flush();
+  return out;
+}
 /* 표로 된 정답지(문항 이원 분류표·이원 목적 분류표): 머리 이름으로 칸을 찾음 */
 function tableKey(lines) {
   const h = lines.findIndex(l => l.includes('|') && cells(l).some(c => /문항|번호/.test(c)) && cells(l).some(c => /정답/.test(c)));
   if (h < 0) return null;
+  const flat = unband(lines, h);
+  if (flat) { const k = tableKey(flat); if (k) k.items.sort((a, b) => a.no - b.no); return k; }
   const head = cells(lines[h]), next = lines[h + 1] ? cells(lines[h + 1]) : [];
   const pi = next.findIndex(c => PTS.test(c)), sub = pi >= 0 && itemNo(next[0]) == null;
   let names = head, domCols = [];
@@ -97,12 +113,23 @@ function tableKey(lines) {
     if (!line.includes('|')) continue;
     const c = cells(line);
     const get = k => (col[k] >= 0 && c[col[k]] != null ? c[col[k]] : '');
+    const domain = domCols.length ? domCols.filter(j => MARK.test(c[j] || '')).map(j => names[j]).join('·') : (domText >= 0 ? c[domText] || '' : '');
     if (itemNo(c[0]) != null) {
-      const domain = domCols.length ? domCols.filter(j => MARK.test(c[j] || '')).map(j => names[j]).join('·') : (domText >= 0 ? c[domText] || '' : '');
       items.push({ no: itemNo(c[0]), content: get('content'), domain, type: '', answer: tidyAnswer(get('answer')), points: num(get('points')), criteria: get('criteria'), pages: get('pages') });
+    } else if (subNo(c[0])) {
+      // 작은 문항(「2-1」「2-2」): 한 문항으로 합침 — 답은 「(1) … (2) …」, 배점은 더하고, 부분 점수를 줄 수 있게 작은 문항마다의 배점을 채점 기준에
+      const [no, k] = subNo(c[0]), pts = num(get('points')), crit = get('criteria');
+      let it = items.find(x => x.no === no);
+      if (!it) items.push(it = { no, content: get('content'), domain, type: '', answer: '', points: 0, criteria: '', pages: get('pages') });
+      if (!it.answer && pts) it.points = 0; // 「2 |  | 10」 아래 「2-1」「2-2」: 위 줄의 배점은 합계
+      it.answer = [it.answer, `(${k}) ${tidyAnswer(get('answer'))}`].filter(Boolean).join(' ');
+      it.points += pts;
+      const c1 = [pts ? `${pts}점` : '', NO_CRITERIA.test(crit) ? '' : crit].filter(Boolean).join(' ');
+      if (c1) it.criteria = [it.criteria, `(${k}) ${c1}`].filter(Boolean).join(' / ');
     } else if (!c[0] && items.length) {
-      // 첫 칸이 빈 줄: 앞 문항의 칸에 이어 붙임
+      // 첫 칸이 빈 줄: 앞 문항의 칸에 이어 붙임. 작은 문항의 답과 배점이 함께 있는 줄(「 | (2) 7 | 6」)은 배점을 더함(답이 빈 줄의 배점은 부분 점수라 더하지 않음)
       const last = items[items.length - 1];
+      if (/^(?:\(\s*\d+\s*\)|[⑴-⑽])/.test(get('answer'))) last.points += num(get('points'));
       for (const k of ['answer', 'criteria', 'pages']) { const v = get(k); if (v) last[k] = (last[k] ? last[k] + ' ' : '') + v; }
     }
   }

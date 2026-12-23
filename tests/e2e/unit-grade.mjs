@@ -282,7 +282,7 @@ await run('unit-grade', [
     assert((await T(A)).students.every(s => !s.items[10]), '뺀 문항의 칸이 남음');
     await page.click(`${V} [data-un="addItem"]`);
     const a = await T(A);
-    assert(a.key.items.at(-1).no === 10 && a.students.every(s => !s.items[10]), JSON.stringify(a.students.map(s => s.items[10])));
+    assert(a.key.items.at(-1).no === 10 && a.students.every(s => !s.items[10] || (!s.items[10].read && !s.items[10].pts && s.items[10].flag)), JSON.stringify(a.students.map(s => s.items[10]))); // 채점한 학생에게는 빈 「확인할 칸」만(말없이 0점이 되지 않게)
     await page.click(`${V} [data-un="back"]`);
   }],
   ['검토 고침: AI 키가 틀리면(401) 남은 학생은 부르지 않고 멈춘 까닭을 알림', async () => {

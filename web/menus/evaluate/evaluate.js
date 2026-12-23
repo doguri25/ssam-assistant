@@ -1374,6 +1374,8 @@ const Store = {
     }
     const all = this.lsGet('ssam:sets:' + id, {});
     for (const k in all) out.set(k, { items: all[k].items || [], want: all[k].want || N });
+    // 저장 공간이 꽉 차 아직 못 쓴 묶음은 이 창의 것(다른 평가계획에 다녀와도 사라지지 않게)
+    if (this._ld && this._ld[id]) this._ld[id].forEach((m, k) => { const v = m.get(k); if (v && v.items.length) out.set(k, { items: v.items, want: v.want || N }); else out.delete(k); });
     return fixSetEndings(id, out);
   },
   // sets: 그 평가계획의 묶음 (다른 평가계획을 연 뒤에 끝난 작업이 엉뚱한 묶음을 저장하지 않게 넘겨받음)
@@ -1381,14 +1383,17 @@ const Store = {
     const body = { items: set.items.map(itemOut), want: set.want || N, at: Date.now() };
     if (this.mode === 'db') return writeDoc(this.base() + '/p_' + planId + '/sets/' + key, body);
     if (this.mode === 'local') {
-      this._lt = this._lt || {}; this._lf = this._lf || {};
+      this._lt = this._lt || {}; this._lf = this._lf || {}; this._ld = this._ld || {};
       clearTimeout(this._lt[planId]);
+      // 바뀐 묶음만 저장된 것에 넣음 (통째로 쓰면 다른 창에서 만든 묶음과, 다시 만드는 중이라 잠깐 비워 둔 묶음의 지난 문장이 사라짐)
+      const dirty = this._ld[planId] = this._ld[planId] || new Map();
+      dirty.set(key, sets);
       const write = () => {
         delete this._lt[planId]; delete this._lf[planId];
         if (this._gone && this._gone.has(planId)) return; // 지운 평가계획
-        const all = {};
-        sets.forEach((v, k) => { if (v.items.length) all[k] = { items: v.items.map(itemOut), want: v.want }; });
-        this.lsSet('ssam:sets:' + planId, all);
+        const all = this.lsGet('ssam:sets:' + planId, null) || {};
+        dirty.forEach((m, k) => { const v = m.get(k); if (v && v.items.length) all[k] = { items: v.items.map(itemOut), want: v.want }; else delete all[k]; });
+        if (this.lsSet('ssam:sets:' + planId, all)) dirty.clear(); // 못 썼으면 다음에 함께 다시 씀
       };
       this._lf[planId] = write;
       this._lt[planId] = setTimeout(write, 300);
@@ -1431,6 +1436,62 @@ const Store = {
   }
 };
 const storeReady = Store.init();
+/* ---------- 다른 창(탭)에서도 같은 자료를 고칠 때 ----------
+   행특·창체는 창마다 통째로 들고 있다가 통째로 씀. 그대로 쓰면 다른 창에서 쓴 메모·글이 사라지므로,
+   쓰기 전과 다른 창이 썼을 때(storage) 저장된 것(theirs)을 보고 마지막으로 읽거나 쓴 것(base)과 견주어 이 창이 바꾼 곳만 이 창 것으로 합침 */
+const eqJ = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const byIds = (...as) => as.every(a => Array.isArray(a) && a.every(x => isObj(x) && x.id));
+function merge3(mine, base, theirs) {
+  if (eqJ(mine, theirs) || eqJ(theirs, base)) return mine;
+  if (eqJ(mine, base) || (base === undefined && (!mine || eqJ(mine, [])))) return theirs; // 두 창이 함께 만든 칸은 비어 있는 쪽이 짐
+  if (isObj(mine) && isObj(theirs)) {
+    const b = isObj(base) ? base : {}, out = {};
+    for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) { const v = merge3(mine[k], b[k], theirs[k]); if (v !== undefined) out[k] = v; }
+    return out;
+  }
+  if (byIds(mine, theirs)) {
+    const m = new Map(mine.map(x => [x.id, x])), t = new Map(theirs.map(x => [x.id, x])), b = new Map((byIds(base) ? base : []).map(x => [x.id, x]));
+    return [...new Set([...m.keys(), ...t.keys()])].map(id => merge3(m.get(id), b.get(id), t.get(id))).filter(Boolean);
+  }
+  return mine;
+}
+/* 합친 것(to)에서 이 창의 글(from)과 달라진 곳만 화면이 쓰는 객체에 옮김 (쓰는 중인 학생 객체가 바뀌지 않게) */
+function patchTo(obj, from, to) {
+  for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    const a = from[k], v = to[k];
+    if (eqJ(a, v)) continue;
+    if (v === undefined) delete obj[k];
+    else if (isObj(obj[k]) && isObj(a) && isObj(v)) patchTo(obj[k], a, v);
+    else if (v.length && byIds(obj[k], a, v)) {
+      const o = new Map(obj[k].map(x => [x.id, x])), am = new Map(a.map(x => [x.id, x]));
+      obj[k] = v.map(x => { const y = o.get(x.id), z = am.get(x.id); if (!y || !z) return x; patchTo(y, z, x); return y; });
+    }
+    else obj[k] = v;
+  }
+}
+/* st: { key, obj: 화면이 쓰는 객체, body(): 저장할 글, theirs(b, base): 읽은 글을 저장할 글 모양으로 } → 다른 창 것을 들여왔으면 true */
+function pullOther(st) {
+  if (Store.mode !== 'local' || !st.base) return false;
+  let raw = null;
+  try { raw = localStorage.getItem(st.key); } catch (e) {}
+  if (!raw || raw === st.raw) return false;
+  let b; try { b = JSON.parse(raw); } catch (e) { return false; }
+  const mine = JSON.parse(JSON.stringify(st.body())), theirs = st.theirs(b, st.base, mine);
+  st.raw = raw;
+  if (!theirs) return false;
+  const all = merge3(mine, st.base, theirs);
+  st.base = theirs;
+  if (eqJ(all, mine)) return false;
+  patchTo(st.obj, mine, JSON.parse(JSON.stringify(all)));
+  return true;
+}
+const keepBase = (st, raw) => { st.base = JSON.parse(JSON.stringify(st.body())); if (raw !== undefined) st.raw = raw; };
+const rawOf = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+function putMerged(st) {
+  pullOther(st);
+  if (Store.lsSet(st.key, { ...st.body(), at: Date.now() })) keepBase(st, rawOf(st.key));
+}
 const pend = new Map(), busy = new Set();
 function writeDoc(path, body) {
   pend.set(path, body);
@@ -3187,6 +3248,15 @@ const HKStore = {
       if (Array.isArray(b.students)) HK.students = b.students;
     }
     HK.loaded = true;
+    keepBase(this, b ? rawOf(this.key) : null);
+  },
+  key: 'ssam:hk', obj: HK,
+  body: () => hkBody(HK.settings, HK.students),
+  theirs(b, base, mine) {
+    if (!Array.isArray(b.students)) return null;
+    // 두 창이 같은 번호의 칸을 따로 만들었으면(명단을 바꿨을 때) 한 학생으로
+    const ids = new Set(b.students.map(s => s.id)), no = new Map(mine.students.filter(s => s.no > 0 && !ids.has(s.id)).map(s => [s.no, s.id])), had = new Set(mine.students.map(s => s.id));
+    return hkBody({ ...base.settings, ...b.settings }, b.students.map(s => (!had.has(s.id) && no.has(s.no) ? { ...s, id: no.get(s.no) } : s)));
   },
   save() {
     clearTimeout(this.t);
@@ -3194,11 +3264,13 @@ const HKStore = {
   },
   write() {
     this.t = null;
-    const body = { settings: HK.settings, students: HK.students.map(s => ({ id: s.id, no: s.no, label: s.label || '', memo: s.memo || '', done: s.done ? 1 : 0, results: (s.results || []).map(itemOut), ...(s.rvErr ? { rvErr: 1 } : {}) })), at: Date.now() };
-    if (Store.mode === 'db') writeDoc(Store.base() + '/hk', body);
-    else if (Store.mode === 'local') Store.lsSet('ssam:hk', body);
+    if (Store.mode === 'db') writeDoc(Store.base() + '/hk', { ...this.body(), at: Date.now() });
+    else if (Store.mode === 'local') putMerged(this);
   }
 };
+function hkBody(settings, students) {
+  return { settings, students: students.map(s => ({ id: s.id, no: s.no, label: s.label || '', memo: s.memo || '', done: s.done ? 1 : 0, results: (s.results || []).map(itemOut), ...(s.rvErr ? { rvErr: 1 } : {}) })) };
+}
 
 /* ---------- 학생 ---------- */
 const hkId = () => Math.random().toString(36).slice(2, 9);
@@ -4006,13 +4078,22 @@ const GRStore = {
     await storeReady;
     if (Store.mode === 'db') writeDoc(Store.base() + '/g_' + id, body);
     else if (Store.mode === 'local') {
-      Store.lsSet('ssam:gr:' + id, body);
-      const ids = Store.lsGet('ssam:grs', []);
       // 오래된 채점 기록도 말없이 지우지 않음 (저장 공간이 차면 알림이 뜨고, 선생님이 목록에서 지움)
-      if (!ids.includes(id)) { ids.unshift(id); Store.lsSet('ssam:grs', ids); }
+      if (this.put(id, body)) this.putLeft();
     }
     this.list();
   },
+  // 저장 공간이 꽉 차 못 쓴 기록 { id → 기록 }: 이 창에 들고 있다가(새 채점·다른 기록·다른 반을 열어도 「지난 채점」에서 다시 열리게) 자리가 나면 씀
+  left: new Map(),
+  put(id, b) {
+    if (S.wiping) return false;
+    const ok = Store.lsSet('ssam:gr:' + id, b), ids = Store.lsGet('ssam:grs', []);
+    if (ok) this.left.delete(id); else this.left.set(id, JSON.parse(JSON.stringify(b)));
+    if (!ids.includes(id)) { ids.unshift(id); Store.lsSet('ssam:grs', ids); }
+    return ok;
+  },
+  putLeft() { for (const [id, b] of [...this.left]) if (!this.put(id, b)) return; },
+  local(id) { return this.left.get(id) || Store.lsGet('ssam:gr:' + id, null); },
   async list() {
     await storeReady;
     let out = [];
@@ -4022,7 +4103,7 @@ const GRStore = {
         out = q.docs.map(d => { const b = d.data(); return { id: d.id.replace(/^g_/, ''), title: b.title, createdAt: b.createdAt, n: (b.students || []).filter(x => !x.skip).length }; });
       } catch (e) {}
     } else {
-      out = Store.lsGet('ssam:grs', []).map(id => { const b = Store.lsGet('ssam:gr:' + id, null); return b && { id, title: b.title, createdAt: b.createdAt, n: (b.students || []).filter(x => !x.skip).length, ...(b.jd ? { jd: b.jd } : {}) }; }).filter(Boolean);
+      out = [...new Set([...this.left.keys(), ...Store.lsGet('ssam:grs', [])])].map(id => { const b = this.local(id); return b && { id, title: b.title, createdAt: b.createdAt, n: (b.students || []).filter(x => !x.skip).length, ...(b.jd ? { jd: b.jd } : {}) }; }).filter(Boolean);
     }
     GR.history = out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     // 제목·채점 기준 칸에 입력하는 중이면 지난 채점 목록만 고침 (설정 칸 전체를 다시 그리면 커서가 튀고 한글 입력이 끊김)
@@ -4031,12 +4112,12 @@ const GRStore = {
   async get(id) {
     await storeReady;
     if (Store.mode === 'db') { try { const s = await cap.db.doc(Store.base() + '/g_' + id).get(); return s.exists ? JSON.parse(JSON.stringify(s.data())) : null; } catch (e) { return null; } }
-    return Store.lsGet('ssam:gr:' + id, null);
+    return this.local(id);
   },
   async del(id) {
     await storeReady;
     if (Store.mode === 'db') { try { await cap.db.doc(Store.base() + '/g_' + id).delete(); } catch (e) {} }
-    else { try { localStorage.removeItem('ssam:gr:' + id); } catch (e) {} Store.lsSet('ssam:grs', Store.lsGet('ssam:grs', []).filter(x => x !== id)); }
+    else { this.left.delete(id); try { localStorage.removeItem('ssam:gr:' + id); } catch (e) {} Store.lsSet('ssam:grs', Store.lsGet('ssam:grs', []).filter(x => x !== id)); this.putLeft(); }
     this.list();
   }
 };
@@ -4086,7 +4167,7 @@ function jdSave() {
   const u = grUnit();
   Object.assign(set, { title: GR.title, unitId: GR.unitId, criteria: GR.criteria, critDocs: GR.critDocs.map(d => ({ name: d.name, text: d.text })),
     settings: JSON.parse(JSON.stringify(Object.fromEntries(JD_KEYS.map(k => [k, GR.settings[k]])))), ...(u ? { unitName: u.elem || u.unit || '', unitSubject: u.subject } : {}) });
-  Store.lsSet('ssam:jd:' + set.id, set);
+  if (Store.lsSet('ssam:jd:' + set.id, set)) JD.kept = set.id;
   const ids = Store.lsGet('ssam:jds', []);
   if (!ids.includes(set.id)) Store.lsSet('ssam:jds', [set.id, ...ids]);
   jdSyncRecs();
@@ -4100,7 +4181,7 @@ function jdSyncRecs() {
     const title = `${base} · ${jdLabel(c)}`, st = b.settings || {}, jd = b.jd || {};
     if (b.title === title && (b.subject || '') === sub && (b.unitId || '') === GR.unitId && jd.count === c.count && (st.except || []).join() === c.except.join()) continue;
     Object.assign(b, { title, subject: sub, unitId: GR.unitId, jd: { set: JD.set.id, ban: c.ban, count: c.count }, settings: { ...st, except: c.except.slice() } });
-    Store.lsSet('ssam:gr:' + c.gid, b);
+    GRStore.put(c.gid, b);
   }
 }
 const jdMode = id => Store.lsSet('ssam:grmode', { jd: id || '', on: JD.on ? 1 : 0 });
@@ -4221,10 +4302,10 @@ async function jdOpenSet(id, ban = '') {
   if (!b) return false;
   jdEnter();
   if (JD.memOf !== id) { for (const m of JD.mem.values()) grFreePages(m.pages); JD.mem.clear(); JD.memOf = id; }
-  JD.set = b; JD.recs = new Map();
+  JD.set = b; JD.kept = id; JD.recs = new Map(); // kept: 저장소에 있는(있던) 묶음 — 그새 지워졌으면 창을 닫을 때 되살리지 않음(flushNow)
   Object.assign(GR, { title: b.title || '', unitId: b.unitId || '', criteria: b.criteria || '', critDocs: (b.critDocs || []).slice(), critImgs: JD.crit.get(id) || [] });
   if (b.settings) for (const k of JD_KEYS) if (b.settings[k] !== undefined) GR.settings[k] = JSON.parse(JSON.stringify(b.settings[k]));
-  for (const c of b.classes) { const r = Store.lsGet('ssam:gr:' + c.gid, null); if (r) JD.recs.set(c.gid, r); }
+  for (const c of b.classes) { const r = GRStore.local(c.gid); if (r) JD.recs.set(c.gid, r); }
   jdMode(id); jdLoadSets();
   if (!b.classes.length) { jdBlank(null); return true; }
   const k = b.classes.findIndex(c => c.ban === ban);
@@ -5099,6 +5180,9 @@ function grWritePrompt(lv, group, avoid, lists) {
 /* ---------- 채점 ---------- */
 // AI가 준 점수: 수가 아니면(null·빈 글 등) NaN — Number(null)은 0이라 0점으로 읽히지 않게
 const grNum = v => (typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Math.round(Number(v)) : NaN);
+// 지난 결과(점수·수준)가 있는 학생: [다시 채점]이 실패하거나 멈추면 그 결과로 되돌림 (「오류」·「기다림」이 되면 이어서 할 때 다시 채점되어 반 전체 수준이 흔들림)
+const grHadRes = s => !!s.level && (s.score != null || !!s.given);
+const grSinglePhase = () => (grActive().every(s => s.status === 'done' && s.text && !s.stale) ? 'done' : grActive().some(s => s.status === 'done') ? 'partial' : 'setup');
 const FATAL = ['not_granted', 'sampling_disabled', 'auth', 'bad_model', 'blocked', 'no_engine', 'quota', 'session_expired', 'images_unavailable', 'ocr_failed'];
 async function grGrade(st) {
   const ctl = new AbortController();
@@ -5135,7 +5219,7 @@ async function grGrade(st) {
     st.rl = 0; concOk();
   } catch (e) {
     const code = (e && e.code) || 'upstream_error';
-    st.status = code === 'cancelled' ? 'idle' : 'err';
+    st.status = grHadRes(st) ? 'done' : code === 'cancelled' ? 'idle' : 'err';
     if (code !== 'cancelled') st.err = errMsg(code, e);
     if (code === 'rate_limited' && E.engine !== 'account' && (st.rl = (st.rl || 0) + 1) <= 4) {
       // 한도에 걸리면 20초 쉬었다가 저절로 이어서 (학생마다 네 번까지)
@@ -5158,7 +5242,7 @@ function grPump() {
     while (GR.running.size < (GR.warm ? 1 : conc()) && GR.queue.length) { const s = grStudent(GR.queue.shift()); if (s && !s.skip) grGrade(s); }
     if (!GR.running.size && !GR.queue.length) {
       const act = grActive();
-      if (GR.single) { GR.single = false; GR.phase = act.every(s => s.status === 'done' && s.text && !s.stale) ? 'done' : 'partial'; GRStore.save(); }
+      if (GR.single) { GR.single = false; GR.phase = grSinglePhase(); GRStore.save(); }
       else if (act.every(s => s.status === 'done')) grAfterGrading();
       else { GR.phase = act.some(s => s.status === 'done') ? 'partial' : 'setup'; }
     }
@@ -5192,14 +5276,17 @@ async function grStart() {
   grPump();
 }
 function grStop() {
-  GR.queue.forEach(id => { const s = grStudent(id); if (s) s.status = 'idle'; });
+  // 다시 채점하던 학생은 지난 결과 그대로
+  const back = id => { const s = grStudent(id); if (s) s.status = grHadRes(s) ? 'done' : 'idle'; };
+  const single = GR.single; GR.single = false; // 남겨 두면 다음 채점이 수준 나누기·평어 쓰기 없이 끝남
+  GR.queue.forEach(back);
   GR.queue = [];
-  GR.running.forEach(c => c.abort());
+  GR.running.forEach((c, id) => { back(id); c.abort(); });
   GR.writeCtl && GR.writeCtl.abort();
   GR.calCtl && GR.calCtl.abort();
   clearTimeout(GR.waitT); GR.waitUntil = 0;
   GR.students.forEach(s => { s.rl = 0; });
-  GR.phase = grActive().some(s => s.status === 'done') ? 'partial' : 'setup';
+  GR.phase = single ? grSinglePhase() : grActive().some(s => s.status === 'done') ? 'partial' : 'setup';
   renderGRSoon();
 }
 
@@ -5228,6 +5315,19 @@ function grAssign(keepManual) {
   }
   while (i < sorted.length) { const s = sorted[i++]; if (s.level !== 'low') { s.stale = !!s.level; s.level = 'low'; } }
 }
+// 이미 수준을 나눠 평어까지 쓴 반에 늦게 들어온 몇 명: 다른 학생의 수준은 그대로 두고 점수가 가장 가까운 학생의 수준으로
+// (못 정했으면 false — 견줄 학생이 없거나 새로 들어온 학생이 더 많으면 비율대로 나눔)
+function grJoin() {
+  const done = grActive().filter(s => s.status === 'done'), late = done.filter(s => !s.level && s.score != null);
+  const had = done.filter(s => s.level && !s.given && s.score != null), base = had.some(s => !s.manual) ? had.filter(s => !s.manual) : had;
+  if (!late.length) return done.every(s => s.level);
+  if (!base.length || late.length > had.length || done.some(s => !s.level && s.score == null)) return false;
+  const tg = grTargets(done.length), room = k => tg[k] - done.filter(s => s.level === k).length;
+  late.sort((a, b) => (b.score - a.score) || (a.no - b.no)).forEach(s => {
+    s.level = base.slice().sort((a, b) => (Math.abs(a.score - s.score) - Math.abs(b.score - s.score)) || (room(b.level) - room(a.level)))[0].level;
+  });
+  return true;
+}
 async function grCalibrate(signal) {
   const list = grActive().filter(s => s.status === 'done' && !s.given);
   if (list.length < 3) return;
@@ -5253,7 +5353,7 @@ async function grAfterGrading() {
   if (!hadTexts) await grCalibrate(ctl.signal);
   GR.calCtl = null;
   if (ctl.signal.aborted || GR.phase !== 'ranking') return; // 멈추기를 눌렀음
-  if (hadTexts) grAssign(true);
+  if (hadTexts) { if (!grJoin()) grAssign(true); }
   else { grAssign(false); grActive().forEach(s => { if (s.status === 'done' && !(s.given && s.text)) s.stale = true; }); }
   GRStore.save();
   GR.calCtl = ctl;
@@ -6282,7 +6382,8 @@ function neisCopyAll(src, ids) {
   const texts = ids.map(id => src.text(id));
   const n = texts.filter(Boolean).length;
   if (!n) { toast(`복사할 ${src.what}${jo(src.what, '이', '가')} 없어요`); return; }
-  copyText(texts.join('\n')).then(ok => {
+  // 글 안의 줄바꿈은 빈칸으로: 그대로 두면 한 학생이 두 줄이 되어 뒤 학생 글이 모두 한 칸씩 밀림
+  copyText(texts.map(t => String(t || '').replace(/\s*[\r\n]+\s*/g, ' ')).join('\n')).then(ok => {
     if (!IN_APP) {
       if (!ok) { toast('복사가 막혔어요. 브라우저의 클립보드 권한을 확인해 주세요.', 4000); return; }
       ids.forEach(id => src.mark(id));
@@ -6589,6 +6690,7 @@ const CCStore = {
       if (b.grade >= 1 && b.grade <= 6) CHE.grade = b.grade | 0;
     } else if (HK.settings.grade) CHE.grade = HK.settings.grade;
     CHE.loaded = true;
+    keepBase(this, b ? rawOf(this.key) : null);
     if (S.mode === 'cc') renderCC();
   },
   save() {
@@ -6597,10 +6699,12 @@ const CCStore = {
   },
   write() {
     this.t = null;
-    const body = { areas: CHE.areas, len: CHE.len, grade: CHE.grade, at: Date.now() };
-    if (Store.mode === 'db') writeDoc(Store.base() + '/cc', JSON.parse(JSON.stringify(body)));
-    else if (Store.mode === 'local') Store.lsSet('ssam:cc', body);
-  }
+    if (Store.mode === 'db') writeDoc(Store.base() + '/cc', JSON.parse(JSON.stringify({ ...this.body(), at: Date.now() })));
+    else if (Store.mode === 'local') putMerged(this);
+  },
+  key: 'ssam:cc', obj: CHE,
+  body: () => ({ areas: CHE.areas, len: CHE.len, grade: CHE.grade }),
+  theirs: (b, base) => (isObj(b.areas) ? { areas: { ...base.areas, ...b.areas }, len: b.len || base.len, grade: b.grade || base.grade } : null)
 };
 
 /* ---------- 프롬프트 ---------- */
@@ -7807,5 +7911,67 @@ window.SSAM = {
     }
   }
 };
+/* ---------- 다른 창(탭)이 저장하면 이 창의 사본도 맞춤 ----------
+   여기서는 다시 저장하지 않음(두 창이 서로 되쓰지 않게). 글을 치고 있는 칸은 다시 그리지 않음 */
+const typingIn = sel => { const b = $(sel), a = document.activeElement; return !!(b && a && b.contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName)); };
+let otherClassT = null;
+function setsFromOther(all) {
+  const dirty = (Store._ld && Store._ld[S.planId]) || new Map();
+  let hit = false;
+  for (const k of new Set([...S.sets.keys(), ...Object.keys(all)])) {
+    const set = S.sets.get(k), v = all[k] || {}, items = v.items || [];
+    if (dirty.has(k) || (set && (S.running.has(k) || set.status === 'queued'))) continue; // 이 창에서 고치거나 만드는 묶음은 그대로
+    if (eqJ(((set && set.items) || []).map(itemOut), items.map(itemOut))) continue;
+    if (set) { set.items = items; set.want = v.want || N; set.err = ''; delete set.status; } else S.sets.set(k, { items, want: v.want || N });
+    hit = true;
+  }
+  if (hit && !typingIn('#pane')) { renderUnitsSoon(); renderPane(); }
+}
+function grFromOther(b) {
+  if (grBusy() || GRStore.t || GR.rvw || (neisIsGr() && NEIS.state === 'running')) return;
+  const draw = () => (grTyping() ? renderGRResults() : renderGR());
+  if (!GR.pages.length) { grPutRec(b); draw(); return; }
+  // 평가지를 들고 있는 창: 쪽은 두고 결과만
+  const by = new Map((b.students || []).map(x => [x.id, x]));
+  if (!GR.students.every(x => by.has(x.id))) return;
+  for (const x of GR.students) {
+    const t = by.get(x.id);
+    for (const k of ['rv', 'trv', 'trvd', 'ev', 'rb', 'rbBase', 'given', 'memo']) delete x[k];
+    const { n, ...rest } = t;
+    Object.assign(x, rest, { skip: !!t.skip, status: t.score == null && !t.given ? (x.status === 'done' ? 'idle' : x.status) : 'done', manual: !!t.manual, stale: !!t.stale, d: t.d ? 1 : 0 });
+  }
+  if (GR.phase === 'done' || GR.phase === 'partial') GR.phase = grSinglePhase();
+  draw();
+}
+window.addEventListener('storage', e => {
+  if (S.wiping || Store.mode !== 'local' || !e.key || e.newValue == null) return;
+  if (e.key === HKStore.key) {
+    if (!pullOther(HKStore)) return;
+    HK.students.sort((a, b) => a.no - b.no);
+    if (S.mode === 'hk') { renderHKList(); if (!typingIn('#hkEditor')) renderHKEditor(); }
+    return;
+  }
+  if (e.key === CCStore.key) { if (pullOther(CCStore) && S.mode === 'cc') { ccSetupNow(); if (!typingIn('#ccResults')) renderCCSoon(); } return; }
+  const sets = S.planId && e.key === 'ssam:sets:' + S.planId, gid = e.key.startsWith('ssam:gr:') ? e.key.slice(8) : '';
+  if (!sets && !gid && e.key !== 'ssam:class') return;
+  let b; try { b = JSON.parse(e.newValue); } catch (er) { return; }
+  if (!isObj(b)) return;
+  if (sets) setsFromOther(b);
+  else if (gid) { if (gid === GR.id) grFromOther(b); else jdSync(gid, b); }
+  else {
+    CLASS.count = Math.max(0, Math.min(60, b.count | 0)); CLASS.except = parseNos((b.except || []).join(','));
+    // 새 번호의 행특 칸은 바꾼 창이 만들어 저장하므로 그것을 받은 뒤에
+    clearTimeout(otherClassT); otherClassT = setTimeout(() => onClassChange('load'), 900);
+  }
+});
+// 창을 닫거나 새로 고치거나 다른 창으로 가면 미뤄 둔 저장(0.3~0.6초)을 바로 씀 — 다른 메뉴와 같게(core/shell.js flushAll)
+const flushNow = () => {
+  if (Store.mode !== 'local' || S.wiping) return;
+  // 다른 창에서 지운 전담 묶음(열 때 늘 걸어 두는 저장)은 되살리지 않음
+  if (JD.t && JD.set && JD.kept === JD.set.id && !Store.lsGet('ssam:jd:' + JD.set.id, null)) { clearTimeout(JD.t); JD.t = null; }
+  window.SSAM.flush();
+};
+window.addEventListener('pagehide', flushNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
 try { const m = localStorage.getItem('ssam:mode'); if (m === 'hk' || m === 'gr' || m === 'cc') setMode(m); } catch (e) {}
 })();
