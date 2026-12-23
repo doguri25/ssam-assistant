@@ -6,6 +6,7 @@
 import { maskPersons } from '../../../core/chat-names.js';
 import { maskContacts } from '../../../core/privacy.js';
 import { normSentences, joinSentences, evidencePrompt } from '../../../core/evidence.js';
+import { PLAIN_RULE } from '../../../core/write-style.js';
 
 export const ONE_TAG = '[생기부 문장 하나]';
 const FIELD = { hk: '행동특성 및 종합의견', cc: '창의적 체험활동 특기사항', py: '교과학습발달상황(교과 평어)' };
@@ -25,7 +26,7 @@ export function sentencePrompt({ mode = 'fix', field = 'hk', text = '', sentence
     `[쓰기 규칙]`,
     `1. 마침표가 하나뿐인 한 문장으로 씁니다. ${ending(da)}`,
     `2. 학생 이름(가린 이름 ○○○ 포함)이나 '이 학생은' 같은 주어를 쓰지 않습니다.`,
-    `3. 근거 목록에 있는 사실만 쓰고 지어내지 않습니다. 학교 밖 대회 수상, 자격증, 사교육, 가족의 직업·형편, 기관·상호 이름은 쓰지 않습니다.`,
+    `3. 근거 목록에 있는 사실만 쓰고 지어내지 않습니다. 학교 밖 대회 수상, 자격증, 사교육, 가족의 직업·형편, 기관·상호 이름은 쓰지 않습니다.${field === 'py' ? ' ' + PLAIN_RULE : ''}`,
     `4. 단정적인 부정 표현은 쓰지 않고, 노력하는 모습과 성장이 드러나게 씁니다. 글의 다른 문장과 표현이 겹치지 않게 씁니다.`,
     `5. 기댄 근거 번호를 src에 적습니다.`,
     ``,

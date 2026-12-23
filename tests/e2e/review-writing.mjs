@@ -8,7 +8,7 @@ const { page, url, errors } = t;
 await page.clock.setFixedTime(new Date('2026-10-29T09:00:00'));
 await page.addInitScript(() => {
   if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true }));
-  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { writing: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } } } }));
+  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { writing: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } } } }));
   if (!localStorage.getItem('ssam:hk')) localStorage.setItem('ssam:hk', JSON.stringify({ settings: {}, students: [{ id: 'a', no: 1, label: '', memo: '우유 당번을 성실히 함', done: 0, results: [] }] }));
 });
 const calls = [];
@@ -51,7 +51,7 @@ await run('review-writing', [
     await page.click('#pane [data-act="genUnit"]');
     await until(async () => reviews().filter(r => r.prompt.includes('교과 평어')).length >= 20);
     const py = reviews().filter(r => r.prompt.includes('교과 평어'));
-    assert(py.every(r => r.model === 'claude-opus-5-5' && r.prompt.includes('[4국05-02]')), '모델·성취기준');
+    assert(py.every(r => r.model === 'claude-opus-5-6' && r.prompt.includes('[4국05-02]')), '모델·성취기준');
     assert(py.every(r => !/^11\. /m.test(r.prompt)), '11개 이상');
     assert(calls.filter(c => c.head !== '[문장 검토]').every(c => c.model === 'claude-haiku-5-5'), '메인 모델');
     await until(async () => await page.locator('#listBox .rv-op').count() === 5);

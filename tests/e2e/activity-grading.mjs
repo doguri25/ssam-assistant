@@ -113,7 +113,7 @@ await run('activity-grading', [
   }],
   ['검토 켬: 다시 채점하면 노란 칸이 있는 학생만 [활동지 검토]', async () => {
     teacherPage = false; wrongAt = 3; // 3번째 학생은 고친 칸이 없음
-    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } } } })));
+    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } } } })));
     await page.reload(); await page.waitForTimeout(400);
     await page.click('nav.app-side [data-menu-go="evaluate"]'); await page.click('#menuTabs [data-tab="activity"]');
     await page.click(`${P} [data-ac-open="acT1"]`);
@@ -127,7 +127,7 @@ await run('activity-grading', [
     const rv = calls.filter(c => c.head === '[활동지 검토]');
     // 문항과 기준은 전체(공통·캐시), 먼저 채점한 결과(다시 볼 칸)는 노란 칸 [1]만
     const done = (rv[0] && rv[0].prompt.split('[먼저 채점한 결과]')[1]) || '';
-    assert(rv.length === 1 && rv[0].model === 'claude-opus-5-5' && done.includes('[1]') && !done.includes('[4]'), rv.map(c => c.prompt.slice(-120)).join(' | '));
+    assert(rv.length === 1 && rv[0].model === 'claude-opus-5-6' && done.includes('[1]') && !done.includes('[4]'), rv.map(c => c.prompt.slice(-120)).join(' | '));
   }],
   ['키 오류(401)면 채점을 멈추고 알림', async () => {
     fail = true;

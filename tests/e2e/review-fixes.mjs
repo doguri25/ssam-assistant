@@ -6,7 +6,7 @@ const t = await open();
 const { page, url, errors } = t;
 await page.addInitScript(() => {
   if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true }));
-  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { writing: { main: null, reviewOn: false, review: { engine: 'claude', model: 'claude-opus-5-5' } } } }));
+  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { writing: { main: null, reviewOn: false, review: { engine: 'claude', model: 'claude-opus-5-6' } } } }));
   if (!localStorage.getItem('ssam:hk')) localStorage.setItem('ssam:hk', JSON.stringify({ settings: {}, students: [{ id: 'a', no: 1, label: '', memo: '우유 당번을 성실히 함', done: 0, results: [] }] }));
 });
 const calls = [];

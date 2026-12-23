@@ -7,12 +7,12 @@ import { isYearKey } from '../../web/core/years.js';
 
 function mem() { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
 store.useStorage(mem());
-const OPUS = { engine: 'claude', model: 'claude-opus-5-5' };
+const OPUS = { engine: 'claude', model: 'claude-opus-5-6' };
 const GEM = { engine: 'gemini', model: 'gemini-3.8-flash' };
 const env = (over = {}) => ({
   engine: 'claude',
   keys: { claude: true, gemini: false, openai: true, upstage: false },
-  models: { claude: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'], gemini: ['gemini-3.8-flash'], openai: ['gpt-6-luna'], upstage: ['solar-pro3'] },
+  models: { claude: ['claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-6'], gemini: ['gemini-3.8-flash'], openai: ['gpt-6-luna'], upstage: ['solar-pro3'] },
   ...over
 });
 
@@ -58,7 +58,7 @@ test('setTaskRole·setDefaultReview 저장, resetRoles는 모두 기본', () => 
   let r = getRoles();
   assert.deepEqual(r.tasks.grade, { main: OPUS, reviewOn: true, review: null });
   assert.deepEqual(r.review, GEM);
-  assert.equal(store.get('ai-roles').tasks.grade.main.model, 'claude-opus-5-5');
+  assert.equal(store.get('ai-roles').tasks.grade.main.model, 'claude-opus-5-6');
   resetRoles();
   r = getRoles();
   assert.equal(r.review, null);
@@ -115,8 +115,8 @@ test('모르는 업무·역할 → null', () => {
 });
 
 test('aiLabel: 회사 모델이름', () => {
-  const e = env({ labels: { claude: 'Claude', gemini: 'Gemini' }, modelLabels: { 'claude-opus-5-5': 'Claude Opus 5.5 · 가장 꼼꼼' } });
-  assert.equal(aiLabel(OPUS, e), 'Claude Opus 5.5');
+  const e = env({ labels: { claude: 'Claude', gemini: 'Gemini' }, modelLabels: { 'claude-opus-5-6': 'Claude Opus 5.6 · 가장 꼼꼼' } });
+  assert.equal(aiLabel(OPUS, e), 'Claude Opus 5.6');
   assert.equal(aiLabel({ engine: 'claude', model: 'claude-new-9' }, e), 'Claude claude-new-9');
   assert.equal(aiLabel(null, e), '');
 });
@@ -126,25 +126,25 @@ test('ai-roles는 학년도와 상관없음', () => {
 });
 
 test('AI 줄 글: 기본·업무 AI·검토 끔/켬·검토 AI 없음·키 없음·Claude 계정', () => {
-  const e = env({ current: { engine: 'claude', model: 'claude-sonnet-5-5' }, labels: { claude: 'Claude', gemini: 'Gemini', openai: 'GPT' }, modelLabels: { 'claude-sonnet-5-5': 'Claude Sonnet 5.5 · 추천', 'claude-opus-5-5': 'Claude Opus 5.5 · 가장 꼼꼼', 'gemini-3.8-flash': 'Gemini 3.8 Flash · 추천' } });
+  const e = env({ current: { engine: 'claude', model: 'claude-sonnet-5-6' }, labels: { claude: 'Claude', gemini: 'Gemini', openai: 'GPT' }, modelLabels: { 'claude-sonnet-5-6': 'Claude Sonnet 5.6 · 추천', 'claude-opus-5-6': 'Claude Opus 5.6 · 가장 꼼꼼', 'gemini-3.8-flash': 'Gemini 3.8 Flash · 추천' } });
   resetRoles();
-  assert.equal(rowText('grade', e), 'AI: Claude Sonnet 5.5 · 검토 끔');
+  assert.equal(rowText('grade', e), 'AI: Claude Sonnet 5.6 · 검토 끔');
   setTaskRole('grade', { main: OPUS, reviewOn: true, review: OPUS });
-  assert.equal(rowText('grade', e), 'AI: Claude Opus 5.5 · 검토: Claude Opus 5.5');
+  assert.equal(rowText('grade', e), 'AI: Claude Opus 5.6 · 검토: Claude Opus 5.6');
   setTaskRole('grade', { review: null });
-  assert.equal(rowText('grade', e), 'AI: Claude Opus 5.5 · 검토: 검토 AI를 골라 주세요');
+  assert.equal(rowText('grade', e), 'AI: Claude Opus 5.6 · 검토: 검토 AI를 골라 주세요');
   setTaskRole('grade', { main: GEM, reviewOn: false });
-  assert.equal(rowText('grade', e), 'AI: Claude Sonnet 5.5 (키가 없어 기본 AI로) · 검토 끔');
+  assert.equal(rowText('grade', e), 'AI: Claude Sonnet 5.6 (키가 없어 기본 AI로) · 검토 끔');
   assert.equal(rowText('grade', { ...e, engine: 'account' }), 'AI: Claude 계정 하나로');
   setTaskRole('grade', { main: { engine: 'claude', model: 'claude-old-1' } });
-  assert.equal(rowText('grade', e), 'AI: Claude Sonnet 5.5 (쓸 수 없는 모델이라 기본 AI로) · 검토 끔');
+  assert.equal(rowText('grade', e), 'AI: Claude Sonnet 5.6 (쓸 수 없는 모델이라 기본 AI로) · 검토 끔');
 });
 
 test('고를 수 있는 AI: 키를 넣은 회사의 모델만, 값은 engine|model', () => {
   const o = aiOptions(env({ labels: { claude: 'Claude', openai: 'GPT' }, modelLabels: {} }));
   assert.ok(o.every(x => /^(claude|openai)\|/.test(x.value)), JSON.stringify(o));
-  assert.ok(o.some(x => x.value === 'claude|claude-opus-5-5'));
-  assert.deepEqual(aiFromValue('claude|claude-opus-5-5'), OPUS);
+  assert.ok(o.some(x => x.value === 'claude|claude-opus-5-6'));
+  assert.deepEqual(aiFromValue('claude|claude-opus-5-6'), OPUS);
   assert.equal(aiFromValue(''), null);
   assert.equal(aiFromValue('zzz|x'), null);
 });

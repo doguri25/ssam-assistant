@@ -16,6 +16,13 @@ export const STYLE_RULES = ['[글쓰기 원칙] 사람이 쓴 자연스러운 �
   '- 「~가 아니라 ~다」 대구를 되풀이하지 말고 담백한 평서문으로',
   '- 끝맺음 꼴(~함·~습니다 등)과 답의 형식(JSON 등)은 위에서 요청한 대로'].join('\n');
 
+/* 교과 평어의 말투(선생님 요청 2026-12-23: 「너무 이상적인 수업 상황을 상정하여 작성되는데 좀 더 평범하고 여러군데 쓰일 수 있는 말로」).
+   AI가 없는 모둠 토의·발표회·창의적 적용을 지어내 그 학생에게만 맞는 글이 되지 않게 — 교과 평어(문장 모음·평가지 채점·단원평가)에만 씀.
+   글쓰기 원칙(STYLE_RULES)의 「구체적인 까닭」보다 앞섬을 글에 밝힘 */
+export const PLAIN_RULE = "어느 반 어느 수업에나 맞는 평범하고 쉬운 말로 씁니다. 성취기준·평가요소에 나온 지식·기능을 '알고', '이해하고', '구별하여', '바르게', '알맞게' 같은 수수한 말로 풀어 씁니다."
+  + " 평가 정보에 없는 활동(모둠 토의, 발표회, 역할놀이, 실험, 조사, 전시 등)·상황·자료·작품 이름은 지어내지 않고, 친구를 이끌거나 생활 속에서 실천했다는 이야기, '창의적으로', '깊이 있게', '주도적으로', '탁월하게' 같은 말도 평가 정보에 있을 때만 씁니다."
+  + " (이렇게 쓰지 않음: '모둠 토의를 이끌며 여러 해결 방법을 창의적으로 제안하고 생활 속 문제에 주도적으로 적용함.' → 이렇게 씀: '문제를 해결하는 방법을 알고 풀이 과정을 알맞게 설명함.') 글쓰기 원칙에 구체적으로 쓰라는 말이 있어도 이 규칙이 먼저입니다.";
+
 /* 글을 쓰는 업무면 원칙을 붙임(이미 붙었으면 그대로) */
 export function withStyle(prompt, task) {
   const p = String(prompt == null ? '' : prompt);
@@ -37,4 +44,4 @@ export function tidyKo(text) {
   return s;
 }
 
-if (typeof globalThis !== 'undefined') globalThis.SSAM_STYLE = { WRITE_TASKS, STYLE_RULES, withStyle, tidyKo };
+if (typeof globalThis !== 'undefined') globalThis.SSAM_STYLE = { WRITE_TASKS, STYLE_RULES, PLAIN_RULE, withStyle, tidyKo };

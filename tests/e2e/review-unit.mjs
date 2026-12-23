@@ -9,7 +9,7 @@ const { page, url, errors } = t;
 await page.clock.setFixedTime(new Date('2026-10-29T09:00:00'));
 await page.addInitScript(() => {
   if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true }));
-  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } } } }));
+  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } } } }));
 });
 const ANS = ['(2)', '③', '㉯', '민수', '②, ④', '(1)-②, (2)-①', '마을 도서관', '⑤', '마을 도서관에서 잔치가 열린다.', '가고 싶다. 친구와 책을 고를 수 있다.'];
 const calls = [];
@@ -67,7 +67,7 @@ await run('review-unit', [
     await until(async () => reviews().length >= 2 && (await T(A)).students.every(s => s.no === 2 || Object.values(s.items).some(c => c.rv)));
     assert(mains().length === 3 && mains().every(c => c.model === 'claude-haiku-5-5'), mains().map(c => c.model).join(','));
     const rv = reviews();
-    assert(rv.length === 2 && rv.every(c => c.model === 'claude-opus-5-5' && c.images === 1), JSON.stringify(rv.map(c => [c.no, c.model, c.images])));
+    assert(rv.length === 2 && rv.every(c => c.model === 'claude-opus-5-6' && c.images === 1), JSON.stringify(rv.map(c => [c.no, c.model, c.images])));
     assert(rv.map(c => c.no).sort().join(',') === '1,3', '검토한 학생: ' + rv.map(c => c.no).join(','));
     const r1 = rv.find(c => c.no === 1).prompt;
     // 정답표는 전체(학생마다 같은 공통 부분·캐시), 다시 볼 문항은 끝에 그 문항만

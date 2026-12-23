@@ -5,6 +5,7 @@ import { ITEM_TYPES, studentTotal } from './unit-grade.js';
 import { makeTitle, LEVEL_NAME, itemName } from './unit-model.js';
 import { redoKind } from './unit-redo.js';
 import { evidenceList, evidencePrompt, EVIDENCE_RULE, normSentences, joinSentences } from '../../../core/evidence.js';
+import { PLAIN_RULE } from '../../../core/write-style.js';
 import { aiMeta, aiText } from '../make-scope.js';
 
 const TYPE_NAME = Object.fromEntries(ITEM_TYPES);
@@ -137,7 +138,8 @@ export function pyeongeoPrompt(subject, list) {
     ...list.map(s => `- ${s.no}번 | 수준 ${LEVEL_NAME[s.level] || s.level} | 잘한 것: ${s.good.join(', ') || '없음'} | 보완할 것: ${s.weak.join(', ') || '없음'}\n${evidencePrompt(s.ev || [], '  ')}`),
     '', '[규칙]',
     '- 1~2문장, 80~150자. 끝맺음은 「~함.」「~임.」처럼 씁니다.',
-    '- 학생 이름·대명사·점수를 쓰지 않습니다. 잘한 것은 구체적으로, 보완할 것은 「~하면 더 나아질 것임」처럼 성장 중심으로 씁니다.',
+    '- 학생 이름·대명사·점수를 쓰지 않습니다. 잘한 것은 평가 내용의 이름을 살려, 보완할 것은 「~하면 더 나아질 것임」처럼 성장 중심으로 씁니다.',
+    `- ${PLAIN_RULE}`,
     '- 수준이 같아도 학생마다 다른 문장으로 씁니다.',
     `- ${EVIDENCE_RULE} 근거 번호는 그 학생 줄 아래 [근거 목록]의 번호입니다.`,
     '', '[출력] JSON 하나만 출력합니다. 학생마다 평어 문장을 sentences에 차례대로 나눠 담습니다.',

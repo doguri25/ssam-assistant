@@ -10,8 +10,8 @@ const calls = [];
 let reply = () => ({ text: '{"items":[]}' });
 globalThis.window = { SSAM: { ai: {
   generate: async (prompt, o) => { calls.push({ prompt, o }); return reply(prompt, o); },
-  providers: () => [{ id: 'claude', name: 'Claude', label: 'Claude API', models: [['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-opus-5-5', 'Claude Opus 5.5']], hasKey: true }, { id: 'gemini', name: 'Gemini', label: 'Gemini API', models: [['gemini-3.8-flash', 'Gemini 3.8 Flash']], hasKey: false }],
-  current: () => ({ engine: 'claude', model: 'claude-sonnet-5-5' }),
+  providers: () => [{ id: 'claude', name: 'Claude', label: 'Claude API', models: [['claude-sonnet-5-6', 'Claude Sonnet 5.6'], ['claude-opus-5-6', 'Claude Opus 5.6']], hasKey: true }, { id: 'gemini', name: 'Gemini', label: 'Gemini API', models: [['gemini-3.8-flash', 'Gemini 3.8 Flash']], hasKey: false }],
+  current: () => ({ engine: 'claude', model: 'claude-sonnet-5-6' }),
   engineReady: () => true, errMsg: c => c
 } } };
 const R = await import('../../web/core/ai-review.js');
@@ -129,11 +129,11 @@ test('검토 AI 부르기: 꺼져 있으면 null(부르지 않음), 켜면 그 A
   calls.length = 0;
   assert.equal(await R.reviewJSON('grade', '[채점 검토] x'), null);
   assert.equal(calls.length, 0);
-  setTaskRole('grade', { reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } });
+  setTaskRole('grade', { reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } });
   reply = () => ({ text: '{"items":[{"no":1}]}' });
   const v = await R.reviewJSON('grade', '[채점 검토] x', { images: [{ mime: 'image/png', b64: 'AA' }], valid: x => Array.isArray(x.items) });
   assert.deepEqual(v, { items: [{ no: 1 }] });
-  assert.deepEqual(calls[0].o.use, { engine: 'claude', model: 'claude-opus-5-5' });
+  assert.deepEqual(calls[0].o.use, { engine: 'claude', model: 'claude-opus-5-6' });
   assert.equal(calls[0].o.images.length, 1);
   reply = () => { throw { code: 'auth' }; };
   assert.deepEqual(await R.reviewJSON('grade', 'x'), { error: 'auth' });
@@ -148,7 +148,7 @@ test('문장 검토 묶음: 10개씩 나눠 부르고 번호는 전체 차례로
   calls.length = 0;
   assert.equal(await R.reviewTexts('pyeongeo', '정보', ['a', 'b']), null);
   assert.equal(calls.length, 0);
-  setTaskRole('writing', { reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } });
+  setTaskRole('writing', { reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } });
   reply = p => ({ text: JSON.stringify({ items: [{ i: 2, problem: 'p', fix: 'f' + (p.includes('11. ') ? 'x' : (p.match(/^\d+\. (t\d+)/m) || [])[1]) }] }) });
   const texts = Array.from({ length: 12 }, (_, i) => `t${i + 1}`);
   const v = await R.reviewTexts('pyeongeo', '정보', texts);

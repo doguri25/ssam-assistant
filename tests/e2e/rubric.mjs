@@ -40,7 +40,7 @@ await mockClaude(page, async ({ prompt, body }) => {
   if (prompt.startsWith('[문장 검토]')) return '{"items":[]}';
   // 평가지 채점: 기준표가 있으면 99점(기준 점수 70 + 4를 넘음)·요소 모두 중(이름 「중」으로도). 검토 AI(Opus)는 99점·모두 하(기준 점수 40)
   if (prompt.includes('수행평가를 채점하는')) {
-    if (reviewLow && body.model === 'claude-opus-5-5') return JSON.stringify({ score: 99, summary: '식을 세워 곱셈을 함.', evidence: [], strengths: '-', improve: '-', unreadable: false,
+    if (reviewLow && body.model === 'claude-opus-5-6') return JSON.stringify({ score: 99, summary: '식을 세워 곱셈을 함.', evidence: [], strengths: '-', improve: '-', unreadable: false,
       rubric: [{ name: '곱셈 원리 이해', level: 'low' }, { name: '풀이 과정', level: 'low' }, { name: '까닭 설명', level: '하' }] });
     grPrompts.push(prompt);
     if (grGate) await grGate;
@@ -572,7 +572,7 @@ await run('rubric', [
     assert(!(await page.textContent('#grSetup')).includes('바뀐 기준표는 새 채점부터'), '알림 없음');
   }],
   ['검토 AI도 기준표로: 검토 답(99점·모두 하)은 기준 점수 40 +4 = 44로 잘려 두 의견 → [검토 점수 쓰기]면 점수·요소별 수준·기준 점수가 검토 것으로(결과 줄 「… 하」)', async () => {
-    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } } } })));
+    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } } } })));
     reviewLow = true;
     await page.clock.setFixedTime(new Date('2026-11-16T12:00:00'));
     const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#grDrop')]);

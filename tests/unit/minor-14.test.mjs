@@ -12,8 +12,8 @@ import { oneshotPrompt, confirmChips } from '../../web/menus/purchase/oneshot.js
 function mem() { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
 store.useStorage(mem());
 const item = (name, qty, price) => ({ name, spec: '', unit: '', qty: String(qty), price: String(price), vendor: '' });
-const env = { engine: 'claude', keys: { claude: true }, models: { claude: ['claude-opus-5-5'] }, labels: { claude: 'Claude' } };
-const OPUS = { engine: 'claude', model: 'claude-opus-5-5' };
+const env = { engine: 'claude', keys: { claude: true }, models: { claude: ['claude-opus-5-6'] }, labels: { claude: 'Claude' } };
+const OPUS = { engine: 'claude', model: 'claude-opus-5-6' };
 
 test('쪽지 날짜: 「11-12~11-13」·「2026-11-12~2026-11-13」 기간은 시작·끝으로, 끝이 앞서면 버림', () => {
   assert.deepEqual(normMessage({ when: [{ date: '2026-11-12~2026-11-13', time: '' }] }).when, [{ date: '2026-11-12', end: '2026-11-13', time: '', note: '' }]);
@@ -58,7 +58,7 @@ test('쪽지는 검토 AI가 없음: 켜도 검토 안 하고, AI 줄에 「검�
   assert.equal(hasReview('purchase'), true);
   setTaskRole('message', { main: OPUS, reviewOn: true, review: OPUS });
   assert.equal(pick('message', 'review', env), null);
-  assert.equal(rowText('message', env), 'AI: Claude claude-opus-5-5');
+  assert.equal(rowText('message', env), 'AI: Claude claude-opus-5-6');
   setTaskRole('purchase', { reviewOn: true, review: OPUS });
   assert.ok(pick('purchase', 'review', env), '품의 검토는 그대로');
 });

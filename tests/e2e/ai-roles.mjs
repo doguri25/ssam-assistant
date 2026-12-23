@@ -28,7 +28,7 @@ await page.route('https://api.anthropic.com/**', async route => {
   const ev = [{ type: 'content_block_delta', delta: { type: 'text_delta', text: out } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' } }];
   await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: ev.map(e => 'data: ' + JSON.stringify(e) + '\n\n').join('') }).catch(() => {});
 });
-const OPUS = { engine: 'claude', model: 'claude-opus-5-5' }, HAIKU = { engine: 'claude', model: 'claude-haiku-5-5' };
+const OPUS = { engine: 'claude', model: 'claude-opus-5-6' }, HAIKU = { engine: 'claude', model: 'claude-haiku-5-5' };
 const setRoles = r => page.evaluate(r => localStorage.setItem('ssam:ai-roles', JSON.stringify(r)), r);
 const V = 'section[data-menu="evaluate"] .unit-box';
 await page.goto(url);
@@ -40,25 +40,25 @@ await run('ai-roles', [
   ['정하지 않으면 모든 업무가 기본 AI(Sonnet)', async () => {
     calls.length = 0;
     const m = await page.evaluate(async () => { const ai = await import('./core/ai.js'); await ai.generate('[시험] 하나', { task: 'grade' }); await ai.generate('[시험] 둘'); return 1; });
-    assert(m && calls.length === 2 && calls.every(c => c.model === 'claude-sonnet-5-5'), JSON.stringify(calls.map(c => c.model)));
+    assert(m && calls.length === 2 && calls.every(c => c.model === 'claude-sonnet-5-6'), JSON.stringify(calls.map(c => c.model)));
   }],
   ['채점에 Opus를 정하면 task:grade 요청만 Opus, 다른 업무·task 없음은 기본', async () => {
     await setRoles({ review: null, tasks: { grade: { main: OPUS, reviewOn: false, review: null } } });
     calls.length = 0;
     await page.evaluate(async () => { const ai = await import('./core/ai.js'); await ai.generate('[시험] 채점', { task: 'grade' }); await ai.generate('[시험] 계획', { task: 'plan' }); await ai.generate('[시험] 없음'); });
-    assert(calls.map(c => c.model).join(',') === 'claude-opus-5-5,claude-sonnet-5-5,claude-sonnet-5-5', calls.map(c => c.model).join(','));
+    assert(calls.map(c => c.model).join(',') === 'claude-opus-5-6,claude-sonnet-5-6,claude-sonnet-5-6', calls.map(c => c.model).join(','));
   }],
   ['검토 역할: 검토를 켜고 검토 AI를 정하면 role:review는 그 모델, use를 주면 그 모델', async () => {
     await setRoles({ review: HAIKU, tasks: { grade: { main: null, reviewOn: true, review: null } } });
     calls.length = 0;
-    await page.evaluate(async () => { const ai = await import('./core/ai.js'); await ai.generate('[시험] 검토', { task: 'grade', role: 'review' }); await ai.generate('[시험] use', { use: { engine: 'claude', model: 'claude-opus-5-5' } }); });
-    assert(calls.map(c => c.model).join(',') === 'claude-haiku-5-5,claude-opus-5-5', calls.map(c => c.model).join(','));
+    await page.evaluate(async () => { const ai = await import('./core/ai.js'); await ai.generate('[시험] 검토', { task: 'grade', role: 'review' }); await ai.generate('[시험] use', { use: { engine: 'claude', model: 'claude-opus-5-6' } }); });
+    assert(calls.map(c => c.model).join(',') === 'claude-haiku-5-5,claude-opus-5-6', calls.map(c => c.model).join(','));
   }],
   ['SSAM.ai.providers·current: 키 있는 회사만 hasKey, 키 값은 없음', async () => {
     const p = await page.evaluate(() => ({ list: window.SSAM.ai.providers(), cur: window.SSAM.ai.current() }));
-    assert(p.cur.engine === 'claude' && p.cur.model === 'claude-sonnet-5-5', JSON.stringify(p.cur));
+    assert(p.cur.engine === 'claude' && p.cur.model === 'claude-sonnet-5-6', JSON.stringify(p.cur));
     const c = p.list.find(x => x.id === 'claude'), g = p.list.find(x => x.id === 'gemini');
-    assert(c.hasKey && !g.hasKey && c.models.some(m => m[0] === 'claude-opus-5-5'), JSON.stringify(p.list).slice(0, 200));
+    assert(c.hasKey && !g.hasKey && c.models.some(m => m[0] === 'claude-opus-5-6'), JSON.stringify(p.list).slice(0, 200));
     assert(!JSON.stringify(p).includes('sk-test'), '키 값이 나옴');
   }],
   ['단원평가 피드백(notes)에 Haiku, 채점에 Opus → 피드백 요청은 Haiku', async () => {
@@ -95,7 +95,7 @@ await run('ai-roles', [
     await setRoles({ review: null, tasks: { grade: { main: { engine: 'gemini', model: 'gemini-3.8-flash' } } } });
     calls.length = 0;
     await page.evaluate(async () => { const ai = await import('./core/ai.js'); await ai.generate('[시험] 채점', { task: 'grade' }); });
-    assert(calls.length === 1 && calls[0].model === 'claude-sonnet-5-5', calls.map(c => c.model).join(','));
+    assert(calls.length === 1 && calls[0].model === 'claude-sonnet-5-6', calls.map(c => c.model).join(','));
   }],
   ['다른 회사(GPT)로 부른 오류는 그 회사 이름으로 안내', async () => {
     await page.route('https://api.openai.com/**', r => r.fulfill({ status: 401, body: JSON.stringify({ error: { message: 'bad key' } }) }));
@@ -105,7 +105,7 @@ await run('ai-roles', [
     const msg = await page.evaluate(async () => { const ai = await import('./core/ai.js'); try { await ai.generate('[시험] 채점', { task: 'grade' }); return 'no error'; } catch (e) { return ai.errorMessage(e.code, e); } });
     assert(msg.includes('GPT API') && !msg.includes('Claude'), msg);
   }],
-  ['AI 줄: 단원평가 3단계에 「AI: Claude Sonnet 5.5 · 검토 끔」', async () => {
+  ['AI 줄: 단원평가 3단계에 「AI: Claude Sonnet 5.6 · 검토 끔」', async () => {
     await page.evaluate(() => { localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true })); localStorage.removeItem('ssam:ai-roles'); });
     await page.reload(); await page.waitForTimeout(500);
     await page.click('nav.app-side [data-menu-go="evaluate"]'); await page.click('#menuTabs [data-tab="unit"]');
@@ -114,30 +114,30 @@ await run('ai-roles', [
     await page.click(`${V} .steps [data-step="3"]`);
     await page.waitForSelector(`${V} [data-ai-row="grade"] .ai-row-t`);
     const txt = (await page.textContent(`${V} [data-ai-row="grade"] .ai-row-t`)).trim();
-    assert(txt === 'AI: Claude Sonnet 5.5 · 검토 끔', txt);
+    assert(txt === 'AI: Claude Sonnet 5.6 · 검토 끔', txt);
   }],
   ['[바꾸기] → 키 있는 회사 모델만, Opus·검토 켬·검토 Opus → 사용량 안내 → 저장하면 줄이 바뀜', async () => {
     await page.click(`${V} [data-ai-edit="grade"]`);
     await page.waitForSelector('#aiRoleSheet #arMain');
     const vals = await page.$$eval('#arMain option', os => os.map(o => o.value));
-    assert(vals[0] === '' && vals.includes('claude|claude-opus-5-5') && !vals.some(v => v.startsWith('gemini')), vals.join(','));
-    await page.selectOption('#arMain', 'claude|claude-opus-5-5');
+    assert(vals[0] === '' && vals.includes('claude|claude-opus-5-6') && !vals.some(v => v.startsWith('gemini')), vals.join(','));
+    await page.selectOption('#arMain', 'claude|claude-opus-5-6');
     await page.check('#arReviewOn');
-    await page.selectOption('#arReview', 'claude|claude-opus-5-5');
+    await page.selectOption('#arReview', 'claude|claude-opus-5-6');
     assert((await page.textContent('#arNote')).includes('1.2~1.5배'), await page.textContent('#arNote'));
     await page.click('#arSave');
     await page.waitForFunction(() => document.querySelector('.unit-box [data-ai-row="grade"] .ai-row-t').textContent.includes('검토: Claude Opus'));
     const txt = (await page.textContent(`${V} [data-ai-row="grade"] .ai-row-t`)).trim();
-    assert(txt === 'AI: Claude Opus 5.5 · 검토: Claude Opus 5.5', txt);
+    assert(txt === 'AI: Claude Opus 5.6 · 검토: Claude Opus 5.6', txt);
     const r = await page.evaluate(() => JSON.parse(localStorage.getItem('ssam:ai-roles')));
-    assert(r.tasks.grade.main.model === 'claude-opus-5-5' && r.tasks.grade.reviewOn === true, JSON.stringify(r));
+    assert(r.tasks.grade.main.model === 'claude-opus-5-6' && r.tasks.grade.reviewOn === true, JSON.stringify(r));
   }],
   ['같은 업무(채점)인 평가지 채점 화면의 AI 줄도 같은 글, 피드백 줄은 기본', async () => {
     const fb = await page.evaluate(() => { const x = document.querySelector('[data-ai-row="notes"] .ai-row-t'); return x ? x.textContent : ''; });
     await recTab(page, 'gr');
     await page.waitForSelector('#grSetup [data-ai-row="grade"] .ai-row-t');
     const txt = (await page.textContent('#grSetup [data-ai-row="grade"] .ai-row-t')).trim();
-    assert(txt === 'AI: Claude Opus 5.5 · 검토: Claude Opus 5.5', txt);
+    assert(txt === 'AI: Claude Opus 5.6 · 검토: Claude Opus 5.6', txt);
     // 평가지 채점 탭은 AI 줄 하나(이 탭의 평어도 채점 AI로 씀)
     assert(await page.locator('#grSetup [data-ai-row]').count() === 1, '평가지 채점 탭의 AI 줄이 둘');
     assert(!fb || fb.includes('검토 끔'), fb);
@@ -149,7 +149,7 @@ await run('ai-roles', [
     await page.waitForFunction(() => (JSON.parse(localStorage.getItem('ssam:ai-roles')).review || {}).model === 'claude-haiku-5-5');
     assert(await page.locator('#setRoleList li').count() === 11, '11줄');
     assert((await page.textContent('#setRoleList')).includes('품의'), '품의 줄');
-    assert((await page.textContent('#setRoleList')).includes('채점') && (await page.textContent('#setRoleList')).includes('검토: Claude Opus 5.5'), await page.textContent('#setRoleList'));
+    assert((await page.textContent('#setRoleList')).includes('채점') && (await page.textContent('#setRoleList')).includes('검토: Claude Opus 5.6'), await page.textContent('#setRoleList'));
     await page.click('[data-set="resetRoles"]');
     await page.waitForFunction(() => !(JSON.parse(localStorage.getItem('ssam:ai-roles')).tasks.grade.main));
     const r = await page.evaluate(() => JSON.parse(localStorage.getItem('ssam:ai-roles')));

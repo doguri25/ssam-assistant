@@ -126,21 +126,21 @@ await run('upstage', [
     await page.waitForFunction(s => document.querySelector(s).textContent.includes('키가 맞지 않아요'), S, { timeout: 8000 });
     chatStatus = 200;
   }],
-  ['업스테이지가 막은 옛 모델(solar-pro3·solar-mini)을 저장해 두었으면 Solar Pro 4로 부르고, 모델 고르기에 옛 모델이 없음', async () => {
-    for (const old of ['solar-pro3', 'solar-mini']) {
+  ['업스테이지가 막은 옛 모델(solar-pro3·solar-pro2·solar-mini)을 저장해 두었으면 이어받은 모델로 부르고, 모델 고르기에 옛 모델이 없음', async () => {
+    for (const [old, now] of [['solar-pro3', 'solar-pro4'], ['solar-pro2', 'solar-pro4'], ['solar-mini', 'solar-mini-4-5']]) {
       await page.evaluate(m => { const e = JSON.parse(localStorage.getItem('ssam:engine')); e.models = { ...(e.models || {}), upstage: m }; localStorage.setItem('ssam:engine', JSON.stringify(e)); }, old);
       await page.reload(); await page.waitForTimeout(500);
       await page.click('nav.app-side [data-menu-go="settings"]'); await page.click('#menuTabs [data-tab="ai"]');
       lastChat = null;
       await page.click(`${S} [data-set="testAi"]`);
       await page.waitForFunction(s => document.querySelector(s).textContent.includes('연결됐어요'), S, { timeout: 8000 });
-      assert(lastChat && lastChat.body.model === 'solar-pro4', `${old} → ${lastChat && lastChat.body.model}`);
+      assert(lastChat && lastChat.body.model === now, `${old} → ${lastChat && lastChat.body.model}`);
     }
     await page.click(`${S} [data-set="openAi"]`);
     await page.click('#engSeg [data-e="upstage"]');
     const opts = await page.$$eval('#apiModel option', os => os.map(o => o.value));
     await page.click('#sheetRoot [data-close]');
-    assert(opts[0] === 'solar-pro4' && opts.includes('solar-pro2') && !opts.includes('solar-pro3') && !opts.includes('solar-mini'), opts.join(','));
+    assert(opts[0] === 'solar-pro4' && opts.includes('solar-mini-4-5') && !['solar-pro2', 'solar-pro3', 'solar-mini'].some(m => opts.includes(m)), opts.join(','));
   }],
   ['페이지 오류 없음', async () => {
     // 일부러 돌려준 400·401·429·500 응답 기록은 뺌

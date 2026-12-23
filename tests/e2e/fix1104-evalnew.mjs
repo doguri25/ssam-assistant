@@ -168,7 +168,7 @@ await run('fix1104-evalnew', only([
       if (head === '[활동지 검토]') { await sleep(4000); return JSON.stringify({ items: [{ no: 1, mark: 'x', why: '' }] }); }
       return head === '[쪽 나누기]' ? JSON.stringify({ pages: [] }) : head === '[활동지 채점]' ? graded({ no: 1, read: '②', mark: 'o', why: '', sure: true }) : '{}';
     };
-    await seed([mkAct('acS', '검토 멈추기')], { roles: { review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } } } } });
+    await seed([mkAct('acS', '검토 멈추기')], { roles: { review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } } } } });
     await openAct('acS');
     await upload(await scans(1));
     await until(async () => (await getAct('acS')).students.length === 1);

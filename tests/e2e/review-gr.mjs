@@ -8,7 +8,7 @@ const t = await open();
 const { page, url, errors } = t;
 await page.addInitScript(() => {
   if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true }));
-  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } } } }));
+  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } } } }));
 });
 // 같은 쪽 그림 → 같은 학생. 처음 본 차례대로 92·75·74·40점(40점은 읽기 어려움). 검토는 75 → 90·74 → 95(다름), 40 → 45
 const MAIN = [92, 75, 74, 40], REVIEW = { 92: 92, 75: 90, 74: 95, 40: 45 };
@@ -25,7 +25,7 @@ await page.route('https://api.anthropic.com/**', async route => {
     const key = img.source.data.length + ':' + img.source.data.slice(-300);
     if (!seen.has(key)) seen.set(key, MAIN[seen.size]);
     main = seen.get(key);
-    const sc = body.model === 'claude-opus-5-5' ? REVIEW[main] : main;
+    const sc = body.model === 'claude-opus-5-6' ? REVIEW[main] : main;
     out = JSON.stringify({ score: sc, summary: `${sc}점 모습`, evidence: ['근거'], strengths: '꼼꼼함', improve: '검산', unreadable: main === 40 });
   } else if (prompt.startsWith('같은 수행평가를 본 학생')) {
     out = JSON.stringify([...prompt.matchAll(/^- (\d+)번 \| (\d+)점/gm)].map(m => ({ no: +m[1], score: +m[2] })));
@@ -34,7 +34,7 @@ await page.route('https://api.anthropic.com/**', async route => {
     const nos = [...prompt.matchAll(/"no": (\d+)/g)].map(m => +m[1]);
     out = JSON.stringify((nos.length ? nos : [1]).map(no => ({ no, text: `${no}번 학생이 수를 바르게 계산함.` })));
   }
-  calls.push({ model: body.model, review: body.model === 'claude-opus-5-5', main, head: prompt.slice(0, 20) });
+  calls.push({ model: body.model, review: body.model === 'claude-opus-5-6', main, head: prompt.slice(0, 20) });
   await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: [{ type: 'content_block_delta', delta: { type: 'text_delta', text: out } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' } }].map(e => 'data: ' + JSON.stringify(e) + '\n\n').join('') }).catch(() => {});
 });
 const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (!(await fn())) { if (Date.now() > end) throw new Error('시간 초과 · ' + calls.map(c => (c.review ? 'R' : '') + (c.main || c.head.slice(0, 4))).join(',')); await new Promise(r => setTimeout(r, 100)); } };

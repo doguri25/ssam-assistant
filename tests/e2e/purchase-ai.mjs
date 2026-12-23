@@ -7,7 +7,7 @@ const t = await open();
 const { page, url, errors } = t;
 // 품의 칸을 다루는 시험: [자세히 고치기]를 펼친 채로 (처음 화면은 purchase-oneshot.mjs)
 await page.addInitScript(() => { if (!localStorage.getItem('ssam:purchase:view')) localStorage.setItem('ssam:purchase:view', JSON.stringify('full')); });
-const HAIKU = { engine: 'claude', model: 'claude-haiku-5-5' }, OPUS = { engine: 'claude', model: 'claude-opus-5-5' };
+const HAIKU = { engine: 'claude', model: 'claude-haiku-5-5' }, OPUS = { engine: 'claude', model: 'claude-opus-5-6' };
 await page.addInitScript(() => {
   if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true }));
 });
@@ -61,7 +61,7 @@ await run('purchase-ai', [
     await draft();
     await until(async () => reviews().length === 1 && await page.locator(`${P} .rv-op`).count() === 2);
     const r = reviews()[0];
-    assert(r.model === 'claude-opus-5-5' && r.prompt.includes('3학년 1반 교실 물품 구입 30,000원') && r.prompt.includes('실험 재료') && r.prompt.includes('교실 물품을 30,000원에'), r.prompt.slice(0, 500));
+    assert(r.model === 'claude-opus-5-6' && r.prompt.includes('3학년 1반 교실 물품 구입 30,000원') && r.prompt.includes('실험 재료') && r.prompt.includes('교실 물품을 30,000원에'), r.prompt.slice(0, 500));
     assert(await page.locator(`${P} #pcRvTitle .rv-op`).count() === 1 && await page.locator(`${P} #pcRvIntro .rv-op`).count() === 1, '자리');
   }],
   ['첫 문장 [검토 안 쓰기] → 사유 첫 문장만 고친 문장으로(가~붙임 그대로, 고친 문장도 「다음과 같이」는 뺌), 의견 사라짐', async () => {
@@ -115,7 +115,7 @@ await run('purchase-ai', [
     assert((await page.textContent('#setRoleList li:nth-child(6)')).includes('쪽지'), '쪽지 줄');
     assert((await page.textContent('#setRoleList li:nth-child(7)')).includes('결과 보고'), '결과 보고 줄');
     const t5 = await page.textContent('#setRoleList li:nth-child(5)');
-    assert(t5.includes('품의') && t5.includes('Haiku') && t5.includes('검토: Claude Opus 5.5'), t5);
+    assert(t5.includes('품의') && t5.includes('Haiku') && t5.includes('검토: Claude Opus 5.6'), t5);
   }],
   ['페이지 오류 없음', async () => { const bad = errors.filter(e => !/status of 401/.test(e)); assert(bad.length === 0, bad.join(' | ')); }]
 ]);

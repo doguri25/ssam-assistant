@@ -14,7 +14,7 @@ import { getYears, snapshot, carryOver, makeBackup, parseBackup, prepYear, demoO
 import { switchYear, moveYear, switchError, getArchive, safeLS } from '../../core/year-switch.js';
 import { FULL_MSG, usage, get as sget, set as sset } from '../../core/store.js';
 import { getInboxSettings, setInboxSettings, registerInbox } from '../../core/inbox.js';
-import { TASKS, getRoles, setDefaultReview, resetRoles, rowText, aiOptions, aiValue, aiFromValue, providerEnv } from '../../core/ai-roles.js';
+import { TASKS, rolesNow, setDefaultReview, resetRoles, rowText, aiOptions, aiValue, aiFromValue, providerEnv } from '../../core/ai-roles.js';
 import * as aiLog from '../../core/ai-log.js';
 
 const SSAM = () => window.SSAM || {};
@@ -83,7 +83,7 @@ const card = (title, body) => `<section class="set-card"><h3>${title}</h3>${body
 function rolesCards() {
   const env = providerEnv();
   if (env.engine === 'account') return card('업무별 AI', '<p class="muted" style="margin:0">Claude 계정을 쓰는 동안에는 AI 하나로 모든 업무를 해요. 업무별 AI와 검토 AI는 API 키를 넣으면 쓸 수 있어요.</p>');
-  const r = getRoles(), cur = r.review && env.keys[r.review.engine] ? aiValue(r.review) : '';
+  const r = rolesNow(env), cur = r.review && env.keys[r.review.engine] ? aiValue(r.review) : '';
   const opts = aiOptions(env).map(o => `<option value="${esc(o.value)}"${o.value === cur ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
   return card('기본 검토 AI', `<p class="muted" style="margin-top:0">「검토 AI로 한 번 더 보기」를 켠 업무 가운데 따로 고르지 않은 것은 이 AI가 검토해요. 키를 넣은 회사만 골라요.</p>
       <label class="set-f"><span class="lab">기본 검토 AI</span><select class="field" id="setReviewAi"><option value="">검토 안 함</option>${opts}</select></label>`)

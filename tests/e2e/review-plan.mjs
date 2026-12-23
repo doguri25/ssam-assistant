@@ -7,7 +7,7 @@ const { page, url, errors } = t;
 await page.clock.setFixedTime(new Date('2026-10-29T09:00:00'));
 await page.addInitScript(() => {
   if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true }));
-  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { plan: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-5' } } } }));
+  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { plan: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: { engine: 'claude', model: 'claude-opus-5-6' } } } }));
 });
 const calls = [];
 await page.route('https://api.anthropic.com/**', async route => {
@@ -57,7 +57,7 @@ await run('review-plan', [
     const d = calls.find(c => c.head === '[연간계획 초안]');
     assert(d.model === 'claude-haiku-5-5', d.model);
     const r = reviews()[0];
-    assert(r.model === 'claude-opus-5-5' && r.prompt.includes('매일 아침 독서 20분') && r.prompt.includes('2025년 3월부터 운영한다.'), r.prompt.slice(0, 400));
+    assert(r.model === 'claude-opus-5-6' && r.prompt.includes('매일 아침 독서 20분') && r.prompt.includes('2025년 3월부터 운영한다.'), r.prompt.slice(0, 400));
     assert((await page.textContent(`${P} .rv-bar`)).includes('검토 의견 2개'), '막대');
     assert(await page.locator(`${P} textarea[data-sec="policy"].rv-mark`).count() === 1, '노란 칸');
   }],

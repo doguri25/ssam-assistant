@@ -853,27 +853,34 @@ const PROVIDERS = {
   claude: {
     name: 'Claude', label: 'Claude API', keyUrl: 'https://console.anthropic.com/settings/keys', keyHost: 'console.anthropic.com',
     keyHint: 'sk-ant-로 시작하는 키',
-    models: [['claude-sonnet-5-5', 'Claude Sonnet 5.5 · 추천'], ['claude-haiku-5-5', 'Claude Haiku 5.5 · 빠르고 저렴'], ['claude-opus-5-5', 'Claude Opus 5.5 · 가장 꼼꼼']]
+    models: [['claude-sonnet-5-6', 'Claude Sonnet 5.6 · 추천'], ['claude-haiku-5-5', 'Claude Haiku 5.5 · 빠르고 저렴'], ['claude-opus-5-6', 'Claude Opus 5.6 · 가장 꼼꼼']],
+    next: { 'claude-sonnet-5-5': 'claude-sonnet-5-6', 'claude-opus-5-5': 'claude-opus-5-6' }
   },
   gemini: {
     name: 'Gemini', label: 'Gemini API', keyUrl: 'https://aistudio.google.com/apikey', keyHost: 'aistudio.google.com',
     keyHint: 'AIza로 시작하는 키',
-    models: [['gemini-3.8-flash', 'Gemini 3.8 Flash · 추천'], ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite · 빠르고 저렴'], ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro · 미리보기']]
+    models: [['gemini-helium', 'Gemini Helium · 추천'], ['gemini-3.8-flash', 'Gemini 3.8 Flash'], ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite · 빠르고 저렴'], ['gemini-4-neon', 'Gemini 4 Neon · 가장 꼼꼼(결제한 키만)']],
+    next: { 'gemini-3.1-pro-preview': 'gemini-4-neon' }
   },
   openai: {
     name: 'GPT', label: 'GPT API', keyUrl: 'https://platform.openai.com/api-keys', keyHost: 'platform.openai.com',
     keyHint: 'sk-로 시작하는 키',
-    models: [['gpt-6-luna', 'GPT-6 Luna · 추천·저렴'], ['gpt-6-sol', 'GPT-6 Sol'], ['gpt-5.4-mini', 'GPT-5.4 mini']]
+    models: [['gpt-6-luna', 'GPT-6 Luna · 추천·저렴'], ['gpt-6.1-terra', 'GPT-6.1 Terra · 중간'], ['gpt-6.2-sol', 'GPT-6.2 Sol · 가장 꼼꼼']],
+    next: { 'gpt-6-sol': 'gpt-6.2-sol', 'gpt-5.4-mini': 'gpt-6-luna' }
   },
   // 업스테이지: OpenAI 방식 채팅. 이미지는 글자 읽기(OCR)로 글을 뽑아 보냄
   upstage: {
     name: '업스테이지 Solar', label: '업스테이지 API', keyUrl: 'https://console.upstage.ai/api-keys', keyHost: 'console.upstage.ai',
     keyHint: '업스테이지 콘솔에서 받은 키',
-    models: [['solar-pro4', 'Solar Pro 4 · 추천'], ['solar-pro2', 'Solar Pro 2']]
+    models: [['solar-pro4', 'Solar Pro 4 · 추천'], ['solar-mini-4-5', 'Solar Mini 4.5 · 빠르고 저렴']],
+    next: { 'solar-pro3': 'solar-pro4', 'solar-pro2': 'solar-pro4', 'solar-mini': 'solar-mini-4-5' }
   }
 };
-/* 업스테이지가 더는 받지 않는 모델(2026. 11. 확인: 「deprecated」로 400) — 저장해 둔 값은 추천 모델로 바꿔 부름 */
-const UPSTAGE_RETIRED = ['solar-pro3', 'solar-mini'];
+/* next: 목록에서 빠진 예전 모델 → 이어받은 모델. 저장해 둔 값을 새 모델로 바꿀 때 씀(업무별 AI는 core/ai-roles.js가 같은 표로).
+   새 모델이 나오면 models와 next를 함께 고치고 MODELS_AT을 올림 */
+const MODELS_AT = '2026-12-23';
+/* 업스테이지가 더는 받지 않는 모델(2026. 10. 30. 끝남, 「deprecated」로 400) — 저장해 둔 값은 늘 새 모델로 바꿔 부름 */
+const UPSTAGE_RETIRED = ['solar-pro3', 'solar-pro2', 'solar-mini'];
 const UPSTAGE_CHAT = 'https://api.upstage.ai/v1/chat/completions';
 const UPSTAGE_OCR = 'https://api.upstage.ai/v1/document-digitization';
 const E = {
@@ -894,7 +901,7 @@ function loadEngine() {
     if (v) {
       if (v.engine) E.engine = v.engine;
       if (v.models) Object.assign(E.models, v.models);
-      if (UPSTAGE_RETIRED.includes(E.models.upstage)) E.models.upstage = PROVIDERS.upstage.models[0][0];
+      if (UPSTAGE_RETIRED.includes(E.models.upstage)) E.models.upstage = PROVIDERS.upstage.next[E.models.upstage];
       if (v.keys) Object.assign(E.keys, v.keys);
       if (typeof v.remember === 'boolean') E.remember = v.remember;
       old = !IN_APP && hasKey(v.keys);
@@ -922,7 +929,14 @@ loadEngine();
 try {
   if (!localStorage.getItem('ssam:mig:fable')) {
     localStorage.setItem('ssam:mig:fable', '1');
-    if (/fable|mythos/i.test(E.models.claude || '')) { E.models.claude = 'claude-opus-5-5'; saveEngine(); }
+    if (/fable|mythos/i.test(E.models.claude || '')) { E.models.claude = 'claude-opus-5-6'; saveEngine(); }
+  }
+  // 목록이 바뀌면 골라 둔 예전 모델을 이어받은 새 모델로 바꿈(한 번만 — 그 뒤에 「직접 입력」으로 넣은 예전 이름은 그대로)
+  if (localStorage.getItem('ssam:mig:models') !== MODELS_AT) {
+    localStorage.setItem('ssam:mig:models', MODELS_AT);
+    let moved = false;
+    for (const [id, p] of Object.entries(PROVIDERS)) { const to = p.next[E.models[id]]; if (to) { E.models[id] = to; moved = true; } }
+    if (moved) saveEngine();
   }
 } catch (e) {}
 /* 시험용 업스테이지(Windows 앱, 빌드 때 넣은 키, 2027. 3. 31.까지): 웹 쪽에는 키가 없고 표시(TEST_MARK)만.
@@ -955,7 +969,7 @@ function aiProviders() {
   return Object.entries(PROVIDERS).map(([id, p]) => {
     const models = p.models.slice();
     if (E.models[id] && !models.some(m => m[0] === E.models[id])) models.push([E.models[id], E.models[id]]);
-    return { id, name: p.name, label: p.label, models, hasKey: !!keyOf(id) };
+    return { id, name: p.name, label: p.label, models, next: p.next, hasKey: !!keyOf(id) };
   });
 }
 /* 처음 정하기: Claude 안이면 계정, 아니면 키가 있는 곳 */
@@ -1026,7 +1040,7 @@ async function httpError(res) {
   if (/credit balance|insufficient_quota|billing|exceeded your current quota|quota/i.test(sig) && s !== 401) return { code: 'quota', message: msg };
   if (s === 401 || s === 403 || /api[_ -]?key|invalid x-api-key|API_KEY_INVALID|PERMISSION_DENIED|authentication/i.test(msg)) return { code: 'auth', message: msg };
   if (s === 429) return { code: 'rate_limited', message: msg };
-  if (s === 404 || /model/i.test(msg) && /not found|does not exist|not supported|invalid/i.test(msg)) return { code: 'bad_model', message: msg };
+  if (s === 404 || /data retention/i.test(msg) || /model/i.test(msg) && /not found|does not exist|not supported|invalid/i.test(msg)) return { code: 'bad_model', message: msg };
   if (s === 529 || s >= 500) return { code: 'upstream_error', message: msg };
   return { code: 'bad_request', message: msg || ('HTTP ' + s) };
 }
@@ -1113,6 +1127,10 @@ async function upstageFlat(prompt, images, shared, signal) {
 /* Claude 5.x 등은 답하기 전에 먼저 생각(thinking)하고, 생각도 max_tokens 안에서 씀.
    평어 쓰기는 깊은 생각이 필요 없어서 effort를 낮춰 빠르게 하고, 글자 한도는 넉넉히 둠 */
 const CLAUDE_EFFORT_RE = /^claude-(?:opus-(?:4-[5-9]|[5-9])|sonnet-(?:4-[6-9]|[5-9])|haiku-[5-9]|fable-|mythos-)/;
+/* Gemini 4세대(Helium·Neon 등)는 처음 값이 「깊게 생각」이라 느리고 값이 듦 — Claude처럼 채점은 보통, 글쓰기는 낮게 */
+const GEMINI_THINK_RE = /^gemini-(?:helium|[4-9])/;
+/* Gemini가 답을 막은 까닭(finishReason) — 다시 불러도 같으므로 「빈 답」이 아니라 거절로 */
+const GEMINI_BLOCKED = /^(SAFETY|RECITATION|BLOCKLIST|PROHIBITED_CONTENT|SPII)$/;
 /* 요청 모양·사용량 모듈(core/ai-wire.js). 보통은 core/ai.js가 window.SSAM_WIRE로 넣어 두고, 없으면 여기서 불러옴 */
 async function wire() {
   if (!window.SSAM_WIRE) window.SSAM_WIRE = await import(new URL('core/ai-wire.js', document.baseURI).href);
@@ -1145,7 +1163,7 @@ async function callApi(provider, prompt, { onText, signal: outer, images, carefu
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
         method: 'POST', signal,
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: W.geminiParts({ text: prompt, images: imgs, shared }) }] })
+        body: JSON.stringify({ contents: [{ role: 'user', parts: W.geminiParts({ text: prompt, images: imgs, shared }) }], ...(GEMINI_THINK_RE.test(model) ? { generationConfig: { thinkingConfig: { thinkingLevel: careful ? 'MEDIUM' : 'LOW' } } } : {}) })
       });
     } else if (provider === 'upstage') {
       // 이미지는 generate에서 글로 바꿔 둠
@@ -1178,7 +1196,7 @@ async function callApi(provider, prompt, { onText, signal: outer, images, carefu
       W.readUsage(provider, j, use);
       if (provider === 'claude') {
         if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') push(j.delta.text);
-        else if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) { stopReason = j.delta.stop_reason; if (stopReason === 'max_tokens') truncated = true; }
+        else if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) { stopReason = j.delta.stop_reason; if (/^(max_tokens|model_context_window_exceeded)$/.test(stopReason)) truncated = true; }
         else if (j.type === 'error') throw { code: /overloaded|api_error/.test(j.error && j.error.type) ? 'upstream_error' : (j.error && j.error.type === 'rate_limit_error' ? 'rate_limited' : 'upstream_error'), message: j.error && j.error.message };
       } else if (provider === 'gemini') {
         if (j.error) throw { code: 'upstream_error', message: j.error.message };
@@ -1186,11 +1204,13 @@ async function callApi(provider, prompt, { onText, signal: outer, images, carefu
         const c = j.candidates && j.candidates[0];
         if (c && c.content && Array.isArray(c.content.parts)) c.content.parts.forEach(p => { if (p && !p.thought && typeof p.text === 'string') push(p.text); });
         if (c && c.finishReason === 'MAX_TOKENS') truncated = true;
+        if (c && GEMINI_BLOCKED.test(c.finishReason || '')) stopReason = 'refusal';
       } else {
         if (j.error) throw { code: 'upstream_error', message: j.error.message };
         const ch = j.choices && j.choices[0];
         if (ch && ch.delta && typeof ch.delta.content === 'string') push(ch.delta.content);
         if (ch && ch.finish_reason === 'length') truncated = true;
+        if (ch && (ch.finish_reason === 'content_filter' || (ch.delta && ch.delta.refusal))) stopReason = 'refusal';
       }
     }, idle);
   } catch (e) {
@@ -1200,8 +1220,9 @@ async function callApi(provider, prompt, { onText, signal: outer, images, carefu
     if (e && e.code) { e.text = text; throw e; }
     throw { code: 'upstream_error', message: String(e && e.message || e), text };
   }
+  // 쓰다가 거절한 답은 끝까지 쓰지 않은 글이라 버림
+  if (stopReason === 'refusal') throw { code: 'refused' };
   if (!text.trim()) {
-    if (stopReason === 'refusal') throw { code: 'refused' };
     throw { code: 'empty_completion', message: stopReason === 'max_tokens' ? '생각하는 데 글자 한도를 다 써서 문장을 쓰지 못했어요' : '' };
   }
   return { text, truncated, usage: use };
@@ -1514,7 +1535,7 @@ function buildPrompt(u, lv, ask, mine, others) {
   const anchor = {
     top: u.crit.top
       ? `평가기준 '최상': "${u.crit.top}"에 해당하는 학생.`
-      : `평가기준 '상'("${u.crit.high || u.elem}")을 완전히 충족하고 한 걸음 더 나아간 학생. 배운 내용을 새로운 상황에 적용하거나, 자기 생각을 창의적으로 넓히거나, 근거를 들어 깊이 있게 설명하는 모습을 드러냅니다.`,
+      : `평가기준 '상'("${u.crit.high || u.elem}")을 완전히 충족하고 더 정확하고 빠짐없이 해내는 학생. 평가요소의 내용을 까닭이나 방법까지 함께 알고 해내는 정도로 '상'과 구분하고, 없는 활동을 더해 돋보이게 하지 않습니다.`,
     high: `평가기준 '상': "${u.crit.high || '(없음) 성취기준을 잘 달성함'}"에 해당하는 학생. 정확하고 능숙하게 해내는 모습을 씁니다.`,
     mid: `평가기준 '중': "${u.crit.mid || '(없음) 성취기준을 대체로 달성함'}"에 해당하는 학생. 기본은 해내고 대체로 바르게 수행하는 모습을 씁니다.`,
     low: `평가기준 '하': "${u.crit.low || '(없음) 성취기준을 기초 수준에서 달성함'}"에 해당하는 학생. 부족한 점을 지적하거나 부정적으로 쓰지 말고, 해낸 것과 안내나 도움을 받아 해낼 수 있는 것, 꾸준히 노력하는 모습과 성장 가능성을 긍정적으로 씁니다.`
@@ -1522,8 +1543,9 @@ function buildPrompt(u, lv, ask, mine, others) {
   const da = S.settings.ending === 'da';
   const endRule = endingRule(da);
   const oneEx = da
-    ? ["작품 속 인물의 마음을 자신의 경험과 견주어 읽으며 인물에게 하고 싶은 말을 까닭과 함께 또박또박 발표한다.", "작품 속 인물의 마음을 자신의 경험과 견주어 읽는다. 인물에게 하고 싶은 말을 발표한다."]
-    : ["작품 속 인물의 마음을 자신의 경험과 견주어 읽으며 인물에게 하고 싶은 말을 까닭과 함께 또박또박 발표함.", "작품 속 인물의 마음을 자신의 경험과 견주어 읽음. 인물에게 하고 싶은 말을 발표함."];
+    ? ["글을 읽고 인물의 마음을 짐작하며 그렇게 생각한 까닭을 알맞게 설명한다.", "글을 읽고 인물의 마음을 짐작한다. 그렇게 생각한 까닭을 설명한다."]
+    : ["글을 읽고 인물의 마음을 짐작하며 그렇게 생각한 까닭을 알맞게 설명함.", "글을 읽고 인물의 마음을 짐작함. 그렇게 생각한 까닭을 설명함."];
+  const plain = window.SSAM_STYLE ? window.SSAM_STYLE.PLAIN_RULE : '';
   const avoid = [...mine, ...others].slice(-70);
   const rbLines = RB() ? RB().levelLines(RB().getFor(u), lv) : '';
   return [
@@ -1549,10 +1571,10 @@ function buildPrompt(u, lv, ask, mine, others) {
     `2. ${endRule}`,
     `3. 학생 이름이나 '이 학생은', '○○는' 같은 주어를 쓰지 않고, 문장 앞에 '또한', '그리고', '그래서' 같은 이음말을 붙이지 않습니다.`,
     `4. 문장 하나는 공백을 포함해 ${lo}~${hi}자로 씁니다.`,
-    `5. 평가요소와 관련된 구체적인 활동과 행동이 드러나게 쓰고, 평가기준 문장을 그대로 옮기지 않습니다.`,
-    `6. 문장마다 시작하는 말, 핵심 표현, 서술어를 다르게 씁니다. 개념 이해, 표현과 발표, 탐구 과정, 협력, 태도와 습관, 실생활 적용, 성장과 변화 등 관찰 관점을 골고루 섞습니다.`,
+    `5. ${plain} 평가기준 문장을 그대로 옮기지는 않습니다.`,
+    `6. 문장마다 시작하는 말과 서술어를 다르게 씁니다. 아는 것, 하는 것, 나타내는 것(쓰기·말하기·그리기 등), 참여하는 태도 가운데 무엇을 앞세우는지와 말의 차례를 바꿔 다르게 쓰고, 다르게 쓰려고 새로운 장면을 지어내지 않습니다.`,
     `7. '매우', '뛰어남', '훌륭함' 같은 꾸밈말을 되풀이하지 않습니다.`,
-    `8. ${grade}학생의 실제 수업 모습으로 자연스럽고, 생활기록부에 바로 쓸 수 있는 문장이어야 합니다.`,
+    `8. ${grade}학생에게 어울리는 쉬운 말로, 같은 수준의 다른 학생에게 옮겨 써도 어색하지 않은 문장이어야 합니다.`,
     `9. ${pronounRule()}`,
     avoid.length ? `[이미 만든 문장] 아래 문장들과 표현·구조·내용이 겹치지 않게 씁니다.\n${avoid.map(t => '- ' + t).join('\n')}\n` : null,
     ``,
@@ -1705,6 +1727,7 @@ function errMsg(code, e) {
     bad_model: `${nm}에서 이 모델을 쓸 수 없어요. 평어 쓰는 방식에서 다른 모델을 골라 주세요.`,
     blocked: IN_VIEWER ? 'claude.ai 안에서는 외부 API 호출이 막혀 있어요. 평어 쓰는 방식에서 \'Claude 계정\'을 고르거나, 배포한 주소에서 API 키를 써 주세요.' : `${nm}에 연결하지 못했어요. 인터넷 연결과 API 키를 확인해 주세요.` + (E.engine === 'upstage' && !IN_APP ? ' 웹에서 계속 막히면 업스테이지는 Windows 앱에서 써 주세요.' : ''),
     ocr_failed: '업스테이지가 이미지를 읽지 못했어요. 이미지 기능은 Claude·Gemini·GPT를 권장해요.',
+    refused: E.engine === 'account' ? SAMPLE_MSG.refused : `${nm}가 이 내용으로는 글을 쓰지 않았어요. 넣은 글을 확인하거나 다른 모델을 골라 주세요.`,
     no_engine: '평어를 만들 AI가 아직 정해지지 않았어요. 평어 쓰는 방식에서 API 키를 넣어 주세요.',
     images_unavailable: '이 화면에서는 Claude 계정으로 이미지를 보낼 수 없어요. 평어 쓰는 방식에서 API 키를 넣어 주세요.',
     image_rejected: '평가지 이미지를 AI가 받지 않았어요. 스캔 파일이 너무 크거나 형식이 맞지 않아요.',
@@ -4279,7 +4302,7 @@ function jdAvoid(others, lv, own) {
   const mine = own.slice(-15), room = 30 - mine.length, step = Math.max(1, o.length / room);
   return [...Array.from({ length: Math.min(room, o.length) }, (_, i) => o[Math.floor(i * step)]), ...mine];
 }
-const JD_FOCUS = ['무엇을 알고 이해하는지를 앞에 두고', '어떻게 해내는지(과정·기능)를 앞에 두고', '참여하는 태도와 모습을 앞에 두고', '배운 것을 쓰는 모습을 앞에 두고', '두드러진 모습 하나를 앞에 두고'];
+const JD_FOCUS = ['무엇을 알고 이해하는지를 앞에 두고', '어떻게 해내는지(과정·기능)를 앞에 두고', '참여하는 태도를 앞에 두고', '알맞게 나타내는 모습(쓰기·말하기 등)을 앞에 두고', '정확하게 해내는 점을 앞에 두고'];
 const jdFocus = () => JD_FOCUS[JD.turn++ % JD_FOCUS.length];
 /* 이번에 쓴 글이 다른 반·이 반의 글과 아주 비슷하면 다시 씀(두 번까지). 사용함으로 표시한 글은 그대로 */
 async function jdUnclose(others, signal) {
@@ -4933,7 +4956,7 @@ function grAnchor(lv) {
   const u = grUnit();
   const c = u ? u.crit : {};
   return {
-    top: c.top ? `평가기준 '최상': "${c.top}"에 해당하는 학생.` : `평가기준 '상'${c.high ? `("${c.high}")` : ''}을 완전히 충족하고 한 걸음 더 나아간 학생. 배운 내용을 새로운 상황에 적용하거나, 근거를 들어 깊이 있게 설명하는 모습을 드러냅니다.`,
+    top: c.top ? `평가기준 '최상': "${c.top}"에 해당하는 학생.` : `평가기준 '상'${c.high ? `("${c.high}")` : ''}을 완전히 충족하고 더 정확하고 빠짐없이 해내는 학생. 평가요소의 내용을 까닭이나 방법까지 함께 알고 해내는 정도로 '상'과 구분하고, 없는 활동을 더해 돋보이게 하지 않습니다.`,
     high: `평가기준 '상'${c.high ? `: "${c.high}"` : ''}에 해당하는 학생. 정확하고 능숙하게 해내는 모습을 씁니다.`,
     mid: `평가기준 '중'${c.mid ? `: "${c.mid}"` : ''}에 해당하는 학생. 기본은 해내고 대체로 바르게 수행하는 모습을 씁니다.`,
     low: `평가기준 '하'${c.low ? `: "${c.low}"` : ''}에 해당하는 학생. 부족한 점을 지적하거나 부정적으로 쓰지 말고, 해낸 것과 안내를 받아 해낼 수 있는 것, 노력하는 모습과 성장 가능성을 긍정적으로 씁니다.`
@@ -5060,6 +5083,7 @@ function grWritePrompt(lv, group, avoid, lists) {
   const mode = grMix();
   const M = GR_MIX[mode];
   const endRule = endingRule(S.settings.ending === 'da');
+  const plain = window.SSAM_STYLE ? window.SSAM_STYLE.PLAIN_RULE : '';
   const ev = EV(), evOf = s => (lists && lists.get(s)) || grEvList(s);
   const who = s => {
     if (s.score == null && ev) return `- ${s.no}번\n${ev.evidencePrompt(evOf(s), '  ')}`; // 수준만 넣은 학생(전담)
@@ -5079,7 +5103,7 @@ function grWritePrompt(lv, group, avoid, lists) {
     `1. ${endRule} 평어 하나는 마침표가 하나뿐인 한 문장으로, 두세 가지 모습을 '~하며', '~하고'처럼 이어 씁니다.`,
     `2. 학생 이름이나 '이 학생은', '○○는' 같은 주어를 쓰지 않습니다.`,
     `3. 평어 하나는 공백을 포함해 ${lo}~${hi}자로 씁니다.`,
-    `4. ${M.rule} 평가기준 문장을 그대로 옮기지 않습니다.`,
+    `4. ${M.rule} 평가기준 문장을 그대로 옮기지 않습니다. ${mode === 'sheet' ? '근거에 없는 활동이나 장면은 덧붙이지 않고, 드러난 모습도 부풀리지 않은 평범한 말로 씁니다.' : plain}`,
     `5. 점수, 수준 이름, 등급, '수행평가지', '답안'이라는 말은 쓰지 않습니다. 점수는 같은 수준 안에서 성취 정도를 조금씩 다르게 쓰는 데만 참고합니다.`,
     `6. 학생마다 시작하는 말, 핵심 표현, 서술어를 다르게 써서 서로 겹치지 않게 합니다.`,
     `7. ${pronounRule()}`,

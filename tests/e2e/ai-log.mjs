@@ -49,7 +49,7 @@ await run('ai-log', [
     assert(txt.includes('이 창을 켠 뒤 보낸 것만 이 기기에 잠깐 둬요.') && txt.includes('가리지 않고 보내기로 고른 것은 그대로 가요') && !txt.includes('이름은 가린 채로 보내요'), '안내 글(가리지 않고 보내기로 고른 것도 있음을 알림): ' + txt);
     assert(!(await page.locator(`${CARD} [data-set="aiLogClear"]`).count()), '빈데 [비우기]');
   }],
-  ['행특 쓰기(실제 AI 일) → 줄: 「11:02 · 평어·행특·창체 · Claude Sonnet 5.5 · 글 n자」(그림 없음)', async () => {
+  ['행특 쓰기(실제 AI 일) → 줄: 「11:02 · 평어·행특·창체 · Claude Sonnet 5.6 · 글 n자」(그림 없음)', async () => {
     await page.click('nav.app-side [data-menu-go="evaluate"]'); await page.evaluate(t => import('./core/shell.js').then(s => s.go('evaluate', t)), 'hk');
     await page.click('#hkList [data-hkstu]');
     await page.waitForSelector('#hkEditor [data-hk="gen"]');
@@ -60,7 +60,7 @@ await run('ai-log', [
     const r = await rows();
     assert(r.length === calls.length, `줄 수 ${r.length} · 부른 수 ${calls.length}`);
     const first = calls[0];
-    assert(r[r.length - 1] === `11:02 · 평어·행특·창체 · Claude Sonnet 5.5 · 글 ${comma(first.prompt.length)}자`, r[r.length - 1] + ' / ' + first.prompt.length);
+    assert(r[r.length - 1] === `11:02 · 평어·행특·창체 · Claude Sonnet 5.6 · 글 ${comma(first.prompt.length)}자`, r[r.length - 1] + ' / ' + first.prompt.length);
     assert(!r[r.length - 1].includes('그림'), '그림 칸');
   }],
   ['펼치면 보낸 글 전체가 가짜 AI가 받은 글과 똑같음(글쓰기 원칙까지), 이름(김하늘)은 없음', async () => {
@@ -75,7 +75,7 @@ await run('ai-log', [
     assert(!pre.includes('김하늘') && !calls[0].prompt.includes('김하늘'), '이름이 감');
     const st = await page.$eval(`${ROW}:nth-child(${last + 1}) pre.ai-log-text`, e => { const s = getComputedStyle(e); return [s.whiteSpace, s.overflowY, parseFloat(s.maxHeight)]; });
     assert(st[0] === 'pre-wrap' && st[1] === 'auto' && st[2] > 0, '줄바꿈·스크롤 칸: ' + st);
-    assert((await page.textContent(`${ROW}:nth-child(${last + 1})`)).includes('보낸 곳: Claude · Claude Sonnet 5.5'), '보낸 곳');
+    assert((await page.textContent(`${ROW}:nth-child(${last + 1})`)).includes('보낸 곳: Claude · Claude Sonnet 5.6'), '보낸 곳');
   }],
   ['화면을 연 채 [연결 확인] → 새 줄이 맨 위에 바로(펼친 줄은 그대로 펼쳐짐)', async () => {
     const before = (await rows()).length, n = calls.length;
@@ -83,7 +83,7 @@ await run('ai-log', [
     await until(() => calls.length === n + 1, '연결 확인 요청');
     await until(async () => (await rows()).length === before + 1, '새 줄');
     const r = await rows();
-    assert(r[0].startsWith('11:02 · 연결 확인 · Claude Sonnet 5.5 · 글 '), r[0]);
+    assert(r[0].startsWith('11:02 · 연결 확인 · Claude Sonnet 5.6 · 글 '), r[0]);
     assert(await page.locator(`${ROW}:nth-child(${before + 1}) details[open]`).count() === 1, '펼친 줄이 닫힘');
     assert(await page.locator(`${ROW}:nth-child(1) details[open]`).count() === 0, '새 줄이 펼쳐짐');
   }],
@@ -104,7 +104,7 @@ await run('ai-log', [
     if (await page.locator('#sheetRoot [data-close]').count()) await page.keyboard.press('Escape');
     await toAi();
     const r = await rows();
-    assert(/^11:02 · 품의 · Claude Sonnet 5\.5 · 글 [\d,]+자 · 그림 1장$/.test(r[0]), r[0]);
+    assert(/^11:02 · 품의 · Claude Sonnet 5\.6 · 글 [\d,]+자 · 그림 1장$/.test(r[0]), r[0]);
     await page.locator(`${ROW}:nth-child(1) summary`).click();
     await page.waitForSelector(`${ROW}:nth-child(1) img[alt="보낸 그림 1"]`);
     const img = await page.$eval(`${ROW}:nth-child(1) img[alt="보낸 그림 1"]`, e => [e.getAttribute('src').slice(0, 23), e.naturalWidth]);
@@ -122,7 +122,7 @@ await run('ai-log', [
     await page.waitForFunction(() => [...document.querySelectorAll('#chatLog .chat-msg.bot .chat-bub')].some(b => b.textContent.includes('관찰 기록을 정리')));
     await page.keyboard.press('Escape');
     await toAi();
-    assert((await rows())[0].startsWith('11:02 · 피드백·알림 · Claude Sonnet 5.5 · 글 '), (await rows())[0]);
+    assert((await rows())[0].startsWith('11:02 · 피드백·알림 · Claude Sonnet 5.6 · 글 '), (await rows())[0]);
     await page.locator(`${ROW}:nth-child(1) summary`).click();
     const pre = await preOf(0);
     assert(pre === sent.texts.join('\n\n'), '공통 + 요청 글이 아님');

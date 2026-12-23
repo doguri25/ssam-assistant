@@ -290,11 +290,11 @@ await run('fix1105-evallegacy', [
   }],
   // ---------- 기능 요청 1: 평가지 채점 탭의 AI 하나 ----------
   ['[기능-AI하나] 평가지 채점 탭의 AI 줄은 하나(채점), 채점에 Opus를 고르면 평어 쓰기도 Opus(글쓰기 원칙 그대로), 평어 검토도 채점 검토 AI', async () => {
-    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: { engine: 'claude', model: 'claude-opus-5-5' }, reviewOn: true, review: { engine: 'claude', model: 'claude-haiku-5-5' } }, writing: { main: null, reviewOn: false, review: null } } })));
+    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: { engine: 'claude', model: 'claude-opus-5-6' }, reviewOn: true, review: { engine: 'claude', model: 'claude-haiku-5-5' } }, writing: { main: null, reviewOn: false, review: null } } })));
     await fresh();
     await page.waitForSelector('#grSetup [data-ai-row] .ai-row-t');
     const r = await page.$$eval('#grSetup [data-ai-row]', els => els.map(e => [e.dataset.aiRow, e.textContent.trim()]));
-    assert(r.length === 1 && r[0][0] === 'grade' && r[0][1].startsWith('AI: Claude Opus 5.5 · 검토: Claude Haiku 5.5'), JSON.stringify(r));
+    assert(r.length === 1 && r[0][0] === 'grade' && r[0][1].startsWith('AI: Claude Opus 5.6 · 검토: Claude Haiku 5.5'), JSON.stringify(r));
     await upload([await shot(300), await shot(310)]);
     await title('곱셈');
     const c0 = calls.length;
@@ -302,13 +302,13 @@ await run('fix1105-evallegacy', [
     await until(async () => calls.slice(c0).some(c => c.prompt.startsWith('[문장 검토]')), 8000);
     const mine = calls.slice(c0);
     const writes = mine.filter(c => c.prompt.includes("'교과학습발달상황' 평어"));
-    assert(writes.length && writes.every(c => c.model === 'claude-opus-5-5' && c.prompt.includes('[글쓰기 원칙]')), JSON.stringify(writes.map(c => c.model)));
+    assert(writes.length && writes.every(c => c.model === 'claude-opus-5-6' && c.prompt.includes('[글쓰기 원칙]')), JSON.stringify(writes.map(c => c.model)));
     const rv = mine.filter(c => c.prompt.startsWith('[문장 검토]'));
     assert(rv.length && rv.every(c => c.model === 'claude-haiku-5-5' && c.prompt.includes('수행평가 교과 평어')), JSON.stringify(rv.map(c => c.model)));
-    assert(mine.filter(c => c.prompt.includes('수행평가를 채점하는') && !c.prompt.startsWith('[')).every(c => ['claude-opus-5-5', 'claude-haiku-5-5'].includes(c.model)), '채점 모델');
+    assert(mine.filter(c => c.prompt.includes('수행평가를 채점하는') && !c.prompt.startsWith('[')).every(c => ['claude-opus-5-6', 'claude-haiku-5-5'].includes(c.model)), '채점 모델');
   }],
   ['[기능-AI하나] 교과 평어·행특은 그대로 평어(writing) AI: 채점에 Opus를 골라도 행특은 기본 AI(Sonnet), 평어 검토가 켜져도 평가지 채점 평어는 채점 검토를 따름', async () => {
-    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: { engine: 'claude', model: 'claude-opus-5-5' }, reviewOn: false, review: null }, writing: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-haiku-5-5' } } } })));
+    await page.evaluate(() => localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: null, tasks: { grade: { main: { engine: 'claude', model: 'claude-opus-5-6' }, reviewOn: false, review: null }, writing: { main: null, reviewOn: true, review: { engine: 'claude', model: 'claude-haiku-5-5' } } } })));
     await fresh();
     await upload([await shot(300)]);
     await title('곱셈');
@@ -324,7 +324,7 @@ await run('fix1105-evallegacy', [
     await page.click('[data-hk="gen"]');
     await until(async () => calls.slice(c1).some(c => c.prompt.includes('행동특성 및 종합의견을')), 8000);
     const hk = calls.slice(c1).filter(c => c.prompt.includes('행동특성 및 종합의견을'));
-    assert(hk.every(c => c.model === 'claude-sonnet-5-5'), JSON.stringify(hk.map(c => c.model)));
+    assert(hk.every(c => c.model === 'claude-sonnet-5-6'), JSON.stringify(hk.map(c => c.model)));
     await page.evaluate(() => localStorage.removeItem('ssam:ai-roles'));
   }],
   // ---------- 기능 요청 2: 행특 특성 버튼 ----------

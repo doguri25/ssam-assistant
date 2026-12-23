@@ -7,7 +7,7 @@ const { page, url, errors } = t;
 await page.clock.setFixedTime(new Date('2026-10-29T09:00:00'));
 await page.addInitScript(() => {
   if (!localStorage.getItem('ssam:engine')) localStorage.setItem('ssam:engine', JSON.stringify({ engine: 'claude', keys: { claude: 'sk-test' }, remember: true }));
-  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: { engine: 'claude', model: 'claude-opus-5-5' }, tasks: { notes: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: null } } }));
+  if (!localStorage.getItem('ssam:ai-roles')) localStorage.setItem('ssam:ai-roles', JSON.stringify({ review: { engine: 'claude', model: 'claude-opus-5-6' }, tasks: { notes: { main: { engine: 'claude', model: 'claude-haiku-5-5' }, reviewOn: true, review: null } } }));
 });
 const calls = [];
 await page.route('https://api.anthropic.com/**', async route => {
@@ -46,7 +46,7 @@ await run('review-notes', [
     await until(async () => reviews().length === 1 && await page.locator(`${V} .rv-op`).count() === 2);
     assert(calls.filter(c => c.head === '[단원평가 피드백]').every(c => c.model === 'claude-haiku-5-5'), '메인 모델');
     const p = reviews()[0];
-    assert(p.model === 'claude-opus-5-5', p.model);
+    assert(p.model === 'claude-opus-5-6', p.model);
     assert(p.prompt.includes('2 | good') && p.prompt.includes('5 | cheer') && p.prompt.includes('C5') && !p.prompt.includes('1 | good'), p.prompt.slice(0, 500));
     assert(!p.prompt.includes('도서관에서 잔치를 한다.'), '학생 답 글');
     assert((await page.textContent(`${V} .rv-bar`)).includes('검토 의견 2개'), '막대');

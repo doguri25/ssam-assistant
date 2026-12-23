@@ -44,10 +44,11 @@ export function providerEnv() {
   const a = globalThis.window && window.SSAM && window.SSAM.ai;
   const cur = a && a.current ? a.current() : { engine: null };
   const list = a && a.providers ? a.providers() : [];
-  const env = { engine: cur.engine, current: cur, keys: {}, models: {}, labels: {}, modelLabels: {} };
+  const env = { engine: cur.engine, current: cur, keys: {}, models: {}, next: {}, labels: {}, modelLabels: {} };
   for (const p of list) {
     env.keys[p.id] = !!p.hasKey;
     env.models[p.id] = p.models.map(m => m[0]);
+    env.next[p.id] = p.next || {};
     env.labels[p.id] = p.name || p.label;
     for (const [id, l] of p.models) env.modelLabels[id] = l;
   }
@@ -57,17 +58,32 @@ export function providerEnv() {
 /* 쓸 수 있는 AI: 그 회사 키가 있고, 모델이 그 회사 목록(설정 › AI에 직접 넣은 모델 포함)에 있음 */
 const usable = (ai, env) => !!(ai && env.keys && env.keys[ai.engine] && (env.models[ai.engine] || []).includes(ai.model));
 
+/* 정해 둔 모델이 목록에서 빠졌고 이어받은 모델이 있으면 그 모델로(예전 모델을 정해 둔 채 앱만 새로 받은 경우 — 저장값은 다음에 저장할 때 바뀜).
+   설정 › AI에 직접 넣은 예전 모델은 목록에 있으므로 그대로 */
+export function renew(ai, env) {
+  if (!ai || !env || (env.models && (env.models[ai.engine] || []).includes(ai.model))) return ai;
+  const to = env.next && env.next[ai.engine] && env.next[ai.engine][ai.model];
+  return to ? { ...ai, model: to } : ai;
+}
+/* 저장한 업무별 AI를 지금 모델 목록에 맞춘 것 */
+export function rolesNow(env = providerEnv()) {
+  const r = getRoles();
+  r.review = renew(r.review, env);
+  for (const t of Object.values(r.tasks)) { t.main = renew(t.main, env); t.review = renew(t.review, env); }
+  return r;
+}
+
 /* 업무의 메인·검토 AI. null이면 메인은 기본 AI, 검토는 하지 않음 */
 export function pick(task, role, env = providerEnv()) {
   if (!TASK_IDS.includes(task) || !env || env.engine === 'account') return null;
-  const r = getRoles(), t = r.tasks[task];
+  const r = rolesNow(env), t = r.tasks[task];
   if (role === 'main') return usable(t.main, env) ? t.main : null;
   if (role !== 'review' || !t.reviewOn || !hasReview(task)) return null;
   if (usable(t.review, env)) return t.review;
   return usable(r.review, env) ? r.review : null;
 }
 
-/* 'Claude Opus 5.5'처럼: 모델 이름표의 ' · ' 앞, 모르는 모델이면 회사 이름 + 모델 */
+/* 'Claude Opus 5.6'처럼: 모델 이름표의 ' · ' 앞, 모르는 모델이면 회사 이름 + 모델 */
 export function aiLabel(ai, env = providerEnv()) {
   if (!ai) return '';
   const l = env.modelLabels && env.modelLabels[ai.model];
@@ -92,10 +108,10 @@ export function aiOptions(env = providerEnv()) {
   return out;
 }
 
-/* 'AI: Claude Sonnet 5.5 · 검토 끔' — 업무에 정한 회사의 키가 없으면 「키가 없어 기본 AI로」 */
+/* 'AI: Claude Sonnet 5.6 · 검토 끔' — 업무에 정한 회사의 키가 없으면 「키가 없어 기본 AI로」 */
 export function rowText(task, env = providerEnv()) {
   if (env.engine === 'account') return 'AI: Claude 계정 하나로';
-  const r = getRoles(), t = r.tasks[task];
+  const r = rolesNow(env), t = r.tasks[task];
   if (!t) return '';
   const main = pick(task, 'main', env);
   const dflt = defaultLabel(env);
@@ -134,7 +150,7 @@ export function fillRows(root = globalThis.document) {
 export function openRoleSheet(task) {
   const S = window.SSAM || {};
   if (!S.openSheet || !TASK_NAME[task]) return;
-  const env = providerEnv(), r = getRoles(), t = r.tasks[task];
+  const env = providerEnv(), r = rolesNow(env), t = r.tasks[task];
   const opts = aiOptions(env);
   const dflt = defaultLabel(env), dRv = usable(r.review, env) ? aiLabel(r.review, env) : '';
   const optHTML = cur => opts.map(o => `<option value="${escH(o.value)}"${o.value === cur ? ' selected' : ''}>${escH(o.label)}</option>`).join('');
