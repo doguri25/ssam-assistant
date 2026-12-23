@@ -10,6 +10,7 @@ import { aiRowHTML } from '../../core/ai-roles.js';
 import { introHTML, aiNoteHTML } from '../../core/ui-parts.js';
 import { readText, fileMessage } from '../../core/files.js';
 import { toast } from '../../core/ui.js';
+import { capNote } from '../../core/text-limit.js';
 import { exportButton, exportDoc } from '../../core/doc-export.js';
 import { formSlotHTML, registerFormDoc } from '../../core/school-form.js';
 import { stepsHTML } from '../../core/steps.js';
@@ -23,7 +24,7 @@ import {
 import { overlap } from './year-model.js';
 import { reformHTML, registerReform, keepLastForm, dropReform } from './reform.js';
 import { formHeads, withPlanRoles, classOlds, applyClass } from './reform-model.js';
-import { guidePrompt, draftPrompt, evalPrompt } from './classplan-ai.js';
+import { guidePrompt, draftPrompt, evalPrompt, evalParts, AI_SRC } from './classplan-ai.js';
 import { parseJindo } from '../class/class-import.js';
 import { currentYear } from '../../core/years.js';
 import { listSubjects, importSubjects, today } from '../class/class-model.js';
@@ -148,6 +149,7 @@ function step1() {
         <p class="muted">${hint}</p>
         <div class="yp-files muted">${plan.sourceNames[k].length ? '넣은 파일: ' + plan.sourceNames[k].map(esc).join(', ') : ''}</div>
         <textarea class="field" data-src="${k}" rows="4" placeholder="여기에 붙여넣어도 돼요" aria-label="${label}">${esc(plan.sources[k])}</textarea>
+        <p class="muted yp-cap" data-cap="${k}" ${capNote(plan.sources[k].length, AI_SRC[k]) ? '' : 'hidden'}>${capNote(plan.sources[k].length, AI_SRC[k])}</p>
       </div>`).join('')}
     </div>${attachHTML()}`;
 }
@@ -474,8 +476,14 @@ async function runEval() {
   delete errs[id];
   busy[id] = 'eval'; renderMain();
   try {
-    const v = await ai.generateJSON(evalPrompt(text), { task: 'plan', valid: x => normEvalRows(x).length > 0 });
-    apply(id, p => { p.evalRows = normEvalRows(v); if (p.status === 'final') p.status = 'draft'; });
+    const parts = evalParts(text), rows = [];
+    for (const [i, part] of parts.entries()) {
+      const last = i === parts.length - 1; // 나눈 글에는 평가가 없는 부분(표지·방침)도 있음 — 끝까지 하나도 없으면 다시 물음
+      const v = await ai.generateJSON(evalPrompt(part, { prev: rows.length ? rows[rows.length - 1].subject : '' }),
+        { task: 'plan', valid: x => normEvalRows(x).length > 0 || (!(last && !rows.length) && !!x && Array.isArray(x.rows || x)) });
+      rows.push(...normEvalRows(v));
+    }
+    apply(id, p => { p.evalRows = rows; if (p.status === 'final') p.status = 'draft'; });
   } catch (e) { errs[id] = ai.errorMessage(e && e.code, e); }
   finish(id, 4);
 }
@@ -579,6 +587,7 @@ document.addEventListener('input', e => {
   } else if (el.dataset.src) {
     if (el.value.length > MAX_SRC) { el.value = cap(el.value); toast('앞 6만 자만 저장해요', 4000); }
     plan.sources[el.dataset.src] = el.value;
+    const n = box.querySelector(`[data-cap="${el.dataset.src}"]`); if (n) { n.textContent = capNote(el.value.length, AI_SRC[el.dataset.src]); n.hidden = !n.textContent; }
     // 지침을 고치면 지침 항목을 다시 뽑음
     if (el.dataset.src === 'guide') plan.guide = null;
   } else if (el.dataset.sec && plan.draft) {

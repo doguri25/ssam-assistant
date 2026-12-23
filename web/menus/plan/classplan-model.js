@@ -6,7 +6,7 @@ import { getSchool } from '../../core/settings.js';
 import { normRv } from './plan-rv.js';
 
 const LIST_KEY = 'classplans', CUR_KEY = 'classplan:current';
-export const MAX_SRC = 60000, MAX_BODY = 1500, MAX_EVAL = 20000;
+export const MAX_SRC = 60000, MAX_BODY = 1500, MAX_EVAL = 60000;
 export const KIND_NAME = { jindo: '진도표', eval: '평가계획', other: '첨부' };
 const ROMAN = 'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ';
 
@@ -148,7 +148,7 @@ function normAttach(v) {
     const kind = KIND_NAME[x.kind] ? x.kind : 'other';
     const subjects = isObj(x.summary) && Array.isArray(x.summary.subjects)
       ? x.summary.subjects.filter(s => isObj(s) && str(s.name)).map(s => ({ name: str(s.name), hours: Math.max(0, Math.round(Number(s.hours) || 0)) })) : [];
-    // 평가계획은 AI로 다시 읽을 수 있게 글(이름 줄 뺀 것)을 2만 자까지 지님
+    // 평가계획은 AI로 다시 읽을 수 있게 글(이름 줄 뺀 것)을 6만 자까지 지님
     return { id: str(x.id) || newId(), name: str(x.name), kind, text: kind === 'eval' ? str(x.text).slice(0, MAX_EVAL) : '', summary: { subjects } };
   });
 }

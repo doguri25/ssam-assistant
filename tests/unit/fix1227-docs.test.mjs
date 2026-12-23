@@ -178,3 +178,21 @@ test('다면평가 정성평가: 칸에 쓴 긴 글이 탭을 옮겼다 와도 �
   assert.deepEqual(lostCells(r, defaultQual()), []);
   assert.deepEqual(lostCells(null, form), []);
 });
+
+test('학급운영계획 평가 표: 평가계획이 길어도(학기마다 넣은 두 파일) 뒤 교과까지 나눠 읽음, 자료 칸은 AI에 앞부분만 가면 알림', async () => {
+  const { evalParts, evalPrompt, guidePrompt } = await import('../../web/menus/plan/classplan-ai.js'), { capNote } = await import('../../web/core/text-limit.js');
+  const { newPlan, savePlan, getPlan } = await import('../../web/menus/plan/classplan-model.js');
+  const doc = subs => subs.map(s => Array.from({ length: 100 }, (_, i) => `${s}\t${i + 1}단원\t성취기준을 이해하고 자기 말로 설명한다\t관찰 평가`).join('\n')).join('\n');
+  const text = doc(['국어', '수학', '사회', '과학', '영어', '음악', '미술', '체육', '도덕']), parts = evalParts(text);
+  assert.ok(parts.length > 1 && parts.every(p => p.length <= 18000));
+  assert.equal(parts.join('\n'), text);
+  assert.deepEqual(evalParts('짧은 글'), ['짧은 글']);
+  assert.ok(evalPrompt(parts.at(-1), { prev: '체육' }).includes('이어지는 「체육」') && !evalPrompt(parts[0]).includes('이어지는'));
+  const p = { ...newPlan(), attach: [{ id: 'a1', name: '평가계획.txt', kind: 'eval', text: text + '\n맨끝' }] };
+  savePlan(p);
+  assert.ok(getPlan(p.id).attach[0].text.endsWith('맨끝'));
+  assert.ok(!guidePrompt({ ...p, sources: { lastPlan: '', guide: '지침 '.repeat(6000) + '맨끝' } }).includes('맨끝'));
+  assert.equal(capNote(15000, 15000), '');
+  assert.match(capNote(15001, 15000), /AI에는 앞 15,000자까지만/);
+  assert.match(capNote(60000, 12000), /앞 6만 자만 저장하고/);
+});

@@ -7,6 +7,7 @@ import { registerInbox } from '../../core/inbox.js';
 import * as ai from '../../core/ai.js';
 import { aiRowHTML } from '../../core/ai-roles.js';
 import { fileMessage } from '../../core/files.js';
+import { capNote } from '../../core/text-limit.js';
 import { stripPersonal, readStripped, personalMsg } from '../../core/survey.js';
 import { getSchool } from '../../core/settings.js';
 import { toast, copyText } from '../../core/ui.js';
@@ -38,7 +39,8 @@ let saved = !!getPlan(plan.id);
 const busy = {};   // 계획 id → 하는 일 ('review' 등)
 const errs = {};   // 계획 id → 오류 문구
 const reading = {}; // 계획 id → 파일 읽는 중 안내
-const MAX_SRC = 60000; // 자료 칸 하나에 저장하는 글자 수 (AI에는 그 앞부분만 감)
+const MAX_SRC = 60000; // 자료 칸 하나에 저장하는 글자 수
+const AI_SRC = { lastPlan: 12000, lastResult: 20000, guide: 15000 }; // 그중 AI로 보내는 앞부분(넘으면 칸 아래에 알림 — 지침 뒤쪽 항목이 말없이 점검에서 빠지지 않게)
 const STEP_OF = { review: 2, guide: 3, draft: 4 }; // AI 일 → 결과를 보이는 단계
 let warnedFull = false;
 let showPrev = false; // 1단계 「지난 계획에서 불러오기」 목록
@@ -157,7 +159,7 @@ function step1() {
         <p class="muted">${hint}</p>
         <div class="yp-files muted" data-for="${k}">${plan.sourceNames[k].length ? '넣은 파일: ' + plan.sourceNames[k].map(esc).join(', ') : ''}</div>
         <textarea class="field" data-src="${k}" rows="4" placeholder="여기에 붙여넣어도 돼요" aria-label="${label}">${esc(plan.sources[k])}</textarea>
-        <p class="muted yp-cap" data-cap="${k}" ${plan.sources[k].length >= MAX_SRC ? '' : 'hidden'}>앞 6만 자만 저장해요. AI에는 그중 앞부분만 보내요.</p>
+        <p class="muted yp-cap" data-cap="${k}" ${capNote(plan.sources[k].length, AI_SRC[k]) ? '' : 'hidden'}>${capNote(plan.sources[k].length, AI_SRC[k])}</p>
       </div>`).join('')}
     </div>`;
 }
@@ -333,7 +335,7 @@ async function downloadHwpx() {
 /* ---------- AI: 작년 평가 ---------- */
 function reviewPrompt(p) {
   return `[작년 평가]\n학교 업무 연간계획을 돕는 도우미예요. 아래 작년 운영 결과(설문·실적·반성)를 보고 평가해 주세요.\n`
-    + `업무: ${p.name}\n올해 목표: ${textForAI(p.goal)}\n\n작년 결과:\n"""\n${srcAI(p.sources.lastResult).slice(0, 20000)}\n"""\n\n`
+    + `업무: ${p.name}\n올해 목표: ${textForAI(p.goal)}\n\n작년 결과:\n"""\n${srcAI(p.sources.lastResult).slice(0, AI_SRC.lastResult)}\n"""\n\n`
     + '규칙:\n- good: 잘된 점 2~4개(짧은 문장)\n- bad: 아쉬운 점 1~4개, 각각 ideas에 올해 개선 방향 2~3개(실행할 수 있는 짧은 문장)\n'
     + '- numbers: 결과에 나온 수치 변화(없으면 빈 배열). 결과에 없는 숫자는 지어내지 않음\n\n'
     + '답은 JSON 하나만: {"good":["…"],"bad":[{"text":"…","ideas":["…","…"]}],"numbers":["…"]}';
@@ -357,7 +359,7 @@ async function runReview() {
 /* ---------- AI: 지침 점검 ---------- */
 function guidePrompt(p) {
   return `[지침 점검]\n학교 업무 연간계획을 돕는 도우미예요. 아래 올해 지침·공문에서 「${p.name}」 계획서에 꼭 들어가야 할 항목을 3~8개 뽑아 주세요.\n\n`
-    + `지침:\n"""\n${srcAI(p.sources.guide).slice(0, 15000)}\n"""\n\n`
+    + `지침:\n"""\n${srcAI(p.sources.guide).slice(0, AI_SRC.guide)}\n"""\n\n`
     + '규칙:\n- item: 항목 이름(짧게)\n- keywords: 계획서에 그대로 나올 만한 핵심어 2~3개\n- sentence: 계획서에 넣을 한 문장\n'
     + '- section: purpose(목적)·policy(방침)·details(세부 추진 계획)·evaluation(평가 계획) 중 그 문장이 들어갈 곳\n'
     + '- 지침에 없는 항목은 지어내지 않음\n\n답은 JSON 배열 하나만: [{"item":"…","keywords":["…","…"],"sentence":"…","section":"details"}]';
@@ -419,7 +421,7 @@ function draftPrompt(p) {
   const keys = O.items.length ? textKeys({ outline: O.items }) : TEXT_SECTIONS;
   const KO = { purpose: '목적', policy: '방침', details: '세부 추진 계획', evaluation: '평가 계획' };
   return `[연간계획 초안]\n학교 업무 연간계획서 초안을 써 주세요.\n\n${lines}\n\n`
-    + (p.sources.lastPlan.trim() ? `작년(기존) 계획서${formed ? '(짜임·문체만 참고 — 목차는 아래 학교 새 서식 목차)' : O.items.length ? ' — 이 계획서의 목차·짜임·문체를 그대로 따름' : '(참고만)'}:\n"""\n${srcAI(p.sources.lastPlan).slice(0, 12000)}\n"""\n\n` : '')
+    + (p.sources.lastPlan.trim() ? `작년(기존) 계획서${formed ? '(짜임·문체만 참고 — 목차는 아래 학교 새 서식 목차)' : O.items.length ? ' — 이 계획서의 목차·짜임·문체를 그대로 따름' : '(참고만)'}:\n"""\n${srcAI(p.sources.lastPlan).slice(0, AI_SRC.lastPlan)}\n"""\n\n` : '')
     + (O.items.length ? `${formed ? '학교 새 서식' : '작년(기존) 계획서'} 목차(이 차례·제목 그대로 씀. 제목은 앱이 붙이니 칸에는 그 제목 아래 내용만):\n${O.items.map((o, i) => `${i + 1}. ${o.title} → ${o.key}`).join('\n')}\n\n` : '')
     + '규칙:\n- ' + keys.map(k => `${k}(${KO[k] || (O.items.find(o => o.key === k) || {}).title || k})`).join('·')
     + (O.items.length && !formed ? '은 작년(기존) 계획서의 그 제목 아래 글과 같은 짜임(「가.」「1)」 목록 차례·줄 수)과 문체(「~한다」)로 씀\n' : '은 학교 계획서 문체(「~한다」, 「가.」「1)」 목록)로 씀\n')
@@ -552,7 +554,7 @@ document.addEventListener('input', e => {
   } else if (el.dataset.src) {
     if (el.value.length > MAX_SRC) { el.value = cap(el.value); toast('앞 6만 자만 저장해요', 4000); }
     plan.sources[el.dataset.src] = el.value;
-    const n = box.querySelector(`[data-cap="${el.dataset.src}"]`); if (n) n.hidden = el.value.length < MAX_SRC;
+    const n = box.querySelector(`[data-cap="${el.dataset.src}"]`); if (n) { n.textContent = capNote(el.value.length, AI_SRC[el.dataset.src]); n.hidden = !n.textContent; }
     if (el.dataset.src === 'guide') plan.guide = null; // 지침을 고치면 지침 항목을 다시 뽑음
   }
   else if (el.dataset.sec && plan.draft) {
