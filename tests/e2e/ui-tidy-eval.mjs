@@ -13,6 +13,7 @@ await page.addInitScript(() => {
 const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (!(await fn())) { if (Date.now() > end) throw new Error('시간 초과'); await new Promise(r => setTimeout(r, 80)); } };
 // 자료를 비우고(필요하면 넣고) 다시 엶
 const fresh = async (seed = {}) => {
+  await page.evaluate(() => window.SSAM && window.SSAM.flush && window.SSAM.flush()); // 앞 시험이 미뤄 둔 저장을 먼저 끝냄(창을 떠날 때 저장하므로 비운 뒤에 쓰이지 않게)
   await page.evaluate(seed => {
     for (const k of Object.keys(localStorage)) if (k.startsWith('ssam:') && k !== 'ssam:engine') localStorage.removeItem(k);
     for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));

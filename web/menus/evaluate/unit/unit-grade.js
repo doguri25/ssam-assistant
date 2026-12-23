@@ -119,6 +119,27 @@ export function rescoreItem(test, no, field = '', prev = null) {
   }
 }
 
+/* 채점을 마친 학생에게 없는 문항 칸(채점한 뒤 더한 문항): 말없이 0점으로 세지 않게 「확인할 칸」으로. 넣은 학생 수 */
+export function blankCells(test, no) {
+  const it = test.key.items.find(i => i.no === no);
+  let n = 0;
+  if (it) for (const st of test.students || []) if (st.status === 'done' && st.items && !st.items[no]) { st.items[no] = gradeCell(it, null); n++; }
+  return n;
+}
+/* 채점한 평가에 답안을 다시 넣은 뒤(prev: 앞 정답표의 문항들): 바뀐 문항만 다시 맞춤.
+   배점이 바뀌었으면 같은 비율로(서술형 만점 5/5가 5/10으로 남지 않게), 정답·유형이 그대로인 칸은 AI 판단과 [확인]을 지킴.
+   새로 생긴 문항은 확인할 칸으로(돌려줌: 새 문항 번호). 없어진 문항의 칸은 둠 — 잘못 읽은 답안을 다시 넣으면 되살아나게 */
+export function rekey(test, prev = []) {
+  const old = new Map(prev.map(i => [i.no, i])), t = v => String(v == null ? '' : v).trim(), added = [];
+  for (const it of test.key.items) {
+    const o = old.get(it.no);
+    if (o && (Number(o.points) || 0) !== (Number(it.points) || 0)) rescoreItem(test, it.no, 'points', Number(o.points) || 0);
+    if (!o || o.type !== it.type || t(o.answer) !== t(it.answer)) rescoreItem(test, it.no, 'answer');
+    if (blankCells(test, it.no)) added.push(it.no);
+  }
+  return added;
+}
+
 export function studentTotal(test, st) {
   const items = (test && test.key && test.key.items) || [];
   const total = keyTotal(items);

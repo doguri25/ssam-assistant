@@ -181,6 +181,7 @@ await run('evidence', [
   }],
   ['평가지 채점: 평어가 바뀐 기록을 다시 열면 「고친 글」(검토·대명사 고치기처럼)', async () => {
     const id = await page.evaluate(() => JSON.parse(localStorage.getItem('ssam:grs'))[0]);
+    await page.evaluate(() => window.SSAM.flush()); // 미뤄 둔 채점 저장을 먼저 끝냄(창을 떠날 때 저장하므로 아래에서 고친 글을 덮지 않게)
     await page.evaluate(id => { const g = JSON.parse(localStorage.getItem('ssam:gr:' + id)); g.students.find(s => s.no === 1).text = '수의 크기를 비교하며 덧셈을 바르게 계산하는 모습을 보임.'; localStorage.setItem('ssam:gr:' + id, JSON.stringify(g)); }, id);
     // 지금 열려 있는 채점은 다시 눌러도 올린 평가지를 지키려고 그대로 둠 → 앱을 다시 켠 뒤 기록에서 엶
     await page.reload(); await page.click('nav.app-side [data-menu-go="evaluate"]'); await recTab(page, 'gr');

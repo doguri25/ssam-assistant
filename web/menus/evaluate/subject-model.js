@@ -187,11 +187,19 @@ export function parseLevels(rows, { classes = [], cur = '' } = {}) {
     const from = at.map((p, i) => (i ? (p - d > at[i - 1] && head[p - d] === head[first] ? p - d : p) : 0)), out = from.map((f, i) => [f, from[i + 1] ?? Infinity]);
     return out.every(([f, z]) => { const x = kinds(head.slice(f, z)); return x.li >= 0 || x.si >= 0; }) ? out : [[0, Infinity]];
   };
+  // 합친 칸 때문에 두 줄인 머리(「번호 | 성명 | 수행평가」 아래 「  |  | 점수 | 수준」): 아래 줄에 위 줄의 이름을 채워 그 줄을 머리로(위 줄은 반 이름을 볼 때 그대로 씀)
+  const joined = new Set();
+  for (let i = 0; i + 1 < R.length; i++) {
+    const up = R[i], ni = up.findIndex(c => HEAD.no.test(squash(c))), low = R[i + 1].map(squash), has = low.filter(Boolean);
+    if (ni < 0 || low[ni] || !has.length || !has.every(c => /^[^\d※]{1,8}$/.test(c.replace(/\([^)]*\)$/, ''))) || !low.some(c => HEAD.level.test(c) || HEAD.score.test(c))) continue;
+    R[i + 1] = Array.from({ length: Math.max(up.length, low.length) }, (_, j) => R[i + 1][j] || up[j] || '');
+    joined.add(++i);
+  }
   // 머리 줄: 「번호」가 있고 수준·점수·반 칸이 있는 줄. 첫 표는 위 15줄 안, 아래에 또 나오면(반마다 이어 붙인 표) 그 줄부터 다음 표
   const isHead = r => { const h = r.map(squash); if (!h.some(c => HEAD.no.test(c))) return false; const x = kinds(h); return x.li >= 0 || x.si >= 0 || x.cols.length > 0; };
-  const h0 = R.slice(0, 15).findIndex(r => r.some(c => HEAD.no.test(squash(c))));
+  const h1 = R.slice(0, 15).findIndex(r => r.some(c => HEAD.no.test(squash(c)))), h0 = h1 >= 0 && joined.has(h1 + 1) ? h1 + 1 : h1;
   if (h0 >= 0 && isHead(R[h0])) {
-    const heads = R.map((r, i) => i).filter(i => i === h0 || (i > h0 && isHead(R[i]) && R[i].some(c => /번호$/.test(squash(c)))));
+    const heads = R.map((r, i) => i).filter(i => i === h0 || (i > h0 && !joined.has(i + 1) && isHead(R[i]) && R[i].some(c => /번호$/.test(squash(c)))));
     let homes = [];
     heads.forEach((h, i) => {
       const B = bands(R[h]), n = B.length;
