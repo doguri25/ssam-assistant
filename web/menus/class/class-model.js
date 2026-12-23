@@ -1,7 +1,7 @@
 /* 학급 자료와 계산 (화면 없음 — Node 시험에서도 씀). 스펙: docs/superpowers/specs/2026-10-29-class-menu-design.md, 2026-11-18-class-fix-design.md A
    저장: class:info · class:timetable · class:subjects · class:log · class:extra · class:weekly:<월요일>. 요일 0=월…4=금, 교시는 1부터 */
 import { get, set, remove, list } from '../../core/store.js';
-import { isDate, addDays, weekday, dayIssues, listEvents } from '../../core/calendar.js';
+import { isDate, addDays, weekday, dayIssues, listEvents, schoolYearOf } from '../../core/calendar.js';
 import { getSchool } from '../../core/settings.js';
 import { normName, periodStart } from './class-import.js';
 
@@ -298,6 +298,9 @@ export const extraKey = name => base(name);
    학년도를 저장하지 않았거나 체험용(9999)이면 '' */
 const yearFirst = () => { const y = (get('years', null) || {}).current; return Number.isInteger(y) && y > 2000 && y < 9000 ? `${y}-03-01` : ''; };
 export const makeCtx = (t = today()) => ({ tt: getTimetable(), subjects: listSubjects(), log: getLog(), breaks: getSchool().breaks, events: listEvents(), extra: getExtra(), today: t, first: yearFirst() });
+/* 3월이 되었는데도 지난 학년도 자료를 보고 있으면 그 학년도, 아니면 0. 화면마다 지난 학년도 수업이 말없이 올해 수업처럼 보이지 않게 lateText를 알림 */
+export const lateYear = (ctx, date = ctx.today) => { const y = ctx.first ? +ctx.first.slice(0, 4) : 0; return y && y < schoolYearOf(date > ctx.today ? date : ctx.today) ? y : 0; };
+export const lateText = (ctx, date) => { const y = lateYear(ctx, date); return y ? `아직 ${y}학년도 자료라 수업이 지난 시간표·진도표대로 나와요. ${y + 1}학년도를 시작해 주세요(지난 자료는 보관돼요).` : ''; };
 
 /* 그날 교시 목록: 그날 쓰던 시간표 판의 칸, 기록이 있는 교시는 기록된 교과(교체·보강 — 시간표 교과는 planned, 시간표에 없는 교시는 planned '') */
 export function slotsOn(ctx, date) {
@@ -361,7 +364,7 @@ function planStart(ctx, sub) {
   let m = startMemo.get(sub);
   if (!m || m.today !== ctx.today) {
     const week = sub.lessons.some(l => l.from || l.week != null);
-    startMemo.set(sub, m = { today: ctx.today, v: week ? sub.lessons.map((_, i) => lessonMonday(ctx, sub, i)).filter(Boolean).sort()[0] || '' : isDate(sub.start) ? sub.start : '' });
+    startMemo.set(sub, m = { today: ctx.today, v: week ? lessonMondays(ctx, sub).filter(Boolean).sort()[0] || '' : isDate(sub.start) ? sub.start : '' });
   }
   return m.v;
 }
@@ -565,20 +568,41 @@ export function areaHours(ctx, name) {
 }
 
 /* ---------- 진도 차이 (스펙 3.6) ---------- */
-/* i번째 차시가 든 주의 월요일: 기간 날짜 → 주 번호(시작일이 든 주 = 가장 작은 주) → '' */
 /* 기간이 주말에 시작하면(일~토 표기) 다음 월요일의 주 */
 const weekOf = d => (weekday(d) === 0 ? addDays(d, 1) : weekday(d) === 6 ? addDays(d, 2) : mondayOf(d));
-export function lessonMonday(ctx, sub, i) {
-  const l = sub.lessons[i];
-  if (!l) return '';
-  if (l.from) return weekOf(l.from);
-  if (l.week == null) return '';
-  // 기간이 있는 다른 줄이 있으면 그 줄로 주 번호를 맞추고, 없으면 시작일이 든 주 = 가장 작은 주
-  const ref = sub.lessons.find(x => x.from && x.week != null);
-  if (ref) return addDays(weekOf(ref.from), 7 * (l.week - ref.week));
-  const min = Math.min(...sub.lessons.map(x => x.week).filter(w => w != null));
-  return addDays(mondayOf(isDate(sub.start) ? sub.start : ctx.today), 7 * (l.week - min));
+/* 차시마다 주 번호: 2학기에 다시 1주부터 적은 진도표(17주 뒤 1주)는 앞 학기에 이어 셈 */
+function weekNos(sub) {
+  let base = 0, top = 0;
+  return sub.lessons.map(l => {
+    if (l.week == null) return null;
+    if (l.week <= 2 && top >= 10) { base += top; top = 0; }
+    top = Math.max(top, l.week);
+    return base + l.week;
+  });
 }
+/* 차시마다 든 주의 월요일: 기간 날짜 → 주 번호(시작일이 든 주 = 가장 작은 주, 기간이 있는 다른 줄이 있으면 그 줄로 맞춤) → ''.
+   주 번호는 수업 주라 방학 주(다섯 날 모두 쉬는 주)를 건너뜀 — 그대로 세면 방학 뒤에 방학 길이만큼 뒤처졌다고 나옴. 방학까지 세어 적은 진도표(방학 주 번호가 비어 있음)는 달력대로.
+   칸마다 부르므로 교과마다 기억 */
+const weekMemo = new WeakMap();
+function lessonMondays(ctx, sub) {
+  let m = weekMemo.get(sub);
+  if (m && m.today === ctx.today && m.breaks === ctx.breaks && m.events === ctx.events && m.first === ctx.first) return m.v;
+  const no = weekNos(sub), ref = sub.lessons.findIndex((x, i) => x.from && no[i] != null), b0 = ref >= 0 ? no[ref] : Math.min(...no.filter(w => w != null));
+  const base = ref >= 0 ? weekOf(sub.lessons[ref].from) : mondayOf(isDate(sub.start) ? sub.start : ctx.today), plain = w => addDays(base, 7 * (w - b0));
+  const skip = sub.lessons.some((l, i) => !l.from && no[i] != null && no[i] !== b0 && weekOff(ctx, plain(no[i]))), seen = {};
+  const at = w => {
+    if (!skip) return plain(w);
+    if (seen[w]) return seen[w];
+    const step = w < b0 ? -1 : 1;
+    let d = base;
+    for (let k = Math.abs(w - b0), i = 0; k > 0 && i < 120; i++) { d = addDays(d, 7 * step); if (!weekOff(ctx, d)) k--; }
+    return (seen[w] = d);
+  };
+  weekMemo.set(sub, m = { today: ctx.today, breaks: ctx.breaks, events: ctx.events, first: ctx.first, v: sub.lessons.map((l, i) => (l.from ? weekOf(l.from) : no[i] == null ? '' : at(no[i]))) });
+  return m.v;
+}
+/* i번째 차시가 든 주의 월요일 */
+export const lessonMonday = (ctx, sub, i) => lessonMondays(ctx, sub)[i] || '';
 /* from부터 「지금까지」의 이 교과 수업 시간 수: 어제까지 전부 + 오늘은 체크한 시간만 */
 function slotsSoFar(ctx, sub, from) {
   let n = 0;
@@ -594,7 +618,7 @@ export function progressOf(ctx, sub) {
   const mode = sub.lessons.some(l => l.from || l.week != null) ? 'week' : 'slot';
   let expected = 0, started;
   if (mode === 'week') {
-    const mons = sub.lessons.map((_, i) => lessonMonday(ctx, sub, i));
+    const mons = lessonMondays(ctx, sub);
     const first = mons.filter(Boolean).sort()[0];
     const cur = mondayOf(ctx.today);
     started = !!first && first <= ctx.today;

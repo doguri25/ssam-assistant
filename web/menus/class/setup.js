@@ -18,7 +18,7 @@ import { normName, slotName, periodStart, lessonYear, parseJindo, parseTimetable
 import {
   getInfo, setInfo, getTimetable, setTimetable, listSubjects, saveSubject, removeSubject, setSubjects, resetRecords,
   nextLessonOf, makeCtx, progressOf, setNext, today, normLessons, normTimetableAI, hasTimetable, importSubjects, termStart, replaceLessons, addSubject,
-  editCell, replaceTimetable, setPeriods, hasPastRecords, getLog, unitPos, extraSummary, setExtra, clearExtra
+  editCell, replaceTimetable, setPeriods, hasPastRecords, getLog, unitPos, extraSummary, setExtra, clearExtra, lateText
 } from './class-model.js';
 import { sampleData } from './class-sample.js';
 
@@ -101,6 +101,9 @@ function prepNote() {
   const next = prepYear(today(), cur);
   return next ? `<div class="banner warn"><span class="grow">${next}학년도 준비라면 설정 › 학년도에서 새 학년도를 먼저 시작해 주세요. 지금 넣으면 ${cur}학년도 자료에 들어가요. (새 학년도를 시작할 때 학급 준비를 가져갈 수도 있어요)</span><button class="btn" type="button" data-c="toYears">학년도로 가기</button></div>` : '';
 }
+/* 오늘 수업·주간학습안내 위의 알림(3월인데 지난 학년도 자료) */
+export const lateNote = (ctx, date) => { const t = lateText(ctx, date); return t ? `<div class="banner warn cls-late"><span class="grow">${esc(t)}</span><button class="btn" type="button" data-go-years>학년도로 가기</button></div>` : ''; };
+document.addEventListener('click', e => { if (e.target.closest('[data-go-years]')) go('settings', 'years'); });
 const subsHTML = (subs, ctx) => (subs.length ? `<ul class="cls-subs">${subs.map(s => subHTML(ctx, s)).join('')}</ul>` : '<p class="muted" style="margin:0">아직 넣은 진도표가 없어요. 학교의 「교과 연간지도계획」 한글 파일을 올리면 교과를 한 번에 넣어요.</p>') + extraListHTML(ctx);
 /* 시간표에 있는데 진도표가 없는 교과: 오늘 수업에서 체크한 시간만 세요(시수만). 계획 시수를 적거나 「전담」(체크하지 않음)으로 */
 function extraListHTML(ctx) {

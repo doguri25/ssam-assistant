@@ -909,6 +909,10 @@ export function carry(mineRaw, boardRaw, since = '') {
   const keep = x => !!since && isDate(x.due) && x.due >= since && !isDone(x.status);
   if (mine.length) out['training:mine'] = mine.map(x => ({ id: x.id, title: x.title, where: x.where, status: 'todo', ...(keep(x) ? { due: x.due, hours: x.hours, from: x.from } : {}) }));
   const b = normBoard(boardRaw);
-  if (b.staff.length || b.courses.length) out['training:board'] = { staff: b.staff, courses: b.courses.map(c => ({ id: c.id, title: c.title, target: c.target })), marks: {} };
+  // 새 학년도에 끝나는 현황판 연수(2월에 벌써 걷기 시작한 3월 기한·3월 교내 연수)는 기한·교내 연수 정보와 받은 것까지 그대로. 보관한 파일은 지난 학년도 것이라 kept는 끔
+  const next = c => !!since && (c.due >= since || (c.inhouse && c.inhouse.date >= since));
+  const row = c => Object.fromEntries(Object.entries(b.marks[c.id] || {}).map(([k, m]) => [k, { ...m, kept: false }]));
+  if (b.staff.length || b.courses.length) out['training:board'] = { staff: b.staff, courses: b.courses.map(c => (next(c) ? c : { id: c.id, title: c.title, target: c.target })),
+    marks: Object.fromEntries(b.courses.filter(c => next(c) && b.marks[c.id]).map(c => [c.id, row(c)])) };
   return out;
 }

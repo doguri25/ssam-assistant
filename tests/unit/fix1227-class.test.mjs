@@ -3,6 +3,8 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import * as store from '../../web/core/store.js';
 import * as T from '../../web/menus/training/training-model.js';
+import * as M from '../../web/menus/class/class-model.js';
+import { addDays } from '../../web/core/calendar.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
 store.useStorage(mem());
@@ -68,4 +70,33 @@ test('폼 응답: 오전·오후가 시각 뒤에 와도(구글 폼 CSV 「2026/
   assert.deepEqual(form(['2026. 11. 2 오후 3:15:00', '2026/11/02 15:15:00', '2026-11-02']), ['2026-11-02 15:15', '2026-11-02 15:15', '2026-11-02 00:00']);
   const r = T.formResponses([['Timestamp', '성명'], ['시각 모름', '김하늘'], ['13/13/2026 9:00', '이바다']], FB());
   assert.deepEqual(r.hits.map(h => [h.date, r.when.get(h)]), [['', 0], ['', 0]]);
+});
+
+/* ---------- 학급: 기간 없이 주 번호만 있는 진도표 ---------- */
+const TT = { periods: 6, cells: [1, 2, 3, 4, 5].map(() => ['국어', '수학', '사회', '과학', '체육', '미술']) };
+const BREAKS = [{ label: '여름방학', from: '2026-07-25', to: '2026-08-23' }, { label: '겨울방학', from: '2027-01-09', to: '2027-02-07' }];
+const weeks = (nos, extra = {}) => M.normLessons(nos.flatMap(w => Array.from({ length: 5 }, (_, i) => ({ week: w, period: '', unit: '1. 단원', title: `국어 ${w}주 ${i + 1}`, ...extra }))), 2026);
+const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const mondays = (lessons, today = '2026-10-12', breaks = BREAKS) => { const sub = { id: 'k', name: '국어', lessons, start: '2026-03-02', offset: 0, hours0: 0 }, c = { tt: TT, subjects: [sub], log: {}, breaks, events: [], extra: {}, today, first: '2026-03-01' }; return w => M.lessonMonday(c, sub, lessons.findIndex(l => l.title === `국어 ${w} 1`)); };
+test('주 번호만 있는 진도표: 방학 주를 건너뛰어 셈(방학 뒤에 방학 길이만큼 뒤처졌다고 나오지 않게)', () => {
+  store.useStorage(mem());
+  const at = mondays(weeks(seq(1, 34)));
+  assert.deepEqual(['1주', '21주', '22주', '34주'].map(at), ['2026-03-02', '2026-07-20', '2026-08-24', '2026-11-16']);
+  // 방학까지 세어 적은 진도표(22~25주가 비어 있음)는 달력대로, 방학을 모르면(설정에 없음) 예전처럼
+  assert.equal(mondays(weeks([...seq(1, 21), ...seq(26, 40)]))('26주'), '2026-08-24');
+  assert.equal(mondays(weeks(seq(1, 34)), '2026-10-12', [])('22주'), '2026-07-27');
+});
+test('주 번호만 있는 진도표를 9월에 넣으면 다음 차시가 그 주 차시, 2학기에 다시 1주부터 적었으면 앞 학기에 이어서', () => {
+  store.useStorage(mem());
+  store.set('school', { breaks: BREAKS });
+  clock('2026-09-14T09:00:00');
+  try {
+    M.setTimetable(TT);
+    M.addSubject({ name: '국어', lessons: weeks(seq(1, 34)), start: '2026-03-02' });
+    const c = M.makeCtx();
+    const s0 = M.listSubjects()[0];
+    assert.equal(s0.lessons[M.progressOf(c, s0).next - 1].title, '국어 25주 1');
+    const again = M.normLessons([...weeks(seq(1, 21)), ...weeks(seq(1, 17)).map(l => ({ ...l, title: `2학기 ${l.title}` }))], 2026), sub = { ...M.listSubjects()[0], lessons: again };
+    assert.equal(M.lessonMonday({ ...c, subjects: [sub] }, sub, 21 * 5), '2026-08-24');
+  } finally { mock.timers.reset(); }
 });
