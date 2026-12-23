@@ -727,9 +727,9 @@ export async function readIntake({ text, file, noAI = false } = {}) {
       }
       return r;
     }
-    if (!q.items.length && /\.hwpx?$/i.test(String(file.name || ''))) return readIntake({ text: (await readText(file, { grid: true })).replace(/[ \t]*\|[ \t]*/g, '\t'), noAI: true });
+    if (!q.items.length && /\.(?:hwpx?|docx)$/i.test(String(file.name || ''))) return readIntake({ text: (await readText(file, { grid: true })).replace(/[ \t]*\|[ \t]*/g, '\t'), noAI: true });
     // 한글·PDF 계획서를 넣으면 표의 품목과 함께 계획서 제목(관련)·목적(planHead)
-    const head = /\.(hwpx?|pdf)$/i.test(String(file.name || '')) ? await readText(file).then(planHead, () => ({})) : {};
+    const head = /\.(hwpx?|docx|pdf)$/i.test(String(file.name || '')) ? await readText(file).then(planHead, () => ({})) : {};
     return { items: splitBasis(q.items.map(it => ({ ...emptyItem(), name: it.name, spec: it.spec || '', unit: it.unit || '', qty: String(it.qty), price: String(it.price), vendor: it.vendor || '', basis: it.basis }))), fields: { ...(q.fields || {}), ...head }, by: q.by, missed: q.missed || [], ...(q.vatOut ? { vatOut: true } : {}) };
   }
   // 주민번호·계좌 모양이 있는 줄은 읽지 않고(AI로도 보내지 않음) 수만 알려 줌

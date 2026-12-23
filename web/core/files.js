@@ -27,10 +27,13 @@ const oneRow = x => x.replace(/<w:tr\b(?:(?!<w:tr\b)[\s\S])*?<\/w:tr>/g, tr => (
    본문이 아닌 것은 먼저 뺌: 글상자의 옛 워드용 사본(mc:Fallback — 워드 2010 이후는 같은 글상자를 Choice·Fallback에 한 벌씩 저장해 글이 두 번 들었음),
    변경 내용 추적으로 지운 글(w:delText)·옮기기 전 자리(w:moveFrom), 목차·쪽 번호 필드 코드(w:instrText — 「 PAGEREF _Toc15 \h」) */
 const XENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-function docxText(files) {
+/* 가로로 합친 칸(gridSpan) 뒤에 빈칸을 두어 열 자리를 지킴(견적서처럼 열로 읽는 표) */
+const spanPad = x => x.replace(/<w:tc\b(?:(?!<w:tc\b)[\s\S])*?<\/w:tc>/g, tc => { const m = /<w:gridSpan\s+w:val="(\d+)"/.exec(tc); return tc + '<w:tc></w:tc>'.repeat(m ? Math.min(20, +m[1] - 1) : 0); });
+function docxText(files, grid = false) {
   const x = files.get('word/document.xml');
   if (!x) throw { code: 'READ_FAILED' };
-  return oneRow(new TextDecoder().decode(x))
+  const xml = oneRow(new TextDecoder().decode(x));
+  return (grid ? spanPad(xml) : xml)
     .replace(/<mc:Fallback\b[^>]*\/>|<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/g, '')
     .replace(/<w:(delText|instrText|delInstrText)\b[^>]*\/>|<w:(delText|instrText|delInstrText)\b[^>]*>[\s\S]*?<\/w:\2>/g, '')
     .replace(/<w:moveFrom\b[^>]*\/>|<w:moveFrom\b[^>]*>[\s\S]*?<\/w:moveFrom>/g, '')
@@ -46,7 +49,7 @@ async function hwpxLocked(u8) {
 }
 
 /* opts.columns: 2쪽 모아찍기 PDF는 왼쪽 단을 먼저 (단원평가 문제지·정답지).
-   opts.grid: 한글 표의 합친 칸 자리를 빈칸으로 남김(견적서·예산 표처럼 열 자리로 읽을 때) */
+   opts.grid: 한글·워드 표의 합친 칸 자리를 빈칸으로 남김(견적서·예산 표처럼 열 자리로 읽을 때) */
 export async function readText(file, opts = {}) {
   const name = String(file && file.name || '');
   const ext = (/\.([a-z0-9]+)$/i.exec(name) || [, ''])[1].toLowerCase();
@@ -70,7 +73,7 @@ export async function readText(file, opts = {}) {
     }
     if (ext === 'txt') return tidy(decodeText(u8));
     if (ext === 'docx' && oldOffice(u8)) throw { code: oldOffice(u8, 'DOC_OLD') };
-    if (ext === 'docx') return tidy(docxText(await unzip(u8)));
+    if (ext === 'docx') return tidy(docxText(await unzip(u8), !!opts.grid));
     const rows = await readTable(name, u8);
     return rows.map(r => (r.filter(c => String(c || '').trim()).length > 1 ? r.map(c => String(c == null ? '' : c).replace(/\s*\n\s*/g, ' ')) : r).join('\t').replace(/\t+$/, '')).join('\n').trim();
   } catch (e) {

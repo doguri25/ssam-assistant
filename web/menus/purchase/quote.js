@@ -41,7 +41,7 @@ export async function readQuote(file, { aiRead } = {}) {
     }
     return { items: [], by: 'table', missed: [], tables };
   }
-  if (/\.(hwpx?|txt|pdf)$/i.test(name)) {
+  if (/\.(hwpx?|docx|txt|pdf)$/i.test(name)) {
     let text = '';
     // 한글 표는 합친 칸 자리를 지켜 읽음(「구분」 칸을 세로로 합친 표의 둘째 줄부터 칸이 하나씩 밀려 「5」가 품명, 단가가 수량이 됐음)
     try { text = await readText(file, { grid: true }); } catch (e) { if (!(e && e.code === 'PDF_NO_TEXT')) throw e; }

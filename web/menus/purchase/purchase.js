@@ -277,7 +277,7 @@ function render() {
           <textarea class="field" id="pcIntake" rows="4" placeholder="예) 3학년 과학 실험 알코올램프 10개 5,000원, 다음 주 화요일 과학실&#10;엑셀·견적서 파일, 장바구니 캡처도 붙여넣거나 끌어 놓으면 돼요"></textarea>
           <div class="row"><button class="btn primary" type="button" data-pc="go" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span>쓰는 중…' : '초안 만들기'}</button>
             <button class="btn text" type="button" data-pc="intake">칸에만 넣기</button><button class="btn text" type="button" data-pc="intakeFile">파일 고르기</button>
-            <input type="file" id="pcIntakeFile" accept=".xlsx,.csv,.hwp,.hwpx,.txt,.pdf,.png,.jpg,.jpeg,.webp" hidden><span class="muted" id="pcIntakeMsg" role="status">${intakeBusy ? INTAKE_BUSY : ''}</span></div>
+            <input type="file" id="pcIntakeFile" accept=".xlsx,.csv,.hwp,.hwpx,.docx,.txt,.pdf,.png,.jpg,.jpeg,.webp" hidden><span class="muted" id="pcIntakeMsg" role="status">${intakeBusy ? INTAKE_BUSY : ''}</span></div>
           <p class="muted pc-intake-note">${st.form.type === 'lecturer' ? '강사 수당은 강사 이름이 AI로 가지 않게 앱이 글만 읽어요(캡처·사진은 읽지 않아요).' : '목적·일시·장소도 글에 있으면 채워요.'} 이미 쓴 칸은 덮지 않아요.</p>
           ${aiNoteHTML(st.form.type === 'lecturer' ? '품의 칸의 글만 보내요. 강사 이름·전화번호는 가려서 보내요.' : '넣은 글·견적서·캡처와 품의 칸을 보내요. 글 속 사람 이름·전화번호는 가려서 보내요(캡처는 그대로 가요).')}
         </div>
