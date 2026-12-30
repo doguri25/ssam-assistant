@@ -90,6 +90,11 @@
 - 평범한 평어(2026-12-23 「평어작성시 너무 이상적인 수업 상황을 상정하여 작성되는데 좀 더 평범하고 여러군데 쓰일 수 있는 말로」, 0.43.0): `core/write-style.js PLAIN_RULE` — 평가계획에 없는 활동·장면을 지어내지 않고 어느 반에나 맞는 말로.
   교과 평어 문장 모음 `buildPrompt`·평가지 채점 `grWritePrompt`(「평가지 위주」는 꾸미지 않기만)·단원평가 `pyeongeoPrompt`·한 문장 고치기(field 'py')에 씀. 행동특성·창체는 관찰·활동으로 쓰는 글이라 그대로.
   모둠 토의·모둠 활동은 평가 정보에 없어도 어울리면 써도 됨(2026-12-23 「모둠토의는 두어도 될 것 같아」, 0.43.1) — 모든 문장에 넣지는 않고, 발표회·역할놀이·실험·전시 등은 그대로 지어내지 않음.
+- 부풀리지 않는 평어(2026-12-30 「완벽하게 용어는 사용하지 말고 단순 사실을 과장하지 않도록 실제 수행과 대조하고 관찰 가능한 구체적 표현을 사용하게 해줘」「실수 없이도 사용하지 않도록 해줘」, 아직 릴리즈 안 함): `core/write-style.js`
+  `FACT_RULE`(근거와 견주기·보완할 점을 해낸 것처럼 쓰지 않기·눈으로 볼 수 있는 행동 — 교과 평어: 문장 모음·평가지 채점 세 방법 모두·단원평가·한 문장 고치기 'py'), `WORD_RULE`(「완벽하게」「실수 없이」는 평가기준에 있어도 쓰지 않음 — 행특·창체·채점 결과·한 문장 고치기).
+  AI가 그래도 쓰면 `plainFact`가 고침(「바르게」, 그 문장에 이미 있으면 뺌, 「맞춤법 실수 없이」 → 「맞춤법에 맞게」, 「거의 실수 없이」 → 「대체로 바르게」) — `evidence.js normSentences`·`evaluate.js cleanLine·hkClean`·`normPyeongeo`·`normOne`·`normFix`·`normTextReview`가 부름. 생활기록부 글을 받는 곳을 새로 만들면 여기도 부를 것.
+  선생님이 쓴 글·이미 저장한 글은 앱이 바꾸지 않고 기재 점검이 찾음(`check-rules WHY.over`, 종류 `ban`). 「실수를 줄이려고」「실수하지 않으려고」 같은 노력은 그대로 둠. 최상·상 수준 설명에 「완전히 충족」「능숙하게」를 다시 넣지 않음
+  (`tests/unit/fix1230-fact.test.mjs`, e2e `fix1230-fact.mjs`).
 - 열 번째 멀티에이전트 버그 찾기(2026-12-23 「멀티에이전트로 버그를 찾아 고쳐서 커밋 릴리즈해줘」, 0.43.0): 4 영역 모두 고침(`tests/unit/fix1226-class`·`-plan`·`-eval`·`-etc`·`-date.test.mjs`, e2e 같은 이름과 `fix1226-date-typing.mjs`).
   평가: [다시 채점]이 실패·멈춰도 지난 결과 그대로 `grHadRes·grSinglePhase`, 평어 쓴 반의 늦은 학생 `grJoin`(다른 학생 수준은 그대로), 채점한 단원평가에 답안 다시 넣기 `unit-grade rekey·blankCells`, 정답표 나란한 단·작은 문항 `unit-key unband·subNo`, 전담 두 줄 머리 `subject-model joined`.
   평가 저장: 두 창 맞춤 `merge3·pullOther·putMerged`(행특·창체 — 바꾼 곳만 합침)·`setsFromOther`·`grFromOther`, 평어 묶음은 바뀐 묶음만 씀(`Store._ld`), 못 쓴 채점은 `GRStore.left`에 들고 있음(기록을 쓸 때는 `GRStore.put`), 창을 떠날 때 `flushNow`.
@@ -202,7 +207,7 @@
 
 ## 시험
 
-- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 1998개 통과)
+- 단위 시험: `node --test tests/unit/*.test.mjs` (지금 2006개 통과)
 - e2e 한 파일: `node tests/e2e/<이름>.mjs`
 - e2e 전체: `node tests/e2e/run-all.mjs` (약 220개 파일, 45~50분). 파일마다 다른 포트를 써서 나눠 돌려도 된다(한 번에 5개까지). 전체가 도는 동안에는 작업 폴더를 고치지 말고 `.claude/worktrees/` 아래 worktree에서 일한다(그 안에서는 저장소의 node_modules를 그대로 찾는다).
 

@@ -2,6 +2,7 @@
    그 글 하나와 까닭만 보냄 — 학생 이름은 ○○○로 가리고, 학생 번호·출처(「행동특성 · 3번」)·같은 문장을 쓴 다른 학생 번호는 보내지 않음 */
 import { maskPersons } from '../../../core/chat-names.js';
 import { maskContacts, MASK } from '../../../core/privacy.js';
+import { plainFact } from '../../../core/write-style.js';
 
 export const FIX_TAG = '[생기부 글 고치기]';
 const SRC_NAME = {
@@ -45,7 +46,8 @@ export function fixPrompt({ text, issues = [], src = 'hk', limit = null } = {}) 
     `2. 단정적인 부정 표현은 노력하는 모습과 나아진 점이 드러나게 성장 중심으로 바꿔요.`,
     `3. 가린 이름(${MASK})과 '이 학생은' 같은 주어는 빼요.`,
     `4. 다른 학생 글과 같은 문장은 뜻은 살리고 표현을 바꿔요.`,
-    `5. ${lim ? `공백을 포함해 ${limitText(lim)}으로 써요.` : '길이는 지금 글과 비슷하게 써요.'}`,
+    `5. 부풀린 말('완벽하게', '실수 없이' 등)은 빼고 글에 있는 내용으로 실제로 한 일을 그대로 써요.`,
+    `6. ${lim ? `공백을 포함해 ${limitText(lim)}으로 써요.` : '길이는 지금 글과 비슷하게 써요.'}`,
     ``,
     `[글]`,
     m.text,
@@ -57,7 +59,7 @@ export function fixPrompt({ text, issues = [], src = 'hk', limit = null } = {}) 
 /* AI 답 → 고친 글(한 줄, 앞뒤 따옴표·남은 ○○○ 빼기). 못 읽으면 '' */
 export function normFix(v) {
   const raw = typeof v === 'string' ? v : v && typeof v.text === 'string' ? v.text : '';
-  return raw.replace(/\s+/g, ' ').trim()
+  return plainFact(raw.replace(/\s+/g, ' ').trim())
     .replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim()
     .replace(/○{2,}\s?(?:이는|이가|은|는|이|가|의|을|를)?\s*/g, '').trim();
 }

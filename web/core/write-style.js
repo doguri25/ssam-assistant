@@ -25,6 +25,16 @@ export const PLAIN_RULE = "어느 반 어느 수업에나 맞는 평범하고 �
   + " 평가 정보에 없는 그 밖의 활동(발표회, 역할놀이, 실험, 조사, 전시 등)·상황·자료·작품 이름은 지어내지 않고, 친구를 이끌거나 생활 속에서 실천했다는 이야기, '창의적으로', '깊이 있게', '주도적으로', '탁월하게' 같은 말도 평가 정보에 있을 때만 씁니다."
   + " (이렇게 쓰지 않음: '발표회를 이끌며 여러 해결 방법을 창의적으로 제안하고 생활 속 문제에 주도적으로 적용함.' → 이렇게 씀: '문제를 해결하는 방법을 알고 풀이 과정을 알맞게 설명함.', '모둠 토의에서 생각과 그렇게 생각한 까닭을 알맞게 말함.') 글쓰기 원칙에 구체적으로 쓰라는 말이 있어도 이 규칙이 먼저입니다.";
 
+/* 부풀리지 않기(선생님 요청 2026-12-30: 「완벽하게 용어는 사용하지 말고 단순 사실을 과장하지 않도록 실제 수행과 대조하고 관찰 가능한 구체적 표현을 사용하게 해줘」「실수 없이도 사용하지 않도록 해줘」).
+   WORD_RULE(쓰지 않을 말)은 생활기록부 글 모두(교과 평어·행특·창체)와 채점 결과에, FACT_RULE(실제 수행과 견주기 + 눈으로 볼 수 있는 행동)은 교과 평어에 씀.
+   그래도 AI가 쓰면 plainFact가 고치고, 이미 써 둔 글은 기재 점검이 찾음(check-rules.js) */
+export const WORD_RULE = "'완벽하게', '완벽히', '실수 없이', '오류 없이'는 주어진 글에 적혀 있어도 쓰지 않습니다."
+  + " '완전히', '막힘없이', '빠짐없이', '능숙하게', '항상', '언제나'처럼 한 번 본 일을 크게 보이게 하는 말도 주어진 글에 그대로 적혀 있을 때만 씁니다.";
+export const FACT_RULE = "학생이 실제로 한 일을 한 만큼만 씁니다. 문장을 쓴 뒤 마디마다 근거 목록(없으면 평가기준·평가요소)과 견주어, 거기에 없는 행동이나 그보다 높은 정도를 나타내는 말은 뺍니다. 보완할 점으로 적힌 것을 해낸 것처럼 쓰지 않고, 설명하거나 발표한 것이 평가 정보나 근거에 없으면 '설명함', '발표함'을 덧붙이지 않습니다. "
+  + WORD_RULE
+  + " '우수함', '뛰어남', '이해가 깊음'처럼 평가만 하는 말로 끝내지 않고, 보거나 들어서 확인할 수 있는 행동(계산함, 써냄, 비교함, 골라냄, 설명함 등)으로 무엇을 어떻게 했는지 평가 정보와 근거에 있는 내용으로 씁니다."
+  + " (이렇게 쓰지 않음: '덧셈을 실수 없이 완벽하게 계산함.' → 이렇게 씀: '받아올림이 있는 세 자리 수의 덧셈을 바르게 계산함.')";
+
 /* 글을 쓰는 업무면 원칙을 붙임(이미 붙었으면 그대로) */
 export function withStyle(prompt, task) {
   const p = String(prompt == null ? '' : prompt);
@@ -46,4 +56,53 @@ export function tidyKo(text) {
   return s;
 }
 
-if (typeof globalThis !== 'undefined') globalThis.SSAM_STYLE = { WRITE_TASKS, STYLE_RULES, PLAIN_RULE, withStyle, tidyKo };
+/* 부풀린 말: 「완벽…」(완벽주의는 아님), 「실수·오류·오답·오차 없이/없는/없음/하지 않고」.
+   「실수를 줄이려고」「실수하지 않으려고」「실수를 두려워하지 않고」는 노력하는 모습이라 그대로 */
+const SLIP = '(?<![가-힣])(?:실수|오류|오답|오차)';
+const NONE = `(?:(?:가|도|는)?\\s*(?:(?:하나|한 번|전혀|거의)(?:도)?\\s*)?없이도?|(?:를|을)?\\s*(?:하|내)지\\s?않고)`;
+const LESS = '(?:(?:단\\s)?한\\s?번의\\s|한\\s?번도\\s|(?:아주\\s)?작은\\s|별다른\\s|별\\s|아무런?\\s|전혀\\s)?';
+const FEW = '(?:거의\\s|큰\\s|크게\\s)';
+const HAS_NOT = '없(?=음|고|으며|으면서|어|었|다|습니다)';
+const OVER = [
+  /완벽(?!\s?주의)(?:하게|히|에\s?(?:가깝게|가까운)|한|함|하고|하며|하여|해|하다|을)?/g,
+  new RegExp(`(?:${FEW}|${LESS})${SLIP}(?:${NONE}|(?:가|도|는)?\\s*없는|(?:가|도|는)?\\s*(?:전혀\\s|거의\\s)?${HAS_NOT})`, 'g')
+];
+/* 글에서 부풀린 말이 있는 자리 [{ start, end }] (기재 점검) */
+export function overSpans(text) {
+  const t = String(text == null ? '' : text), out = [];
+  for (const re of OVER) { re.lastIndex = 0; let m; while ((m = re.exec(t))) out.push({ start: m.index, end: m.index + m[0].length }); }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+const jong = ch => { const c = ch ? ch.charCodeAt(0) - 0xAC00 : -1; return c >= 0 && c < 11172 && c % 28 > 0; };
+const RULED = '맞춤법|띄어쓰기|철자|문법|순서|차례|박자|음정|리듬|규칙|방법|형식|절차|안무|받아올림|받아내림';
+const ADV = new RegExp(`(?:(${RULED})\\s+|(?:계산|연산|풀이|동작|발음|연주)\\s+)?(?:완벽(?:하게|히)|완벽에\\s?가깝게|완벽(?=\\s(?!주의))|(${FEW})?${LESS}${SLIP}${NONE})\\s*`);
+const SAME = /(?:올?바르|정확하|알맞|꼭 맞)게|정확히/;
+// 「꼼꼼하고 완벽하게」처럼 짝을 이룬 자리에서는 빼지 않고 바꿈(「표시하며 실수 없이」는 짝이 아님)
+const PAIR = /(?:정확하|꼼꼼하|침착하|차분하|신속하|자세하|명확하|분명하|섬세하|성실하|간단하|깔끔하|빠르|바르|쉽|자연스럽)(?:고|며|면서도?)\s*$/;
+/* AI가 쓴 글의 부풀린 말을 뜻이 통하는 수수한 말로: 「완벽하게·실수 없이 계산함」 → 「바르게 계산함」(그 문장에 「바르게·정확하게」가 이미 있으면 그 말만 뺌),
+   「완벽한」 → 「정확한」, 「계산에 실수가 없음」 → 「계산이 정확함」. 선생님이 직접 쓴 글에는 쓰지 않음 */
+export function plainFact(text) {
+  let s = String(text == null ? '' : text);
+  if (!s || !OVER.some(re => { re.lastIndex = 0; return re.test(s); })) return s;
+  s = s.replace(/완벽에\s?가까운/g, '정확한').replace(/완벽을/g, '정확함을')
+    .replace(new RegExp(`(?:${LESS})${SLIP}(?:가|도|는)?\\s*없는`, 'g'), '정확한')
+    .replace(new RegExp(`([가-힣])(?:에|에서|에는|에서는)\\s+${LESS}${SLIP}(?:가|도|는)?\\s*(전혀\\s|거의\\s)?없(음|고|으며|으면서|어|었|다|습니다)`, 'g'),
+      (m, ch, few, e) => `${ch}${jong(ch) ? '이' : '가'} ${/거의/.test(few || '') ? '대체로 ' : ''}정확${{ 음: '함', 고: '하고', 으며: '하며', 으면서: '하면서', 어: '하여', 었: '했', 다: '하다', 습니다: '합니다' }[e]}`);
+  // 어찌말 자리: 하나씩 고치며 그 문장을 다시 봄(「실수 없이 완벽하게」는 하나만 남음)
+  for (let i = 0; i < 200; i++) {
+    const m = ADV.exec(s);
+    if (!m) break;
+    const a = m.index, b = a + m[0].length;
+    const from = Math.max(...['.', '!', '?', '。', '\n'].map(c => s.lastIndexOf(c, a - 1))) + 1;
+    const rest = s.slice(b), cut = rest.search(/[.!?。\n]/), tail = cut < 0 ? rest : rest.slice(0, cut), head = s.slice(from, a);
+    const sp = /\s$/.test(m[0]) ? ' ' : '';
+    const put = m[1] ? `${m[1]}에 맞게${sp}` : m[2] || /거의\s*없이도?\s*$/.test(m[0]) ? `대체로 바르게${sp}`
+      : (SAME.test(head) || SAME.test(tail)) && !PAIR.test(head) ? '' : `바르게${sp}`;
+    s = s.slice(0, a) + put + rest;
+  }
+  // 나머지 꼴(완벽한·완벽함·완벽하여…)은 줄기만
+  return s.replace(/완벽(?!\s?주의)/g, '정확').replace(/정확하고\s+(?=정확(?:하게|히|한))/g, '').replace(/바르고\s+(?=바르게)/g, '');
+}
+
+if (typeof globalThis !== 'undefined') globalThis.SSAM_STYLE = { WRITE_TASKS, STYLE_RULES, PLAIN_RULE, FACT_RULE, WORD_RULE, withStyle, tidyKo, plainFact };

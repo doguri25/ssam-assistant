@@ -1,8 +1,9 @@
 /* 평가 › 기재 점검 규칙 (스펙 2026-11-13 §4). AI 없이, 화면 없이 돌아감(시험).
    글 하나 → 표시 [{ kind, start, end, word, why }] — start·end는 글의 글자 자리(word = 글.slice(start, end)), why는 칩에 쓰는 까닭.
-   종류: ban 기재하면 안 되는 것 · neg 단정적인 부정 표현 · name 학생 이름·「이 학생은」 주어 · dup 학생끼리 같은 문장 · len 글자 수(바이트) 초과.
+   종류: ban 기재하면 안 되는 것·부풀린 말 · neg 단정적인 부정 표현 · name 학생 이름·「이 학생은」 주어 · dup 학생끼리 같은 문장 · len 글자 수(바이트) 초과.
    흔한 학교 말(「교내 대회」「학급 회장」「부모님께 감사」「수업 학습지」「과외 활동」)은 표시하지 않게 낱말마다 앞뒤를 봄 */
 import { personSpans } from '../../../core/chat-names.js';
+import { overSpans } from '../../../core/write-style.js';
 
 export const KINDS = ['ban', 'neg', 'name', 'dup', 'len'];
 export const KIND_NAME = { ban: '기재 금지', neg: '부정 표현', name: '이름·주어', dup: '같은 문장', len: '글자 수' };
@@ -17,6 +18,7 @@ const WHY = {
   paper: '논문·출간·특허는 쓰지 않아요',
   scholar: '장학금은 쓰지 않아요',
   inst: '특정 대학·기관·상호 이름은 쓰지 않아요',
+  over: '부풀린 말은 빼고 실제로 한 일을 써요',
   neg: '성장 중심으로 바꿔 보세요',
   name: '학생 이름은 쓰지 않아요',
   subject: '「이 학생은」 같은 주어는 빼요',
@@ -24,7 +26,7 @@ const WHY = {
 };
 /* 까닭 → 짧은 이름(기재 점검 카드 오른쪽 위, 스펙 2026-11-14-eval-redesign §7) */
 const SHORT = { award: '학교 밖 대회', award2: '학교 밖 대회', cert: '자격증·인증시험', private: '사교육', family: '가족 직업·형편', abroad: '해외·어학연수',
-  paper: '논문·출간·특허', scholar: '장학금', inst: '기관·상호 이름', neg: '부정 표현', name: '학생 이름', subject: '주어', masked: '가린 이름' };
+  paper: '논문·출간·특허', scholar: '장학금', inst: '기관·상호 이름', over: '부풀린 말', neg: '부정 표현', name: '학생 이름', subject: '주어', masked: '가린 이름' };
 export const WHY_SHORT = Object.fromEntries(Object.entries(WHY).map(([k, w]) => [w, SHORT[k]]));
 
 /* 문장 안에서 이 자리까지(맞은 글 포함 — 「학교 경시대회」의 학교도) 학교 안 활동이라는 말(교내·학교·학급·학년·우리 반)이 있는지.
@@ -140,6 +142,7 @@ export function checkText(text, { limit = null } = {}) {
     const lead = m[0].length - m[0].trimStart().length;
     out.push(issue(t, 'ban', m.index + lead, m.index + m[0].trimEnd().length, WHY[cat]));
   });
+  for (const s of overSpans(t)) out.push(issue(t, 'ban', s.start, s.end, WHY.over)); // 「완벽하게」「실수 없이」(선생님 요청 2026-12-30)
   for (const re of NEG) find(t, re, m => out.push(issue(t, 'neg', m.index, m.index + m[0].length, WHY.neg)));
   for (const s of personSpans(t)) out.push(issue(t, 'name', s.start, s.end, WHY.name));
   for (const [re, w] of SUBJECT) find(t, re, m => out.push(issue(t, 'name', m.index, m.index + m[0].length, WHY[w])));

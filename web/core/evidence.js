@@ -4,6 +4,7 @@
    단원평가 결과(unit-results.js)는 그대로 부르고, 기존 평가 화면(evaluate.js)은 window.SSAM.evidence로 씀 */
 
 import { ico } from './icons.js';
+import { plainFact } from './write-style.js';
 
 /* 근거 글은 300자까지(평가지 채점의 요약·잘한 점이 80자에서 잘려 AI에 가던 것). 행특 메모 조각은 40개까지(넘으면 최근 조각) */
 export const EVIDENCE_MAX = 12, LABEL_MAX = 300, MEMO_MAX = 40;
@@ -45,7 +46,7 @@ export function normSentences(v, list) {
   const ids = new Set((Array.isArray(list) ? list : []).map(e => e.id));
   const out = [];
   for (const x of arr) {
-    const t = one(typeof x === 'string' ? x : x && x.t);
+    const t = plainFact(one(typeof x === 'string' ? x : x && x.t)); // 「완벽하게」「실수 없이」는 수수한 말로(core/write-style.js)
     if (!t) continue;
     const raw = x && typeof x === 'object' ? x.src : null;
     const got = (Array.isArray(raw) ? raw : raw == null ? [] : String(raw).split(/[\s,，、/]+/)).map(id => String(id == null ? '' : id).trim().toLowerCase().replace(/[)\].]+$/, ''));

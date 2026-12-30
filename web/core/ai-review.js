@@ -5,6 +5,7 @@ import { pick } from './ai-roles.js';
 import { ITEM_TYPES, gradeCell } from '../menus/evaluate/unit/unit-grade.js';
 import { makeTitle } from '../menus/evaluate/unit/unit-model.js';
 import { aiMeta, aiText } from '../menus/evaluate/make-scope.js';
+import { plainFact } from './write-style.js';
 
 export const REVIEW_FAIL = '검토하지 못했어요';
 const TYPE_NAME = Object.fromEntries(ITEM_TYPES);
@@ -83,6 +84,7 @@ export function textReviewPrompt(kind, info, texts) {
     '', '[살펴볼 것]',
     '- 끝맺음과 말투가 다른 문장과 다름, 너무 짧거나 김, 성취기준·평가 정보와 맞지 않음',
     '- 학생 이름·주어(이 학생은 등)·개인정보가 들어감, 근거 없이 지나치게 칭찬하거나 깎아내림',
+    "- '완벽하게', '실수 없이', '완전히'처럼 실제로 한 것보다 부풀린 말, '우수함'처럼 평가만 하고 무엇을 했는지 보이지 않는 문장",
     '', '[규칙] 문제가 있는 문장만 고릅니다. 문제가 없으면 빈 목록을 냅니다. fix는 같은 끝맺음·비슷한 분량으로 고친 문장 하나입니다.',
     '', '[출력] JSON 하나만 출력합니다.',
     '{"items":[{"i":1,"problem":"무엇이 문제인지 짧게","fix":"고친 문장"}]}'
@@ -92,7 +94,7 @@ export function textReviewPrompt(kind, info, texts) {
 export function normTextReview(v, n) {
   const seen = new Set(), out = [];
   for (const x of listOf(v, 'items')) {
-    const i = Number(x && x.i), problem = str(x && x.problem, 120), fix = str(x && x.fix, 600);
+    const i = Number(x && x.i), problem = str(x && x.problem, 120), fix = plainFact(str(x && x.fix, 600));
     if (!Number.isInteger(i) || i < 1 || i > n || seen.has(i) || !problem || !fix) continue;
     seen.add(i); out.push({ i, problem, fix });
   }
